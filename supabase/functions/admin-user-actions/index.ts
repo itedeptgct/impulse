@@ -214,12 +214,10 @@ export async function handleAdminUserActions(
 			}
 
 			if (authUpdates.email) {
-				await adminClient
-					.from("private_profiles")
-					.upsert({
-						user_id: trimmedTargetId,
-						email: authUpdates.email,
-					});
+				await adminClient.from("private_profiles").upsert({
+					user_id: trimmedTargetId,
+					email: authUpdates.email,
+				});
 			}
 		}
 

@@ -7,20 +7,21 @@ import { StatusBar } from "expo-status-bar";
 import {
 	AlertCircle,
 	ArrowLeft,
+	ArrowRight,
 	CheckCircle2,
-	ChevronRight,
 	Eye,
 	EyeOff,
 	Lock,
 	Mail,
 } from "lucide-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
 	KeyboardAvoidingView,
 	Platform,
 	Pressable,
 	ScrollView,
 	Text,
+	type TextInput,
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -29,6 +30,8 @@ import { MobileSheet, NeoButton, NeoInput } from "@/components/ui";
 
 export default function SignInScreen() {
 	const insets = useSafeAreaInsets();
+	const passwordInputRef = useRef<TextInput>(null);
+
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
 	const [showPassword, setShowPassword] = useState(false);
@@ -108,7 +111,7 @@ export default function SignInScreen() {
 			await resetPasswordMutation.mutateAsync(validation.data.email);
 			setForgotStatus("success");
 			setForgotMessage(
-				"Password reset email sent. Please check your inbox.",
+				"Password reset email sent. Check your inbox for the recovery link.",
 			);
 		} catch (err: unknown) {
 			const error = err as Error;
@@ -128,174 +131,200 @@ export default function SignInScreen() {
 				<ScrollView
 					contentContainerStyle={{
 						flexGrow: 1,
-						paddingTop: insets.top + 16,
-						paddingBottom: Math.max(insets.bottom, 16) + 24,
-						paddingHorizontal: 24,
+						paddingTop: Math.max(insets.top, 12) + 8,
+						paddingBottom: Math.max(insets.bottom, 16) + 20,
+						paddingHorizontal: 20,
 					}}
 					keyboardShouldPersistTaps="handled"
 					showsVerticalScrollIndicator={false}>
-					<View className="flex-row items-center justify-between pb-8">
+					<View className="flex-row items-center justify-between pb-6">
 						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Go back"
 							onPress={() => router.back()}
-							hitSlop={8}
-							className="size-10 items-center justify-center rounded-none border-2 border-border bg-card shadow-neo-sm active:translate-x-0.5 active:translate-y-0.5 active:shadow-none">
+							hitSlop={6}
+							className="size-12 items-center justify-center border-2 border-border bg-surface shadow-neo-sm active:translate-x-0.5 active:translate-y-0.5 active:shadow-none">
 							<ArrowLeft
-								size={18}
+								size={20}
 								color="#000000"
 								strokeWidth={2.5}
-								className="-translate-x-0.5"
 							/>
 						</Pressable>
+
+						<Text className="font-ndot-caps text-xl tracking-tight text-foreground uppercase">
+							IMPULSE<Text className="text-destructive">.</Text>
+						</Text>
 					</View>
 
-					<View className="pb-8">
-						<Text className="font-display text-3xl tracking-tight text-foreground uppercase">
+					<View className="pb-6">
+						<Text className="font-display text-4xl leading-none tracking-tight text-foreground uppercase">
 							SIGN IN
 						</Text>
-						<Text className="mt-1.5 font-mono text-xs text-muted-foreground uppercase">
-							ENTER ACCESS CREDENTIALS
+						<Text className="mt-2 font-mono text-xs leading-relaxed text-muted-foreground">
+							Sign in with your verified GCT student account.
 						</Text>
 					</View>
 
-					{errorMessage && (
-						<View className="mb-6 flex-row items-center gap-3 rounded-none border-2 border-destructive bg-destructive/10 p-4 shadow-neo-sm">
+					{errorMessage ? (
+						<View className="mb-5 flex-row items-start gap-3 border-2 border-destructive bg-destructive/10 p-3.5 shadow-neo-xs">
 							<AlertCircle
 								size={18}
 								color="#ff2a00"
-								className="shrink-0"
+								strokeWidth={2.4}
+								className="mt-0.5 shrink-0"
 							/>
-							<Text className="flex-1 font-mono text-xs text-destructive">
+							<Text className="flex-1 font-bold text-xs leading-relaxed text-destructive">
 								{errorMessage}
 							</Text>
 						</View>
-					)}
+					) : null}
 
-					<View className="gap-5">
-						<NeoInput
-							label="EMAIL"
-							placeholder="student@example.com"
-							value={email}
-							onChangeText={(text) => {
-								setEmail(text);
-								if (fieldErrors.email) {
-									setFieldErrors((prev) => ({
-										...prev,
-										email: undefined,
-									}));
-								}
-							}}
-							autoCapitalize="none"
-							autoCorrect={false}
-							keyboardType="email-address"
-							returnKeyType="next"
-							error={fieldErrors.email}
-							startContent={
-								<Mail
-									size={16}
-									color="#000000"
-									strokeWidth={2.2}
-								/>
-							}
-						/>
-
-						<View className="gap-1">
-							<View className="flex-row items-center justify-between pb-1">
-								<Text className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
-									PASSWORD
-								</Text>
-								<Pressable
-									onPress={() => {
-										setForgotEmail(email);
-										setForgotStatus("idle");
-										setForgotMessage(null);
-										setIsForgotPasswordOpen(true);
-									}}
-									hitSlop={8}
-									className="active:opacity-70">
-									<Text className="font-mono text-xs text-primary">
-										FORGOT PASSWORD?
-									</Text>
-								</Pressable>
-							</View>
+					<View className="border-2 border-border bg-card p-5 shadow-neo">
+						<View className="gap-5">
 							<NeoInput
-								placeholder="Enter your password"
-								value={password}
+								label="EMAIL ADDRESS"
+								placeholder="student@example.com"
+								value={email}
 								onChangeText={(text) => {
-									setPassword(text);
-									if (fieldErrors.password) {
+									setEmail(text);
+									if (fieldErrors.email) {
 										setFieldErrors((prev) => ({
 											...prev,
-											password: undefined,
+											email: undefined,
 										}));
 									}
 								}}
-								secureTextEntry={!showPassword}
 								autoCapitalize="none"
 								autoCorrect={false}
-								returnKeyType="done"
-								onSubmitEditing={handleSignIn}
-								error={fieldErrors.password}
+								autoComplete="email"
+								keyboardType="email-address"
+								returnKeyType="next"
+								onSubmitEditing={() =>
+									passwordInputRef.current?.focus()
+								}
+								error={fieldErrors.email}
+								inputWrapperClassName="h-12 bg-surface"
 								startContent={
-									<Lock
+									<Mail
 										size={16}
 										color="#000000"
 										strokeWidth={2.2}
 									/>
 								}
-								endContent={
-									<Pressable
-										onPress={() =>
-											setShowPassword(!showPassword)
-										}
-										hitSlop={12}
-										className="size-7 items-center justify-center active:opacity-70">
-										{showPassword ? (
-											<EyeOff
-												size={16}
-												strokeWidth={2}
-												color="#9aa1b2"
-											/>
-										) : (
-											<Eye
-												size={16}
-												strokeWidth={2}
-												color="#9aa1b2"
-											/>
-										)}
-									</Pressable>
-								}
 							/>
-						</View>
 
-						<View className="pt-3">
-							<NeoButton
-								variant="primary"
-								size="lg"
-								className="w-full"
-								loading={signInMutation.isPending}
-								onPress={handleSignIn}
-								endContent={
-									<ChevronRight
-										size={18}
-										color="#faf9f5"
-										strokeWidth={2.5}
-									/>
-								}>
-								SIGN IN
-							</NeoButton>
+							<View>
+								<View className="mb-1.5 flex-row items-center justify-between">
+									<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
+										PASSWORD
+									</Text>
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel="Forgot password"
+										onPress={() => {
+											setForgotEmail(email);
+											setForgotStatus("idle");
+											setForgotMessage(null);
+											setIsForgotPasswordOpen(true);
+										}}
+										hitSlop={10}
+										className="py-1 active:opacity-70">
+										<Text className="font-bold text-xs text-foreground underline">
+											FORGOT PASSWORD?
+										</Text>
+									</Pressable>
+								</View>
+
+								<NeoInput
+									ref={passwordInputRef}
+									placeholder="Enter your password"
+									value={password}
+									onChangeText={(text) => {
+										setPassword(text);
+										if (fieldErrors.password) {
+											setFieldErrors((prev) => ({
+												...prev,
+												password: undefined,
+											}));
+										}
+									}}
+									secureTextEntry={!showPassword}
+									autoCapitalize="none"
+									autoCorrect={false}
+									autoComplete="password"
+									returnKeyType="done"
+									onSubmitEditing={handleSignIn}
+									error={fieldErrors.password}
+									inputWrapperClassName="h-12 bg-surface"
+									startContent={
+										<Lock
+											size={16}
+											color="#000000"
+											strokeWidth={2.2}
+										/>
+									}
+									endContent={
+										<Pressable
+											accessibilityRole="button"
+											accessibilityLabel={
+												showPassword
+													? "Hide password"
+													: "Show password"
+											}
+											onPress={() =>
+												setShowPassword(!showPassword)
+											}
+											hitSlop={12}
+											className="size-8 items-center justify-center active:opacity-70">
+											{showPassword ? (
+												<EyeOff
+													size={17}
+													strokeWidth={2.2}
+													color="#000000"
+												/>
+											) : (
+												<Eye
+													size={17}
+													strokeWidth={2.2}
+													color="#4c4546"
+												/>
+											)}
+										</Pressable>
+									}
+								/>
+							</View>
+
+							<View className="pt-1">
+								<NeoButton
+									variant="primary"
+									size="lg"
+									className="h-13 w-full"
+									loading={signInMutation.isPending}
+									onPress={handleSignIn}
+									endContent={
+										<ArrowRight
+											size={18}
+											color="#faf9f5"
+											strokeWidth={2.5}
+										/>
+									}>
+									SIGN IN
+								</NeoButton>
+							</View>
 						</View>
 					</View>
 
 					<View className="mt-auto flex-row items-center justify-center pt-8">
-						<Text className="font-mono text-xs text-muted-foreground uppercase">
-							NEW STUDENT?{" "}
+						<Text className="font-mono text-xs text-muted-foreground">
+							New student?{" "}
 						</Text>
 						<Pressable
+							accessibilityRole="button"
 							onPress={() => router.push("/(auth)/sign-up")}
 							hitSlop={8}
-							className="active:opacity-70">
-							<Text className="font-mono text-xs text-primary">
-								REGISTER ACCOUNT →
+							className="min-h-12 justify-center px-1 active:opacity-70">
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase underline">
+								CREATE ACCOUNT →
 							</Text>
 						</Pressable>
 					</View>
@@ -306,62 +335,70 @@ export default function SignInScreen() {
 				open={isForgotPasswordOpen}
 				onOpenChange={setIsForgotPasswordOpen}
 				title="RESET PASSWORD"
-				subtitle="Enter your academic email address to receive recovery instructions.">
-				<View className="py-2">
-					{forgotMessage && (
+				subtitle="Enter your email address to receive a password recovery link.">
+				<View className="pb-4">
+					{forgotMessage ? (
 						<View
-							className={`mb-4 flex-row items-center gap-3 rounded-none border-2 ${
+							className={`mb-4 flex-row items-start gap-3 border-2 p-3.5 shadow-neo-xs ${
 								forgotStatus === "success"
-									? "border-border bg-muted"
+									? "border-border bg-neo-green/20"
 									: "border-destructive bg-destructive/10"
-							} p-3.5 shadow-neo-sm`}>
+							}`}>
 							{forgotStatus === "success" ? (
 								<CheckCircle2
 									size={18}
 									color="#000000"
-									className="shrink-0"
+									strokeWidth={2.4}
+									className="mt-0.5 shrink-0"
 								/>
 							) : (
 								<AlertCircle
 									size={18}
 									color="#ff2a00"
-									className="shrink-0"
+									strokeWidth={2.4}
+									className="mt-0.5 shrink-0"
 								/>
 							)}
 							<Text
-								className={`flex-1 font-mono text-xs ${
+								className={`flex-1 text-xs leading-relaxed ${
 									forgotStatus === "success"
 										? "font-bold text-foreground"
-										: "text-destructive"
+										: "font-bold text-destructive"
 								}`}>
 								{forgotMessage}
 							</Text>
 						</View>
-					)}
+					) : null}
+
 					<NeoInput
 						label="EMAIL ADDRESS"
-						placeholder="name@example.com"
+						placeholder="student@example.com"
 						value={forgotEmail}
 						onChangeText={setForgotEmail}
 						autoCapitalize="none"
 						autoCorrect={false}
+						autoComplete="email"
 						keyboardType="email-address"
+						returnKeyType="send"
+						onSubmitEditing={handleResetPassword}
+						inputWrapperClassName="h-12 bg-surface"
 						startContent={
 							<Mail size={16} color="#000000" strokeWidth={2.2} />
 						}
 					/>
-					<View className="mt-6 flex-row gap-2.5">
+
+					<View className="mt-5 flex-row gap-3">
 						<NeoButton
 							variant="outline"
 							size="md"
-							className="flex-1"
+							className="h-12 flex-1 bg-surface"
 							onPress={() => setIsForgotPasswordOpen(false)}>
 							CANCEL
 						</NeoButton>
 						<NeoButton
 							variant="primary"
 							size="md"
-							className="flex-1"
+							className="h-12 flex-1"
 							loading={resetPasswordMutation.isPending}
 							onPress={handleResetPassword}>
 							SEND LINK

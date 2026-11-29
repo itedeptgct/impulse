@@ -4,12 +4,20 @@ import type { Profile } from "@auth/types";
 import { Image as ExpoImage } from "expo-image";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Check, Search, Users, X } from "lucide-react-native";
+import {
+	Check,
+	ChevronRight,
+	MessageSquare,
+	Search,
+	Users,
+	X,
+} from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import {
 	ActivityIndicator,
 	FlatList,
 	Pressable,
+	ScrollView,
 	Text,
 	TextInput,
 	View,
@@ -33,12 +41,14 @@ export default function NewConversationModal() {
 
 	const [mode, setMode] = useState<ComposeMode>("direct");
 	const [groupTitle, setGroupTitle] = useState("");
-	const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+	const [selectedUsers, setSelectedUsers] = useState<Profile[]>([]);
 	const [query, setQuery] = useState("");
 	const [results, setResults] = useState<Profile[]>([]);
 	const [isSearching, setIsSearching] = useState(false);
 	const [isCreating, setIsCreating] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+
+	const selectedUserIds = selectedUsers.map((u) => u.id);
 
 	const runSearch = useCallback(
 		async (term: string) => {
@@ -83,11 +93,11 @@ export default function NewConversationModal() {
 		}
 	};
 
-	const toggleGroupMember = (userId: string) => {
-		setSelectedUserIds((prev) =>
-			prev.includes(userId)
-				? prev.filter((id) => id !== userId)
-				: [...prev, userId],
+	const toggleGroupMember = (user: Profile) => {
+		setSelectedUsers((prev) =>
+			prev.some((u) => u.id === user.id)
+				? prev.filter((u) => u.id !== user.id)
+				: [...prev, user],
 		);
 	};
 
@@ -117,50 +127,67 @@ export default function NewConversationModal() {
 			<StatusBar style="dark" />
 
 			<View
-				style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
-				className="flex-row items-center justify-between border-b-2 border-border bg-card px-4 pb-3 shadow-neo-sm">
-				<Text className="font-display text-lg tracking-tight text-foreground uppercase">
-					NEW TRANSMISSION
-				</Text>
+				style={{ paddingTop: Math.max(insets.top, 10) + 4 }}
+				className="flex-row items-center justify-between border-b-2 border-border bg-card px-4 pb-3">
+				<View>
+					<Text className="font-display text-2xl leading-none tracking-tight text-foreground uppercase">
+						NEW MESSAGE
+					</Text>
+					<Text className="mt-1 font-mono text-2xs text-muted-foreground">
+						{mode === "direct"
+							? "Start a 1-on-1 conversation"
+							: "Create a group chat with classmates"}
+					</Text>
+				</View>
 				<Pressable
 					accessibilityRole="button"
-					accessibilityLabel="Close new message modal"
+					accessibilityLabel="Close new message screen"
 					onPress={() => router.back()}
-					className="size-9 items-center justify-center border-2 border-border bg-secondary shadow-neo-xs">
-					<X size={18} color="#000000" strokeWidth={2.5} />
+					hitSlop={6}
+					className="size-11 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none">
+					<X size={19} color="#000000" strokeWidth={2.5} />
 				</Pressable>
 			</View>
 
-			<View className="border-b-2 border-border bg-card px-4 py-3">
-				<View className="mb-3 flex-row gap-2">
+			<View className="border-b-2 border-border bg-card px-4 py-3.5">
+				<View className="mb-3 flex-row border-2 border-border bg-surface">
 					<Pressable
+						accessibilityRole="tab"
+						accessibilityState={{ selected: mode === "direct" }}
 						onPress={() => {
 							setMode("direct");
 							setError(null);
 						}}
-						className={`flex-1 items-center border-2 border-border py-2 shadow-neo-xs ${
-							mode === "direct" ? "bg-primary" : "bg-secondary"
+						className={`min-h-11 flex-1 flex-row items-center justify-center gap-1.5 border-r-2 border-border py-2 ${
+							mode === "direct" ? "bg-primary" : "bg-surface"
 						}`}>
+						<MessageSquare
+							size={14}
+							color={mode === "direct" ? "#faf9f5" : "#000000"}
+							strokeWidth={2.4}
+						/>
 						<Text
-							className={`font-bold text-xs uppercase ${
+							className={`font-bold text-xs tracking-wider uppercase ${
 								mode === "direct"
 									? "text-primary-foreground"
 									: "text-foreground"
 							}`}>
-							DIRECT MESSAGE
+							DIRECT
 						</Text>
 					</Pressable>
 
 					<Pressable
+						accessibilityRole="tab"
+						accessibilityState={{ selected: mode === "group" }}
 						onPress={() => {
 							setMode("group");
 							setError(null);
 						}}
-						className={`flex-1 flex-row items-center justify-center gap-1.5 border-2 border-border py-2 shadow-neo-xs ${
-							mode === "group" ? "bg-neo-green" : "bg-secondary"
+						className={`min-h-11 flex-1 flex-row items-center justify-center gap-1.5 py-2 ${
+							mode === "group" ? "bg-neo-green" : "bg-surface"
 						}`}>
-						<Users size={14} color="#000000" strokeWidth={2.5} />
-						<Text className="font-bold text-xs text-foreground uppercase">
+						<Users size={15} color="#000000" strokeWidth={2.4} />
+						<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
 							GROUP CHAT
 						</Text>
 					</Pressable>
@@ -172,36 +199,85 @@ export default function NewConversationModal() {
 							value={groupTitle}
 							onChangeText={setGroupTitle}
 							placeholder="Group name (e.g. OS Project Team)"
-							placeholderTextColor="rgba(0, 0, 0, 0.4)"
+							placeholderTextColor="rgba(0, 0, 0, 0.45)"
 							maxLength={60}
-							className="border-2 border-border bg-surface px-3 py-2 font-mono text-xs text-foreground"
+							className="h-11 border-2 border-border bg-surface px-3 font-mono text-xs text-foreground"
 						/>
-						<Text className="mt-1 font-mono text-2xs text-muted-foreground uppercase">
-							SELECTED: {selectedUserIds.length} USERS (MIN 2)
-						</Text>
+						<View className="mt-1.5 flex-row items-center justify-between">
+							<Text className="font-mono text-2xs text-muted-foreground uppercase">
+								MEMBERS SELECTED
+							</Text>
+							<Text
+								className={`font-bold text-2xs uppercase tabular-nums ${
+									selectedUsers.length >= 2
+										? "text-neo-green-dark"
+										: "text-muted-foreground"
+								}`}>
+								{selectedUsers.length} SELECTED (MIN 2)
+							</Text>
+						</View>
+
+						{selectedUsers.length > 0 ? (
+							<ScrollView
+								horizontal
+								showsHorizontalScrollIndicator={false}
+								className="mt-2.5"
+								contentContainerStyle={{ gap: 8 }}>
+								{selectedUsers.map((user) => {
+									const label =
+										user.display_name ||
+										user.username ||
+										"User";
+									return (
+										<Pressable
+											key={user.id}
+											accessibilityRole="button"
+											accessibilityLabel={`Remove ${label}`}
+											onPress={() =>
+												toggleGroupMember(user)
+											}
+											className="flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-2.5 py-1.5">
+											<Text className="font-bold text-2xs text-foreground">
+												{label}
+											</Text>
+											<X
+												size={12}
+												color="#000000"
+												strokeWidth={2.8}
+											/>
+										</Pressable>
+									);
+								})}
+							</ScrollView>
+						) : null}
 					</View>
 				) : null}
 
-				<View className="flex-row items-center border-2 border-border bg-surface px-3 py-2">
-					<Search size={15} color="#000000" strokeWidth={2.5} />
+				<View className="h-12 flex-row items-center border-2 border-border bg-surface px-3 shadow-neo-xs">
+					<Search size={16} color="#000000" strokeWidth={2.4} />
 					<TextInput
 						value={query}
 						onChangeText={setQuery}
-						placeholder="Search users by name or @handle..."
-						placeholderTextColor="rgba(0, 0, 0, 0.4)"
+						placeholder="Search students by name or @handle..."
+						placeholderTextColor="rgba(0, 0, 0, 0.45)"
 						autoCapitalize="none"
 						autoCorrect={false}
-						className="flex-1 px-2 font-mono text-xs text-foreground"
+						className="h-full flex-1 px-2.5 font-mono text-xs text-foreground"
 					/>
 					{query ? (
-						<Pressable onPress={() => setQuery("")} hitSlop={8}>
-							<X size={14} color="#000000" />
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Clear search"
+							onPress={() => setQuery("")}
+							hitSlop={10}
+							className="size-7 items-center justify-center border border-border bg-card active:bg-secondary">
+							<X size={13} color="#000000" strokeWidth={2.5} />
 						</Pressable>
 					) : null}
 				</View>
 
 				{error ? (
-					<Text className="mt-2 font-mono text-xs text-destructive">
+					<Text className="mt-2 font-bold text-xs text-destructive">
 						{error}
 					</Text>
 				) : null}
@@ -217,17 +293,25 @@ export default function NewConversationModal() {
 					keyExtractor={(item) => item.id}
 					keyboardShouldPersistTaps="handled"
 					contentContainerStyle={{
-						padding: 16,
-						paddingBottom: insets.bottom + 80,
+						paddingHorizontal: 16,
+						paddingTop: 12,
+						paddingBottom: insets.bottom + 88,
 						flexGrow: 1,
 					}}
 					ListEmptyComponent={
-						<View className="flex-1 items-center justify-center py-12">
-							<Text className="text-center font-mono text-xs text-muted-foreground uppercase">
-								{query.trim()
-									? `NO USERS MATCHING "${query}"`
-									: "TYPE A NAME OR HANDLE TO FIND USERS"}
-							</Text>
+						<View className="flex-1 items-center justify-center px-6 py-12">
+							<View className="border-2 border-border bg-card px-5 py-4 shadow-neo-xs">
+								<Text className="text-center font-bold text-xs tracking-wider text-foreground uppercase">
+									{query.trim()
+										? `NO STUDENTS MATCHING "${query.trim()}"`
+										: "FIND A CLASSMATE"}
+								</Text>
+								<Text className="mt-1 text-center font-mono text-2xs text-muted-foreground">
+									{query.trim()
+										? "Check the spelling or try their @handle."
+										: "Type a display name or @handle above."}
+								</Text>
+							</View>
 						</View>
 					}
 					renderItem={({ item }) => {
@@ -237,17 +321,25 @@ export default function NewConversationModal() {
 						return (
 							<Pressable
 								disabled={isCreating}
+								accessibilityRole="button"
+								accessibilityLabel={
+									mode === "direct"
+										? `Message ${name}`
+										: `${isSelected ? "Deselect" : "Select"} ${name}`
+								}
 								onPress={() =>
 									mode === "direct"
 										? handleSelectDirect(item.id)
-										: toggleGroupMember(item.id)
+										: toggleGroupMember(item)
 								}
-								className={`mb-2.5 flex-row items-center justify-between border-2 border-border p-3 shadow-neo-xs ${
-									isSelected ? "bg-neo-green/25" : "bg-card"
+								className={`mb-2.5 flex-row items-center justify-between border-2 border-border p-3 shadow-neo-xs active:bg-secondary ${
+									isSelected
+										? "bg-neo-green/25"
+										: "bg-surface"
 								}`}>
 								<View className="flex-1 flex-row items-center gap-3">
 									<View className="relative">
-										<View className="size-10 items-center justify-center overflow-hidden border-2 border-border bg-secondary">
+										<View className="size-11 items-center justify-center overflow-hidden border-2 border-border bg-secondary">
 											{item.avatar_url?.startsWith(
 												"http",
 											) ? (
@@ -281,16 +373,18 @@ export default function NewConversationModal() {
 									<View className="min-w-0 flex-1">
 										<Text
 											numberOfLines={1}
-											className="font-bold text-sm text-foreground uppercase">
+											className="font-display text-sm tracking-tight text-foreground uppercase">
 											{name}
 										</Text>
-										<Text className="font-mono text-xs text-muted-foreground">
+										<Text
+											numberOfLines={1}
+											className="font-mono text-2xs text-muted-foreground">
 											@{item.username}
 										</Text>
 									</View>
 								</View>
 
-								<View className="flex-row items-center gap-2">
+								<View className="ml-2 flex-row items-center gap-2">
 									{item.guild ? (
 										<GuildBadge
 											guildId={item.guild}
@@ -299,20 +393,26 @@ export default function NewConversationModal() {
 									) : null}
 									{mode === "group" ? (
 										<View
-											className={`size-6 items-center justify-center border-2 border-border ${
+											className={`size-7 items-center justify-center border-2 border-border ${
 												isSelected
 													? "bg-neo-green"
-													: "bg-surface"
+													: "bg-card"
 											}`}>
 											{isSelected ? (
 												<Check
-													size={14}
+													size={15}
 													color="#000000"
 													strokeWidth={3}
 												/>
 											) : null}
 										</View>
-									) : null}
+									) : (
+										<ChevronRight
+											size={16}
+											color="#000000"
+											strokeWidth={2.4}
+										/>
+									)}
 								</View>
 							</Pressable>
 						);
@@ -326,10 +426,14 @@ export default function NewConversationModal() {
 					className="border-t-2 border-border bg-card px-4 pt-3">
 					<NeoButton
 						variant="primary"
-						size="md"
+						size="lg"
+						className="h-12 w-full"
 						disabled={!canSubmitGroup || isCreating}
+						loading={isCreating}
 						onPress={handleCreateGroup}>
-						{isCreating ? "CREATING..." : "CREATE GROUP CHAT"}
+						{isCreating
+							? "CREATING GROUP..."
+							: `CREATE GROUP CHAT (${selectedUsers.length})`}
 					</NeoButton>
 				</View>
 			) : null}

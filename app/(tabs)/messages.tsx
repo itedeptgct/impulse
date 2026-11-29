@@ -38,6 +38,8 @@ import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { useTabReselect } from "@/lib/tab-events";
 import { toast } from "@/lib/toast";
 
+type InboxFilter = "all" | "unread" | "groups";
+
 export default function MessagesScreen() {
 	const insets = useSafeAreaInsets();
 	const userId = useAuthStore((s) => s.user?.id);
@@ -61,6 +63,7 @@ export default function MessagesScreen() {
 		: null;
 
 	const [searchQuery, setSearchQuery] = useState("");
+	const [activeFilter, setActiveFilter] = useState<InboxFilter>("all");
 	const [isRefreshing, setIsRefreshing] = useState(false);
 	const [isRetrying, setIsRetrying] = useState(false);
 	const [selectedConversationId, setSelectedConversationId] = useState<
@@ -75,6 +78,16 @@ export default function MessagesScreen() {
 		() =>
 			conversations.find((c) => c.id === selectedConversationId) ?? null,
 		[conversations, selectedConversationId],
+	);
+
+	const unreadThreadCount = useMemo(
+		() => conversations.filter((c) => c.unread_count > 0).length,
+		[conversations],
+	);
+
+	const groupThreadCount = useMemo(
+		() => conversations.filter((c) => c.type === "group").length,
+		[conversations],
 	);
 
 	const loadInbox = useCallback(async () => {
@@ -178,9 +191,16 @@ export default function MessagesScreen() {
 
 	const filteredConversations = useMemo(() => {
 		const trimmed = searchQuery.trim().toLowerCase();
-		if (!trimmed) return conversations;
 
 		return conversations.filter((conv) => {
+			if (activeFilter === "unread" && conv.unread_count <= 0) {
+				return false;
+			}
+			if (activeFilter === "groups" && conv.type !== "group") {
+				return false;
+			}
+			if (!trimmed) return true;
+
 			const title = formatConversationTitle(conv).toLowerCase();
 			const username =
 				conv.other_participant?.username?.toLowerCase() ?? "";
@@ -191,7 +211,7 @@ export default function MessagesScreen() {
 				snippet.includes(trimmed)
 			);
 		});
-	}, [conversations, searchQuery]);
+	}, [conversations, searchQuery, activeFilter]);
 
 	const handleOpenConversation = useCallback((conversationId: string) => {
 		router.push(`/messages/${conversationId}` as never);
@@ -287,32 +307,54 @@ export default function MessagesScreen() {
 		[userId, handleOpenConversation, handleLongPressConversation],
 	);
 
+	const filterTabs: {
+		id: InboxFilter;
+		label: string;
+		count?: number;
+	}[] = [
+		{ id: "all", label: "ALL" },
+		{
+			id: "unread",
+			label: "UNREAD",
+			count: unreadThreadCount > 0 ? unreadThreadCount : undefined,
+		},
+		{
+			id: "groups",
+			label: "GROUPS",
+			count: groupThreadCount > 0 ? groupThreadCount : undefined,
+		},
+	];
+
 	return (
 		<View className="flex-1 bg-background">
 			<StatusBar style="dark" />
 			<MobileTopBar sector="MESSAGES" dotColor="#00FF66" />
 
-			<View className="border-b-2 border-border bg-card px-4 py-3 shadow-neo-sm">
+			<View className="border-b-2 border-border bg-card px-4 pt-3 pb-3">
 				<View className="flex-row items-center gap-2.5">
-					<View className="flex-1 flex-row items-center border-2 border-border bg-surface px-3 py-2 shadow-neo-sm">
-						<Search size={15} color="#000000" strokeWidth={2.5} />
+					<View className="h-12 flex-1 flex-row items-center border-2 border-border bg-surface px-3 shadow-neo-xs">
+						<Search size={16} color="#000000" strokeWidth={2.4} />
 						<TextInput
 							value={searchQuery}
 							onChangeText={setSearchQuery}
-							placeholder="Search chats or users..."
-							placeholderTextColor="rgba(0, 0, 0, 0.4)"
+							placeholder="Search chats, people, or messages..."
+							placeholderTextColor="rgba(0, 0, 0, 0.45)"
 							autoCapitalize="none"
 							autoCorrect={false}
-							className="flex-1 px-2 font-mono text-xs text-foreground"
+							className="h-full flex-1 px-2.5 font-mono text-xs text-foreground"
 						/>
 						{searchQuery ? (
 							<Pressable
 								accessibilityRole="button"
 								accessibilityLabel="Clear search"
 								onPress={() => setSearchQuery("")}
-								hitSlop={8}
-								className="border border-border bg-card p-1">
-								<X size={12} color="#000000" />
+								hitSlop={10}
+								className="size-7 items-center justify-center border border-border bg-card active:bg-secondary">
+								<X
+									size={13}
+									color="#000000"
+									strokeWidth={2.5}
+								/>
 							</Pressable>
 						) : null}
 					</View>
@@ -321,9 +363,55 @@ export default function MessagesScreen() {
 						accessibilityRole="button"
 						accessibilityLabel="New conversation"
 						onPress={handleOpenNewMessage}
-						className="size-10 items-center justify-center border-2 border-border bg-neo-green shadow-neo-sm active:translate-x-px active:translate-y-px">
-						<Plus size={18} color="#000000" strokeWidth={2.5} />
+						className="size-12 items-center justify-center border-2 border-border bg-neo-green shadow-neo-xs active:translate-x-0.5 active:translate-y-0.5 active:shadow-none">
+						<Plus size={20} color="#000000" strokeWidth={2.6} />
 					</Pressable>
+				</View>
+
+				<View className="mt-2.5 flex-row border-2 border-border bg-surface">
+					{filterTabs.map((tab, index) => {
+						const isActive = activeFilter === tab.id;
+						return (
+							<Pressable
+								key={tab.id}
+								accessibilityRole="tab"
+								accessibilityState={{ selected: isActive }}
+								onPress={() => setActiveFilter(tab.id)}
+								className={`min-h-10 flex-1 flex-row items-center justify-center gap-1.5 px-2 py-2 ${
+									index < filterTabs.length - 1
+										? "border-r-2 border-border"
+										: ""
+								} ${isActive ? "bg-primary" : "bg-surface active:bg-secondary"}`}>
+								<Text
+									className={`font-bold text-2xs tracking-wider uppercase ${
+										isActive
+											? "text-primary-foreground"
+											: "text-foreground"
+									}`}>
+									{tab.label}
+								</Text>
+								{tab.count !== undefined ? (
+									<View
+										className={`border border-border px-1.5 py-px ${
+											tab.id === "unread"
+												? "bg-destructive"
+												: isActive
+													? "bg-neo-green"
+													: "bg-secondary"
+										}`}>
+										<Text
+											className={`font-bold text-3xs tabular-nums ${
+												tab.id === "unread"
+													? "text-primary-foreground"
+													: "text-foreground"
+											}`}>
+											{tab.count > 99 ? "99+" : tab.count}
+										</Text>
+									</View>
+								) : null}
+							</Pressable>
+						);
+					})}
 				</View>
 			</View>
 
@@ -358,6 +446,11 @@ export default function MessagesScreen() {
 						<InboxEmptyState
 							onNewMessage={handleOpenNewMessage}
 							hasSearchQuery={searchQuery.trim().length > 0}
+							activeFilter={activeFilter}
+							onClearFilter={() => {
+								setActiveFilter("all");
+								setSearchQuery("");
+							}}
 						/>
 					}
 				/>
@@ -376,55 +469,61 @@ export default function MessagesScreen() {
 						? `${selectedConversation.participants.length} members`
 						: "Direct conversation"
 				}>
-				<View className="gap-2.5 pb-4">
-					{selectedConversation &&
-					selectedConversation.unread_count > 0 ? (
+				<View className="pb-4">
+					<View className="border-2 border-border bg-surface shadow-neo-xs">
+						{selectedConversation &&
+						selectedConversation.unread_count > 0 ? (
+							<Pressable
+								accessibilityRole="button"
+								onPress={() => void handleMarkAsRead()}
+								className="min-h-13 flex-row items-center gap-3.5 border-b-2 border-border px-4 py-3 active:bg-secondary">
+								<CheckCheck
+									size={18}
+									color="#000000"
+									strokeWidth={2.4}
+								/>
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									MARK AS READ
+								</Text>
+							</Pressable>
+						) : null}
+
 						<Pressable
 							accessibilityRole="button"
-							onPress={() => void handleMarkAsRead()}
-							className="flex-row items-center gap-3 border-2 border-border bg-card px-4 py-3 shadow-neo-sm active:bg-secondary">
-							<CheckCheck
-								size={18}
-								color="#000000"
-								strokeWidth={2.5}
-							/>
-							<Text className="font-display text-sm text-foreground uppercase">
-								Mark as Read
+							onPress={() => void handleTogglePin()}
+							className="min-h-13 flex-row items-center gap-3.5 border-b-2 border-border px-4 py-3 active:bg-secondary">
+							<Pin size={18} color="#000000" strokeWidth={2.4} />
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								{selectedConversation?.is_pinned
+									? "UNPIN CONVERSATION"
+									: "PIN CONVERSATION"}
 							</Text>
 						</Pressable>
-					) : null}
 
-					<Pressable
-						accessibilityRole="button"
-						onPress={() => void handleTogglePin()}
-						className="flex-row items-center gap-3 border-2 border-border bg-card px-4 py-3 shadow-neo-sm active:bg-secondary">
-						<Pin size={18} color="#000000" strokeWidth={2.5} />
-						<Text className="font-display text-sm text-foreground uppercase">
-							{selectedConversation?.is_pinned
-								? "Unpin Conversation"
-								: "Pin Conversation"}
-						</Text>
-					</Pressable>
-
-					<Pressable
-						accessibilityRole="button"
-						onPress={handleOpenSettings}
-						className="flex-row items-center gap-3 border-2 border-border bg-card px-4 py-3 shadow-neo-sm active:bg-secondary">
-						<Settings size={18} color="#000000" strokeWidth={2.5} />
-						<Text className="font-display text-sm text-foreground uppercase">
-							Conversation Settings
-						</Text>
-					</Pressable>
+						<Pressable
+							accessibilityRole="button"
+							onPress={handleOpenSettings}
+							className="min-h-13 flex-row items-center gap-3.5 px-4 py-3 active:bg-secondary">
+							<Settings
+								size={18}
+								color="#000000"
+								strokeWidth={2.4}
+							/>
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								CONVERSATION SETTINGS
+							</Text>
+						</Pressable>
+					</View>
 
 					<Pressable
 						accessibilityRole="button"
 						onPress={handleRequestDelete}
-						className="flex-row items-center gap-3 border-2 border-border bg-card px-4 py-3 shadow-neo-sm active:bg-secondary">
-						<Trash2 size={18} color="#ff2a00" strokeWidth={2.5} />
-						<Text className="font-display text-sm text-destructive uppercase">
+						className="mt-3 min-h-13 flex-row items-center gap-3.5 border-2 border-destructive bg-destructive/10 px-4 py-3 active:bg-destructive/20">
+						<Trash2 size={18} color="#ff2a00" strokeWidth={2.4} />
+						<Text className="font-bold text-xs tracking-wider text-destructive uppercase">
 							{selectedConversation?.type === "group"
-								? "Leave Group"
-								: "Delete Conversation"}
+								? "LEAVE GROUP"
+								: "DELETE CONVERSATION"}
 						</Text>
 					</Pressable>
 				</View>

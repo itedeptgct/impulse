@@ -38,6 +38,7 @@ import {
 	FlatList,
 	Pressable,
 	RefreshControl,
+	ScrollView,
 	Switch,
 	Text,
 	View,
@@ -48,9 +49,7 @@ import {
 	MobileAlertSheet,
 	MobileSheet,
 	MobileTopBar,
-	NeoBadge,
 	NeoButton,
-	NeoCard,
 } from "@/components/ui";
 import { getGuildInfo } from "@/features/guilds/constants";
 import { fetchUserPosts, votePost } from "@/features/posts/api";
@@ -956,104 +955,141 @@ export default function ProfileScreen() {
 			<MobileSheet
 				open={isAccountActionsOpen}
 				onOpenChange={setIsAccountActionsOpen}
-				title="Account & Settings"
-				subtitle="Manage your student verification, house, and account.">
-				<View className="gap-3 py-2">
-					<NeoCard
-						variant="default"
-						onPress={() => {
-							setIsAccountActionsOpen(false);
-							setIsAccountSettingsOpen(true);
-						}}
-						className="flex-row items-center justify-between p-3.5 shadow-neo-sm">
-						<View className="flex-row items-center gap-2">
-							<Settings
-								size={16}
-								color="#000000"
-								strokeWidth={2.2}
-							/>
-							<Text className="font-bold text-base text-foreground uppercase">
-								Account Settings
-							</Text>
-						</View>
-						<ArrowUpRight
-							size={14}
-							color="#000000"
-							strokeWidth={2.2}
-						/>
-					</NeoCard>
-					{isStaff && (
-						<NeoCard
-							variant="accent"
+				title="ACCOUNT & SETTINGS"
+				subtitle="Manage your account, privacy, and app info."
+				size="full">
+				<ScrollView
+					showsVerticalScrollIndicator={false}
+					contentContainerStyle={{ paddingBottom: 24 }}>
+					<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+						ACCOUNT
+					</Text>
+					<View className="mb-5 border-2 border-border bg-surface shadow-neo-xs">
+						<Pressable
+							accessibilityRole="button"
 							onPress={() => {
 								setIsAccountActionsOpen(false);
-								router.push("/admin");
+								setIsAccountSettingsOpen(true);
 							}}
-							className="flex-row items-center justify-between bg-primary p-3.5 shadow-neo-sm">
-							<View className="flex-row items-center gap-2">
-								<ShieldCheck
-									size={16}
-									color="#ffffff"
-									strokeWidth={2.2}
-								/>
-								<Text className="text-md font-bold text-background uppercase">
-									{role === "house_mod"
-										? "House Moderation"
-										: role === "mod"
-											? "Moderation Desk"
-											: "Admin Moderation"}
-								</Text>
+							className="min-h-14 flex-row items-center justify-between gap-3 border-b-2 border-border px-4 py-3 active:bg-secondary">
+							<View className="min-w-0 flex-1 flex-row items-center gap-3">
+								<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-card">
+									<Settings
+										size={16}
+										color="#000000"
+										strokeWidth={2.3}
+									/>
+								</View>
+								<View className="min-w-0 flex-1">
+									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+										ACCOUNT SETTINGS
+									</Text>
+									<Text className="mt-0.5 font-mono text-2xs text-muted-foreground">
+										Username, email, and password
+									</Text>
+								</View>
 							</View>
 							<ArrowUpRight
-								size={14}
-								color="#ffffff"
-								strokeWidth={2.2}
+								size={16}
+								color="#000000"
+								strokeWidth={2.4}
 							/>
-						</NeoCard>
-					)}
+						</Pressable>
 
-					<View className="flex-row items-center justify-between rounded-none border-2 border-border bg-card p-3.5 shadow-neo-sm">
-						<View>
-							<Text className="font-mono text-xs text-foreground uppercase">
-								Student ID Verification
-							</Text>
-							<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
-								Status: {verificationStatus}
-							</Text>
-						</View>
-						{verificationStatus === "rejected" ? (
-							<NeoButton
-								size="sm"
-								variant="destructive"
+						{isStaff ? (
+							<Pressable
+								accessibilityRole="button"
 								onPress={() => {
 									setIsAccountActionsOpen(false);
-									setIsResubmitOpen(true);
-								}}>
-								Resubmit
-							</NeoButton>
-						) : (
-							<NeoBadge
-								variant={
-									verificationStatus === "approved"
-										? "primary"
-										: "default"
-								}
-								size="sm">
-								{verificationStatus.toUpperCase()}
-							</NeoBadge>
-						)}
+									router.push("/admin");
+								}}
+								className="min-h-14 flex-row items-center justify-between gap-3 border-b-2 border-border bg-primary px-4 py-3 active:opacity-85">
+								<View className="min-w-0 flex-1 flex-row items-center gap-3">
+									<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-neo-green">
+										<ShieldCheck
+											size={16}
+											color="#000000"
+											strokeWidth={2.4}
+										/>
+									</View>
+									<View className="min-w-0 flex-1">
+										<Text className="font-bold text-xs tracking-wider text-primary-foreground uppercase">
+											{role === "house_mod"
+												? "HOUSE MODERATION"
+												: role === "mod"
+													? "MODERATION DESK"
+													: "ADMIN MODERATION"}
+										</Text>
+										<Text className="mt-0.5 font-mono text-2xs text-primary-foreground/75">
+											Review reports and verifications
+										</Text>
+									</View>
+								</View>
+								<ArrowUpRight
+									size={16}
+									color="#faf9f5"
+									strokeWidth={2.4}
+								/>
+							</Pressable>
+						) : null}
+
+						<View className="min-h-14 flex-row items-center justify-between gap-3 px-4 py-3">
+							<View className="min-w-0 flex-1 flex-row items-center gap-3">
+								<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-card">
+									<CheckCircle2
+										size={16}
+										color="#000000"
+										strokeWidth={2.3}
+									/>
+								</View>
+								<View className="min-w-0 flex-1">
+									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+										STUDENT ID VERIFICATION
+									</Text>
+									<Text className="mt-0.5 font-mono text-2xs text-muted-foreground">
+										Status: {verificationStatus}
+									</Text>
+								</View>
+							</View>
+
+							{verificationStatus === "rejected" ? (
+								<NeoButton
+									size="sm"
+									variant="destructive"
+									onPress={() => {
+										setIsAccountActionsOpen(false);
+										setIsResubmitOpen(true);
+									}}>
+									RESUBMIT
+								</NeoButton>
+							) : (
+								<View
+									className={`border-2 border-border px-2.5 py-1 ${
+										verificationStatus === "approved"
+											? "bg-neo-green"
+											: "bg-neo-yellow"
+									}`}>
+									<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+										{verificationStatus.toUpperCase()}
+									</Text>
+								</View>
+							)}
+						</View>
 					</View>
 
-					<View className="rounded-none border-2 border-border bg-card p-3.5 shadow-neo-sm">
+					<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+						PRIVACY
+					</Text>
+					<View className="mb-5 border-2 border-border bg-surface px-4 py-3.5 shadow-neo-xs">
 						<View className="flex-row items-center justify-between gap-3">
 							<View className="flex-1">
-								<Text className="font-bold text-xs text-foreground uppercase">
-									Show Active Status
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									SHOW ACTIVE STATUS
 								</Text>
-								<Text className="mt-1 font-mono text-xs text-muted-foreground">
-									Let other users see when you are active.
-									When off, you also cannot see others'
-									status.
+								<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
+									Let others see when you&apos;re active. When
+									off, you won&apos;t see others&apos; status
+									either.
 								</Text>
 							</View>
 							<Switch
@@ -1084,109 +1120,96 @@ export default function ProfileScreen() {
 						</View>
 					</View>
 
-					<View className="rounded-none border-2 border-border bg-card p-3.5 shadow-neo-sm">
-						<Text className="font-bold text-xs text-foreground uppercase">
-							Legal & Compliance
-						</Text>
-						<Text className="mt-1 font-mono text-xs text-muted-foreground">
-							Review terms of service and student privacy
-							protocols.
-						</Text>
-						<View className="mt-3 flex-row gap-2.5">
-							<NeoButton
-								size="sm"
-								variant="outline"
-								className="flex-1"
-								startContent={
-									<FileText
-										size={14}
-										color="#000000"
-										strokeWidth={2.2}
-									/>
-								}
-								onPress={() => {
-									setIsAccountActionsOpen(false);
-									router.push("/legal/terms");
-								}}>
-								Terms of Service
-							</NeoButton>
-							<NeoButton
-								size="sm"
-								variant="outline"
-								className="flex-1"
-								startContent={
-									<ShieldCheck
-										size={14}
-										color="#000000"
-										strokeWidth={2.2}
-									/>
-								}
-								onPress={() => {
-									setIsAccountActionsOpen(false);
-									router.push("/legal/privacy");
-								}}>
-								Privacy Policy
-							</NeoButton>
-						</View>
-						<View className="mt-2.5">
-							<NeoButton
-								size="sm"
-								variant="outline"
-								className="w-full"
-								startContent={
-									<Code2
-										size={14}
-										color="#000000"
-										strokeWidth={2.2}
-									/>
-								}
-								onPress={() => {
-									setIsAccountActionsOpen(false);
-									router.push("/developers");
-								}}>
-								Developers
-							</NeoButton>
-						</View>
+					<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+						ABOUT &amp; LEGAL
+					</Text>
+					<View className="mb-5 border-2 border-border bg-surface shadow-neo-xs">
+						<Pressable
+							accessibilityRole="button"
+							onPress={() => {
+								setIsAccountActionsOpen(false);
+								router.push("/legal/terms");
+							}}
+							className="min-h-13 flex-row items-center justify-between border-b-2 border-border px-4 py-3 active:bg-secondary">
+							<View className="flex-row items-center gap-3">
+								<FileText
+									size={16}
+									color="#000000"
+									strokeWidth={2.3}
+								/>
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									TERMS OF SERVICE
+								</Text>
+							</View>
+							<ArrowUpRight
+								size={15}
+								color="#000000"
+								strokeWidth={2.4}
+							/>
+						</Pressable>
+
+						<Pressable
+							accessibilityRole="button"
+							onPress={() => {
+								setIsAccountActionsOpen(false);
+								router.push("/legal/privacy");
+							}}
+							className="min-h-13 flex-row items-center justify-between border-b-2 border-border px-4 py-3 active:bg-secondary">
+							<View className="flex-row items-center gap-3">
+								<ShieldCheck
+									size={16}
+									color="#000000"
+									strokeWidth={2.3}
+								/>
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									PRIVACY POLICY
+								</Text>
+							</View>
+							<ArrowUpRight
+								size={15}
+								color="#000000"
+								strokeWidth={2.4}
+							/>
+						</Pressable>
+
+						<Pressable
+							accessibilityRole="button"
+							onPress={() => {
+								setIsAccountActionsOpen(false);
+								router.push("/developers");
+							}}
+							className="min-h-13 flex-row items-center justify-between px-4 py-3 active:bg-secondary">
+							<View className="flex-row items-center gap-3">
+								<Code2
+									size={16}
+									color="#000000"
+									strokeWidth={2.3}
+								/>
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									DEVELOPERS
+								</Text>
+							</View>
+							<ArrowUpRight
+								size={15}
+								color="#000000"
+								strokeWidth={2.4}
+							/>
+						</Pressable>
 					</View>
 
-					<View className="rounded-none border-2 border-border bg-card p-3.5 shadow-neo-sm">
-						<Text className="font-bold text-xs text-foreground uppercase">
-							Sign Out
+					<Pressable
+						accessibilityRole="button"
+						onPress={() => {
+							setIsAccountActionsOpen(false);
+							setIsSignOutDialogOpen(true);
+						}}
+						className="min-h-13 flex-row items-center justify-center gap-2.5 border-2 border-destructive bg-destructive/10 px-4 py-3 active:bg-destructive/20">
+						<LogOut size={16} color="#ff2a00" strokeWidth={2.4} />
+						<Text className="font-bold text-xs tracking-wider text-destructive uppercase">
+							SIGN OUT
 						</Text>
-						<Text className="mt-1 font-mono text-xs text-muted-foreground">
-							Sign out of your current Impulse session.
-						</Text>
-						<View className="mt-3">
-							<NeoButton
-								size="sm"
-								variant="outline"
-								className="w-full"
-								startContent={
-									<LogOut
-										size={14}
-										color="#ff2a00"
-										strokeWidth={2.2}
-									/>
-								}
-								onPress={() => {
-									setIsAccountActionsOpen(false);
-									setIsSignOutDialogOpen(true);
-								}}>
-								Sign Out
-							</NeoButton>
-						</View>
-					</View>
-
-					<View className="mt-3 flex-row gap-2.5 border-t-2 border-border pt-3">
-						<NeoButton
-							size="md"
-							variant="outline"
-							className="flex-1"
-							onPress={() => setIsAccountActionsOpen(false)}>
-							CLOSE
-						</NeoButton>
-					</View>
-				</View>
+					</Pressable>
+				</ScrollView>
 			</MobileSheet>
 
 			<PostComposerModal

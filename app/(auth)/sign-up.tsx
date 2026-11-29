@@ -9,10 +9,11 @@ import { StatusBar } from "expo-status-bar";
 import {
 	AlertCircle,
 	ArrowLeft,
+	ArrowRight,
 	AtSign,
 	Camera,
+	Check,
 	CheckCircle2,
-	ChevronRight,
 	Clock,
 	Eye,
 	EyeOff,
@@ -21,6 +22,7 @@ import {
 	Lock,
 	Mail,
 	RotateCcw,
+	ShieldCheck,
 	UploadCloud,
 	User,
 } from "lucide-react-native";
@@ -40,16 +42,16 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import {
-	MobileAlertSheet,
-	NeoBadge,
-	NeoButton,
-	NeoCard,
-	NeoInput,
-} from "@/components/ui";
+import { MobileAlertSheet, NeoButton, NeoInput } from "@/components/ui";
 import { PasswordRequirementsList } from "@/features/auth/components/PasswordRequirementsList";
 
 type SignUpStep = "credentials" | "id_upload" | "pending_approval";
+
+const APPROVAL_GUIDELINES = [
+	"Ensure the front of your GCT Student ID is clearly visible.",
+	"Avoid harsh lighting, glare, or blurred captures.",
+	"Chat Jan Leigh Muñoz on Facebook to confirm your student ID if you need it fast.",
+] as const;
 
 export default function SignUpScreen() {
 	const insets = useSafeAreaInsets();
@@ -338,6 +340,9 @@ export default function SignUpScreen() {
 		}
 	};
 
+	const stepNumber =
+		step === "credentials" ? 1 : step === "id_upload" ? 2 : 3;
+
 	return (
 		<View className="flex-1 bg-background">
 			<StatusBar style="dark" />
@@ -347,15 +352,17 @@ export default function SignUpScreen() {
 				<ScrollView
 					contentContainerStyle={{
 						flexGrow: 1,
-						paddingTop: insets.top + 16,
-						paddingBottom: Math.max(insets.bottom, 16) + 24,
-						paddingHorizontal: 24,
+						paddingTop: Math.max(insets.top, 12) + 8,
+						paddingBottom: Math.max(insets.bottom, 16) + 20,
+						paddingHorizontal: 20,
 					}}
 					keyboardShouldPersistTaps="handled"
 					showsVerticalScrollIndicator={false}>
-					<View className="flex-row items-center justify-between pb-6">
+					<View className="flex-row items-center justify-between pb-4">
 						{step !== "pending_approval" ? (
 							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Go back"
 								onPress={() => {
 									if (step === "id_upload") {
 										setStep("credentials");
@@ -363,25 +370,59 @@ export default function SignUpScreen() {
 										router.back();
 									}
 								}}
-								hitSlop={8}
-								className="size-10 items-center justify-center rounded-none border-2 border-border bg-card shadow-neo-sm active:translate-x-0.5 active:translate-y-0.5 active:shadow-none">
+								hitSlop={6}
+								className="size-12 items-center justify-center border-2 border-border bg-surface shadow-neo-sm active:translate-x-0.5 active:translate-y-0.5 active:shadow-none">
 								<ArrowLeft
-									size={18}
+									size={20}
 									color="#000000"
 									strokeWidth={2.5}
-									className="-translate-x-0.5"
 								/>
 							</Pressable>
 						) : (
-							<View className="size-10" />
+							<View className="size-12" />
 						)}
-						<NeoBadge variant="primary" size="sm">
-							{step === "credentials"
-								? "STEP 1/2: CREDENTIALS"
-								: "STEP 2/2: ID VERIFICATION"}
-						</NeoBadge>
-						<View className="w-10" />
+
+						{step !== "pending_approval" ? (
+							<View className="border-2 border-border bg-surface px-3 py-1.5 shadow-neo-xs">
+								<Text className="font-bold text-2xs tracking-wider text-foreground uppercase tabular-nums">
+									STEP {stepNumber} OF 2 ·{" "}
+									{step === "credentials"
+										? "ACCOUNT"
+										: "STUDENT ID"}
+								</Text>
+							</View>
+						) : (
+							<View className="flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-3 py-1.5 shadow-neo-xs">
+								<Check
+									size={12}
+									color="#000000"
+									strokeWidth={3}
+								/>
+								<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+									SUBMITTED
+								</Text>
+							</View>
+						)}
 					</View>
+
+					{step !== "pending_approval" ? (
+						<View className="mb-6 flex-row gap-2">
+							<View
+								className={`h-2 flex-1 border-2 border-border ${
+									stepNumber >= 1
+										? "bg-primary"
+										: "bg-surface"
+								}`}
+							/>
+							<View
+								className={`h-2 flex-1 border-2 border-border ${
+									stepNumber >= 2
+										? "bg-neo-green"
+										: "bg-surface"
+								}`}
+							/>
+						</View>
+					) : null}
 
 					{step === "credentials" && (
 						<Animated.View
@@ -389,320 +430,343 @@ export default function SignUpScreen() {
 							entering={
 								reduceMotion
 									? FadeIn.duration(180)
-									: FadeInDown.duration(240)
+									: FadeInDown.duration(220)
 							}
 							className="flex-1">
-							<View className="pb-6">
-								<Text className="font-display text-3xl tracking-tight text-foreground uppercase">
+							<View className="pb-5">
+								<Text className="font-display text-4xl leading-none tracking-tight text-foreground uppercase">
 									CREATE ACCOUNT
 								</Text>
-								<Text className="mt-1.5 font-mono text-xs text-muted-foreground uppercase">
-									ENTER CREDENTIALS TO START USING IMPULSE
+								<Text className="mt-2 font-mono text-xs leading-relaxed text-muted-foreground">
+									Set up your student profile and sign-in
+									details.
 								</Text>
 							</View>
 
-							{errorMessage && (
-								<View className="mb-6 flex-row items-center gap-3 rounded-none border-2 border-destructive bg-destructive/10 p-4 shadow-neo-sm">
+							{errorMessage ? (
+								<View className="mb-5 flex-row items-start gap-3 border-2 border-destructive bg-destructive/10 p-3.5 shadow-neo-xs">
 									<AlertCircle
 										size={18}
 										color="#ff2a00"
-										className="shrink-0"
+										strokeWidth={2.4}
+										className="mt-0.5 shrink-0"
 									/>
-									<Text className="flex-1 font-mono text-xs text-destructive">
+									<Text className="flex-1 font-bold text-xs leading-relaxed text-destructive">
 										{errorMessage}
 									</Text>
 								</View>
-							)}
+							) : null}
 
-							<View className="gap-4">
-								<NeoInput
-									label="DISPLAY NAME"
-									placeholder="Jane Doe"
-									value={displayName}
-									onChangeText={(text) => {
-										setDisplayName(text);
-										if (fieldErrors.displayName) {
-											setFieldErrors((prev) => ({
-												...prev,
-												displayName: undefined,
-											}));
-										}
-									}}
-									autoCapitalize="words"
-									autoCorrect={false}
-									returnKeyType="next"
-									error={fieldErrors.displayName}
-									startContent={
-										<User
-											size={16}
-											color="#000000"
-											strokeWidth={2.2}
-										/>
-									}
-								/>
-
-								<NeoInput
-									label="USERNAME (HANDLE)"
-									placeholder="janedoe"
-									value={username}
-									maxLength={20}
-									onChangeText={(text) => {
-										const clean = text
-											.toLowerCase()
-											.replace(/[^a-z0-9_]/g, "");
-										setUsername(clean);
-										if (fieldErrors.username) {
-											setFieldErrors((prev) => ({
-												...prev,
-												username: undefined,
-											}));
-										}
-									}}
-									autoCapitalize="none"
-									autoCorrect={false}
-									returnKeyType="next"
-									error={fieldErrors.username}
-									helperText={`${username.length}/20 characters`}
-									startContent={
-										<AtSign
-											size={16}
-											color="#000000"
-											strokeWidth={2.2}
-										/>
-									}
-								/>
-
-								<NeoInput
-									label="EMAIL ADDRESS"
-									placeholder="student@example.com"
-									value={email}
-									onChangeText={(text) => {
-										setEmail(text);
-										if (registeredUserId) {
-											setRegisteredUserId(null);
-											setRegisteredEmail(null);
-										}
-										if (fieldErrors.email) {
-											setFieldErrors((prev) => ({
-												...prev,
-												email: undefined,
-											}));
-										}
-									}}
-									autoCapitalize="none"
-									autoCorrect={false}
-									keyboardType="email-address"
-									returnKeyType="next"
-									error={fieldErrors.email}
-									startContent={
-										<Mail
-											size={16}
-											color="#000000"
-											strokeWidth={2.2}
-										/>
-									}
-								/>
-
-								<NeoInput
-									label="PASSWORD"
-									placeholder="At least 8 characters"
-									value={password}
-									onChangeText={(text) => {
-										setPassword(text);
-										if (
-											fieldErrors.password ||
-											fieldErrors.confirmPassword ===
-												"Passwords do not match."
-										) {
-											setFieldErrors((prev) => ({
-												...prev,
-												password: undefined,
-												...(prev.confirmPassword ===
-												"Passwords do not match."
-													? {
-															confirmPassword:
-																undefined,
-														}
-													: {}),
-											}));
-										}
-										if (
-											errorMessage ===
-											"Passwords do not match."
-										) {
-											setErrorMessage(null);
-										}
-									}}
-									secureTextEntry={!showPassword}
-									autoCapitalize="none"
-									autoCorrect={false}
-									returnKeyType="next"
-									error={fieldErrors.password}
-									startContent={
-										<Lock
-											size={16}
-											color="#000000"
-											strokeWidth={2.2}
-										/>
-									}
-									endContent={
-										<Pressable
-											onPress={() =>
-												setShowPassword(!showPassword)
+							<View className="mb-4 border-2 border-border bg-card p-4 shadow-neo-sm">
+								<Text className="mb-3.5 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+									STUDENT PROFILE
+								</Text>
+								<View className="gap-4">
+									<NeoInput
+										label="DISPLAY NAME"
+										placeholder="Jane Doe"
+										value={displayName}
+										onChangeText={(text) => {
+											setDisplayName(text);
+											if (fieldErrors.displayName) {
+												setFieldErrors((prev) => ({
+													...prev,
+													displayName: undefined,
+												}));
 											}
-											hitSlop={12}
-											accessibilityRole="button"
-											accessibilityLabel={
-												showPassword
-													? "Hide password"
-													: "Show password"
-											}
-											className="active:opacity-70">
-											{showPassword ? (
-												<EyeOff
-													size={16}
-													color="#000000"
-													strokeWidth={2.2}
-												/>
-											) : (
-												<Eye
-													size={16}
-													color="#000000"
-													strokeWidth={2.2}
-												/>
-											)}
-										</Pressable>
-									}
-								/>
-
-								{password.length > 0 && (
-									<Animated.View
-										entering={
-											reduceMotion
-												? FadeIn.duration(180)
-												: FadeInDown.duration(240)
-										}>
-										<PasswordRequirementsList
-											password={password}
-										/>
-									</Animated.View>
-								)}
-
-								<NeoInput
-									label="CONFIRM PASSWORD"
-									placeholder="Re-enter password"
-									value={confirmPassword}
-									onChangeText={(text) => {
-										setConfirmPassword(text);
-										if (fieldErrors.confirmPassword) {
-											setFieldErrors((prev) => ({
-												...prev,
-												confirmPassword: undefined,
-											}));
-										}
-										if (
-											errorMessage ===
-											"Passwords do not match."
-										) {
-											setErrorMessage(null);
-										}
-									}}
-									secureTextEntry={!showConfirmPassword}
-									autoCapitalize="none"
-									autoCorrect={false}
-									returnKeyType="done"
-									onSubmitEditing={handleContinueToId}
-									error={fieldErrors.confirmPassword}
-									startContent={
-										<Lock
-											size={16}
-											color="#000000"
-											strokeWidth={2.2}
-										/>
-									}
-									endContent={
-										<Pressable
-											onPress={() =>
-												setShowConfirmPassword(
-													!showConfirmPassword,
-												)
-											}
-											hitSlop={12}
-											accessibilityRole="button"
-											accessibilityLabel={
-												showConfirmPassword
-													? "Hide confirm password"
-													: "Show confirm password"
-											}
-											className="active:opacity-70">
-											{showConfirmPassword ? (
-												<EyeOff
-													size={16}
-													color="#000000"
-													strokeWidth={2.2}
-												/>
-											) : (
-												<Eye
-													size={16}
-													color="#000000"
-													strokeWidth={2.2}
-												/>
-											)}
-										</Pressable>
-									}
-								/>
-
-								<View className="pt-2">
-									<NeoButton
-										size="lg"
-										variant="primary"
-										className="w-full"
-										endContent={
-											<ChevronRight
-												size={18}
-												color="#faf9f5"
-												strokeWidth={2.5}
+										}}
+										autoCapitalize="words"
+										autoCorrect={false}
+										autoComplete="name"
+										returnKeyType="next"
+										error={fieldErrors.displayName}
+										inputWrapperClassName="h-12 bg-surface"
+										startContent={
+											<User
+												size={16}
+												color="#000000"
+												strokeWidth={2.2}
 											/>
 										}
-										onPress={handleContinueToId}>
-										CONTINUE TO VERIFICATION
-									</NeoButton>
-								</View>
+									/>
 
-								<View className="px-2 pt-3">
-									<Text className="text-center font-mono text-[11px] leading-relaxed text-muted-foreground uppercase">
-										By creating an account, you agree to our{" "}
-										<Text
-											onPress={() =>
-												router.push("/legal/terms")
+									<NeoInput
+										label="USERNAME"
+										placeholder="janedoe"
+										value={username}
+										maxLength={20}
+										onChangeText={(text) => {
+											const clean = text
+												.toLowerCase()
+												.replace(/[^a-z0-9_]/g, "");
+											setUsername(clean);
+											if (fieldErrors.username) {
+												setFieldErrors((prev) => ({
+													...prev,
+													username: undefined,
+												}));
 											}
-											className="font-bold text-foreground underline">
-											Terms of Service
-										</Text>{" "}
-										and{" "}
-										<Text
-											onPress={() =>
-												router.push("/legal/privacy")
-											}
-											className="font-bold text-foreground underline">
-											Privacy Policy
-										</Text>
-										.
-									</Text>
+										}}
+										autoCapitalize="none"
+										autoCorrect={false}
+										returnKeyType="next"
+										error={fieldErrors.username}
+										helperText={`${username.length}/20 characters · letters, numbers, underscores`}
+										inputWrapperClassName="h-12 bg-surface"
+										startContent={
+											<AtSign
+												size={16}
+												color="#000000"
+												strokeWidth={2.2}
+											/>
+										}
+									/>
 								</View>
 							</View>
 
-							<View className="mt-auto flex-row items-center justify-center pt-8">
-								<Text className="font-mono text-xs text-muted-foreground uppercase">
-									ALREADY HAVE AN ACCOUNT?{" "}
+							<View className="mb-5 border-2 border-border bg-card p-4 shadow-neo-sm">
+								<Text className="mb-3.5 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+									ACCOUNT CREDENTIALS
+								</Text>
+								<View className="gap-4">
+									<NeoInput
+										label="EMAIL ADDRESS"
+										placeholder="student@example.com"
+										value={email}
+										onChangeText={(text) => {
+											setEmail(text);
+											if (registeredUserId) {
+												setRegisteredUserId(null);
+												setRegisteredEmail(null);
+											}
+											if (fieldErrors.email) {
+												setFieldErrors((prev) => ({
+													...prev,
+													email: undefined,
+												}));
+											}
+										}}
+										autoCapitalize="none"
+										autoCorrect={false}
+										autoComplete="email"
+										keyboardType="email-address"
+										returnKeyType="next"
+										error={fieldErrors.email}
+										inputWrapperClassName="h-12 bg-surface"
+										startContent={
+											<Mail
+												size={16}
+												color="#000000"
+												strokeWidth={2.2}
+											/>
+										}
+									/>
+
+									<NeoInput
+										label="PASSWORD"
+										placeholder="At least 8 characters"
+										value={password}
+										onChangeText={(text) => {
+											setPassword(text);
+											if (
+												fieldErrors.password ||
+												fieldErrors.confirmPassword ===
+													"Passwords do not match."
+											) {
+												setFieldErrors((prev) => ({
+													...prev,
+													password: undefined,
+													...(prev.confirmPassword ===
+													"Passwords do not match."
+														? {
+																confirmPassword:
+																	undefined,
+															}
+														: {}),
+												}));
+											}
+											if (
+												errorMessage ===
+												"Passwords do not match."
+											) {
+												setErrorMessage(null);
+											}
+										}}
+										secureTextEntry={!showPassword}
+										autoCapitalize="none"
+										autoCorrect={false}
+										autoComplete="new-password"
+										returnKeyType="next"
+										error={fieldErrors.password}
+										inputWrapperClassName="h-12 bg-surface"
+										startContent={
+											<Lock
+												size={16}
+												color="#000000"
+												strokeWidth={2.2}
+											/>
+										}
+										endContent={
+											<Pressable
+												onPress={() =>
+													setShowPassword(
+														!showPassword,
+													)
+												}
+												hitSlop={12}
+												accessibilityRole="button"
+												accessibilityLabel={
+													showPassword
+														? "Hide password"
+														: "Show password"
+												}
+												className="size-8 items-center justify-center active:opacity-70">
+												{showPassword ? (
+													<EyeOff
+														size={17}
+														color="#000000"
+														strokeWidth={2.2}
+													/>
+												) : (
+													<Eye
+														size={17}
+														color="#4c4546"
+														strokeWidth={2.2}
+													/>
+												)}
+											</Pressable>
+										}
+									/>
+
+									{password.length > 0 ? (
+										<Animated.View
+											entering={
+												reduceMotion
+													? FadeIn.duration(150)
+													: FadeInDown.duration(200)
+											}>
+											<PasswordRequirementsList
+												password={password}
+											/>
+										</Animated.View>
+									) : null}
+
+									<NeoInput
+										label="CONFIRM PASSWORD"
+										placeholder="Re-enter password"
+										value={confirmPassword}
+										onChangeText={(text) => {
+											setConfirmPassword(text);
+											if (fieldErrors.confirmPassword) {
+												setFieldErrors((prev) => ({
+													...prev,
+													confirmPassword: undefined,
+												}));
+											}
+											if (
+												errorMessage ===
+												"Passwords do not match."
+											) {
+												setErrorMessage(null);
+											}
+										}}
+										secureTextEntry={!showConfirmPassword}
+										autoCapitalize="none"
+										autoCorrect={false}
+										returnKeyType="done"
+										onSubmitEditing={handleContinueToId}
+										error={fieldErrors.confirmPassword}
+										inputWrapperClassName="h-12 bg-surface"
+										startContent={
+											<Lock
+												size={16}
+												color="#000000"
+												strokeWidth={2.2}
+											/>
+										}
+										endContent={
+											<Pressable
+												onPress={() =>
+													setShowConfirmPassword(
+														!showConfirmPassword,
+													)
+												}
+												hitSlop={12}
+												accessibilityRole="button"
+												accessibilityLabel={
+													showConfirmPassword
+														? "Hide confirm password"
+														: "Show confirm password"
+												}
+												className="size-8 items-center justify-center active:opacity-70">
+												{showConfirmPassword ? (
+													<EyeOff
+														size={17}
+														color="#000000"
+														strokeWidth={2.2}
+													/>
+												) : (
+													<Eye
+														size={17}
+														color="#4c4546"
+														strokeWidth={2.2}
+													/>
+												)}
+											</Pressable>
+										}
+									/>
+								</View>
+							</View>
+
+							<NeoButton
+								size="lg"
+								variant="primary"
+								className="h-13 w-full"
+								endContent={
+									<ArrowRight
+										size={18}
+										color="#faf9f5"
+										strokeWidth={2.5}
+									/>
+								}
+								onPress={handleContinueToId}>
+								CONTINUE TO ID VERIFICATION
+							</NeoButton>
+
+							<View className="px-2 pt-3">
+								<Text className="text-center font-mono text-2xs leading-relaxed text-muted-foreground">
+									By creating an account, you agree to our{" "}
+									<Text
+										onPress={() =>
+											router.push("/legal/terms")
+										}
+										className="font-bold text-foreground underline">
+										Terms of Service
+									</Text>{" "}
+									and{" "}
+									<Text
+										onPress={() =>
+											router.push("/legal/privacy")
+										}
+										className="font-bold text-foreground underline">
+										Privacy Policy
+									</Text>
+									.
+								</Text>
+							</View>
+
+							<View className="mt-auto flex-row items-center justify-center pt-6">
+								<Text className="font-mono text-xs text-muted-foreground">
+									Already have an account?{" "}
 								</Text>
 								<Pressable
+									accessibilityRole="button"
 									onPress={() =>
 										router.push("/(auth)/sign-in")
 									}
 									hitSlop={8}
-									className="min-h-11 justify-center active:opacity-70">
-									<Text className="font-mono text-xs text-primary">
+									className="min-h-12 justify-center px-1 active:opacity-70">
+									<Text className="font-bold text-xs tracking-wider text-foreground uppercase underline">
 										SIGN IN →
 									</Text>
 								</Pressable>
@@ -716,44 +780,46 @@ export default function SignUpScreen() {
 							entering={
 								reduceMotion
 									? FadeIn.duration(180)
-									: FadeInDown.duration(240)
+									: FadeInDown.duration(220)
 							}
 							className="flex-1">
 							<View className="pb-5">
-								<Text className="font-display text-3xl tracking-tight text-foreground uppercase">
-									VERIFY IDENTITY
+								<Text className="font-display text-4xl leading-none tracking-tight text-foreground uppercase">
+									VERIFY STUDENT ID
 								</Text>
-								<Text className="mt-1.5 font-mono text-xs text-muted-foreground uppercase">
-									UPLOAD YOUR OFFICIAL GCT STUDENT ID CARD
+								<Text className="mt-2 font-mono text-xs leading-relaxed text-muted-foreground">
+									Upload a clear photo of your official GCT
+									Student ID card for admin approval.
 								</Text>
 							</View>
 
 							{!idAsset ? (
-								<View className="mb-5 items-center justify-center rounded-none border-2 border-solid border-border bg-card px-6 py-8 shadow-neo-sm">
-									<View className="mb-3.5 size-16 items-center justify-center rounded-none border-2 border-border bg-muted">
-										<UploadCloud
-											size={30}
-											color="#000000"
-											strokeWidth={2}
-										/>
+								<View className="mb-5 border-2 border-border bg-card p-5 shadow-neo">
+									<View className="items-center border-2 border-dashed border-border bg-surface px-5 py-7">
+										<View className="mb-3.5 size-14 items-center justify-center border-2 border-border bg-neo-green shadow-neo-xs">
+											<UploadCloud
+												size={26}
+												color="#000000"
+												strokeWidth={2.2}
+											/>
+										</View>
+										<Text className="font-display text-lg tracking-tight text-foreground uppercase">
+											FRONT OF GCT STUDENT ID
+										</Text>
+										<Text className="mt-1 text-center font-mono text-xs text-muted-foreground">
+											JPG or PNG · Uncropped and readable
+										</Text>
 									</View>
-									<Text className="font-bold text-base text-foreground uppercase">
-										STUDENT ID DOCUMENT
-									</Text>
-									<Text className="mt-1 text-center font-mono text-xs text-muted-foreground uppercase">
-										SUPPORTED: JPG, PNG · CLEAR, UNCROPPED,
-										READABLE
-									</Text>
 
-									<View className="mt-6 w-full flex-row gap-3">
+									<View className="mt-4 flex-row gap-3">
 										<NeoButton
-											variant="outline"
+											variant="primary"
 											size="md"
-											className="flex-1"
+											className="h-12 flex-1"
 											startContent={
 												<Camera
 													size={16}
-													color="#000000"
+													color="#faf9f5"
 													strokeWidth={2.2}
 												/>
 											}
@@ -763,7 +829,7 @@ export default function SignUpScreen() {
 										<NeoButton
 											variant="outline"
 											size="md"
-											className="flex-1"
+											className="h-12 flex-1 bg-surface"
 											startContent={
 												<ImageIcon
 													size={16}
@@ -777,10 +843,8 @@ export default function SignUpScreen() {
 									</View>
 								</View>
 							) : (
-								<NeoCard
-									variant="raised"
-									className="mb-5 p-3.5 shadow-neo">
-									<View className="overflow-hidden rounded-none border-2 border-border bg-background">
+								<View className="mb-5 border-2 border-border bg-card p-4 shadow-neo">
+									<View className="overflow-hidden border-2 border-border bg-surface">
 										<Image
 											source={{ uri: idAsset.uri }}
 											style={{
@@ -791,38 +855,44 @@ export default function SignUpScreen() {
 											transition={200}
 										/>
 									</View>
-									<View className="mt-3 px-1">
-										<View className="flex-row items-center gap-2">
+
+									<View className="mt-3 flex-row items-center justify-between gap-2">
+										<View className="min-w-0 flex-1 flex-row items-center gap-2">
 											<FileText
 												size={16}
-												color="#9aa1b2"
-												strokeWidth={2}
+												color="#000000"
+												strokeWidth={2.2}
 											/>
 											<Text
 												className="flex-1 font-mono text-xs text-foreground"
 												numberOfLines={1}
 												ellipsizeMode="middle">
 												{idAsset.fileName ||
-													"ID_DOCUMENT.JPG"}
+													"GCT_STUDENT_ID.JPG"}
 											</Text>
 										</View>
-										<NeoBadge
-											variant="primary"
-											size="sm"
-											className="mt-2 self-start">
-											ATTACHED
-										</NeoBadge>
+										<View className="flex-row items-center gap-1 border border-border bg-neo-green px-2 py-0.5">
+											<Check
+												size={11}
+												color="#000000"
+												strokeWidth={3}
+											/>
+											<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+												ATTACHED
+											</Text>
+										</View>
 									</View>
-									<View className="mt-3.5 flex-row gap-2.5 border-t-2 border-border pt-3">
+
+									<View className="mt-3.5 flex-row gap-2.5 border-t-2 border-border pt-3.5">
 										<NeoButton
 											variant="outline"
-											size="sm"
-											className="flex-1"
+											size="md"
+											className="h-11 flex-1 bg-surface"
 											startContent={
 												<RotateCcw
-													size={14}
+													size={15}
 													color="#000000"
-													strokeWidth={2}
+													strokeWidth={2.2}
 												/>
 											}
 											onPress={handleTakePhoto}>
@@ -830,78 +900,64 @@ export default function SignUpScreen() {
 										</NeoButton>
 										<NeoButton
 											variant="outline"
-											size="sm"
-											className="flex-1"
+											size="md"
+											className="h-11 flex-1 bg-surface"
 											startContent={
 												<ImageIcon
-													size={14}
+													size={15}
 													color="#000000"
-													strokeWidth={2}
+													strokeWidth={2.2}
 												/>
 											}
 											onPress={handlePickImage}>
-											CHOOSE OTHER
+											REPLACE
 										</NeoButton>
 									</View>
-								</NeoCard>
+								</View>
 							)}
 
-							<NeoCard
-								variant="default"
-								className="mb-6 p-4 shadow-neo-sm">
-								<Text className="mb-3 font-mono text-xs tracking-wider text-muted-foreground uppercase">
-									GUIDELINES FOR FAST APPROVAL
-								</Text>
-								<View className="gap-2.5">
-									<View className="flex-row items-center gap-2.5">
-										<CheckCircle2
-											size={15}
-											color="#000000"
-											strokeWidth={2.2}
-										/>
-										<Text className="font-mono text-xs text-muted-foreground">
-											Ensure the front of your ID is
-											visible
-										</Text>
-									</View>
-									<View className="flex-row items-center gap-2.5">
-										<CheckCircle2
-											size={15}
-											color="#000000"
-											strokeWidth={2.2}
-										/>
-										<Text className="font-mono text-xs text-muted-foreground">
-											Avoid harsh lighting, glare, or
-											blurred captures
-										</Text>
-									</View>
-									<View className="flex-row items-center gap-2.5">
-										<CheckCircle2
-											size={15}
-											color="#000000"
-											strokeWidth={2.2}
-										/>
-										<Text className="font-mono text-xs text-muted-foreground">
-											Chat Jan Leigh Muñoz on Facebook to
-											confirm your student ID if you need
-											it fast
-										</Text>
-									</View>
+							<View className="mb-6 border-2 border-border bg-surface p-4 shadow-neo-xs">
+								<View className="mb-3 flex-row items-center gap-2">
+									<ShieldCheck
+										size={15}
+										color="#000000"
+										strokeWidth={2.4}
+									/>
+									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+										GUIDELINES FOR FAST APPROVAL
+									</Text>
 								</View>
-							</NeoCard>
+								<View className="gap-2.5">
+									{APPROVAL_GUIDELINES.map((guideline) => (
+										<View
+											key={guideline}
+											className="flex-row items-start gap-2.5">
+											<CheckCircle2
+												size={15}
+												color="#000000"
+												strokeWidth={2.2}
+												className="mt-0.5 shrink-0"
+											/>
+											<Text className="flex-1 font-mono text-xs leading-relaxed text-muted-foreground">
+												{guideline}
+											</Text>
+										</View>
+									))}
+								</View>
+							</View>
 
 							<View className="mt-auto pt-2">
 								<NeoButton
 									size="lg"
 									variant="primary"
-									className="w-full"
+									className="h-13 w-full"
 									disabled={!idAsset || isSubmitting}
 									loading={isSubmitting}
 									onPress={handleSubmitVerification}>
-									REGISTER ACCOUNT
+									SUBMIT & REGISTER ACCOUNT
 								</NeoButton>
 								<View className="px-2 pt-3">
-									<Text className="text-center font-mono text-[11px] leading-relaxed text-muted-foreground uppercase">
+									<Text className="text-center font-mono text-2xs leading-relaxed text-muted-foreground">
 										By creating an account, you agree to our{" "}
 										<Text
 											onPress={() =>
@@ -931,72 +987,69 @@ export default function SignUpScreen() {
 							entering={
 								reduceMotion
 									? FadeIn.duration(180)
-									: FadeInDown.duration(240)
+									: FadeInDown.duration(220)
 							}
-							className="flex-1 items-center justify-center py-6">
-							<View className="mb-6 size-20 items-center justify-center rounded-none border-2 border-border bg-muted shadow-neo">
-								<Clock
-									size={38}
-									color="#000000"
-									strokeWidth={2}
-								/>
+							className="flex-1 justify-center py-4">
+							<View className="items-center">
+								<View className="mb-5 size-20 items-center justify-center border-2 border-border bg-neo-yellow shadow-neo">
+									<Clock
+										size={36}
+										color="#000000"
+										strokeWidth={2.2}
+									/>
+								</View>
+								<Text className="text-center font-display text-4xl leading-none tracking-tight text-foreground uppercase">
+									VERIFICATION PENDING
+								</Text>
+								<Text className="mt-3 px-2 text-center font-mono text-xs leading-relaxed text-muted-foreground">
+									Your GCT Student ID has been received.
+									Administrators manually verify every student
+									account before activation.
+								</Text>
 							</View>
-							<Text className="text-center font-display text-3xl tracking-tight text-foreground uppercase">
-								VERIFICATION PENDING
-							</Text>
-							<View className="mt-2">
-								<NeoBadge variant="primary" size="sm">
-									APPLICATION UNDER REVIEW
-								</NeoBadge>
-							</View>
-							<Text className="mt-3 px-2 text-center font-mono text-xs leading-relaxed text-muted-foreground">
-								Thank you for submitting your ID. Student
-								accounts are manually verified by administrators
-								to ensure platform safety.
-							</Text>
 
-							<NeoCard
-								variant="raised"
-								className="my-6 w-full gap-3 p-4 shadow-neo">
-								<View className="flex-row items-center justify-between border-b-2 border-border pb-3">
+							<View className="my-6 border-2 border-border bg-card shadow-neo">
+								<View className="flex-row items-center justify-between border-b-2 border-border px-4 py-3.5">
 									<Text className="font-mono text-xs text-muted-foreground uppercase">
 										ACCOUNT
 									</Text>
-									<Text className="font-mono text-xs text-foreground">
+									<Text
+										numberOfLines={1}
+										className="ml-4 shrink font-bold text-xs text-foreground">
 										{email || "Registered account"}
 									</Text>
 								</View>
-								<View className="flex-row items-center justify-between border-b-2 border-border pb-3">
+								<View className="flex-row items-center justify-between border-b-2 border-border px-4 py-3.5">
 									<Text className="font-mono text-xs text-muted-foreground uppercase">
-										TYPICAL TURNAROUND
+										TYPICAL REVIEW
 									</Text>
-									<Text className="font-mono text-xs text-foreground">
+									<Text className="font-bold text-xs text-foreground">
 										Within 24 hours
 									</Text>
 								</View>
-								<View className="flex-row items-center justify-between pt-0.5">
+								<View className="flex-row items-center justify-between px-4 py-3.5">
 									<Text className="font-mono text-xs text-muted-foreground uppercase">
 										STATUS
 									</Text>
-									<View className="flex-row items-center gap-1.5 rounded-none border-2 border-border bg-muted px-2.5 py-0.5">
-										<View className="size-1.5 rounded-none bg-primary" />
-										<Text className="font-bold text-xs text-foreground uppercase">
-											Pending Admin Approval
+									<View className="flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-2.5 py-0.5">
+										<View className="size-1.5 bg-primary" />
+										<Text className="font-bold text-2xs text-foreground uppercase">
+											PENDING ADMIN APPROVAL
 										</Text>
 									</View>
 								</View>
-							</NeoCard>
+							</View>
 
-							<Text className="mb-6 text-center font-mono text-xs text-muted-foreground">
-								You'll receive an email notification as soon as
-								an administrator activates your account.
+							<Text className="mb-6 px-2 text-center font-mono text-xs leading-relaxed text-muted-foreground">
+								You&apos;ll receive an email notification as
+								soon as your account is activated.
 							</Text>
 
 							<View className="w-full gap-3">
 								<NeoButton
 									size="lg"
 									variant="primary"
-									className="w-full"
+									className="h-13 w-full"
 									onPress={() =>
 										router.replace(
 											"/(onboarding)/onboarding",
@@ -1007,11 +1060,11 @@ export default function SignUpScreen() {
 								<NeoButton
 									size="lg"
 									variant="outline"
-									className="w-full"
+									className="h-13 w-full bg-surface"
 									onPress={() =>
 										router.replace("/(auth)/sign-in")
 									}>
-									LOG IN TO EXISTING ACCOUNT
+									SIGN IN TO EXISTING ACCOUNT
 								</NeoButton>
 							</View>
 						</Animated.View>

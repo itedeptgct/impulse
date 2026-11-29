@@ -7,9 +7,11 @@ import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
 	CheckCircle2,
+	ChevronRight,
 	Clock,
 	Code2,
 	FileText,
+	Hash,
 	Image as ImageIcon,
 	Search,
 	Shield,
@@ -28,7 +30,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { MobileTopBar, NetworkErrorCard } from "@/components/ui";
+import { MobileTopBar, NeoButton, NetworkErrorCard } from "@/components/ui";
 import { GuildBadge } from "@/features/guilds/components/GuildBadge";
 import {
 	normalizePostMedia,
@@ -143,6 +145,12 @@ export default function SearchScreen() {
 	const clearRecentSearches = useCallback(() => {
 		setRecentSearches([]);
 		void AsyncStorage.removeItem(RECENT_SEARCHES_KEY).catch(() => {});
+	}, []);
+
+	const clearPostFilters = useCallback(() => {
+		setFilterHasCode(false);
+		setFilterHasMedia(false);
+		setFilterMyHouse(false);
 	}, []);
 
 	useEffect(() => {
@@ -356,6 +364,9 @@ export default function SearchScreen() {
 		setPostResults((prev) => prev.filter((it) => it.id !== deletedId));
 	}, []);
 
+	const hasActivePostFilters =
+		filterHasCode || filterHasMedia || filterMyHouse;
+
 	const filteredPostResults = useMemo(() => {
 		return postResults.filter((p) => {
 			if (filterHasCode && !p.code_snippet?.trim()) return false;
@@ -378,26 +389,38 @@ export default function SearchScreen() {
 				? filteredPostResults.length > 0
 				: userResults.length > 0;
 
+	const hiddenByFilters =
+		hasSearched &&
+		!hasTabResults &&
+		hasActivePostFilters &&
+		activeTab !== "users" &&
+		postResults.length > 0;
+
 	const renderItem = useCallback(
 		({ item }: { item: SearchRow }) => {
 			if (item.type === "header") {
 				return (
-					<View className="mt-2 mb-3 flex-row items-center gap-2">
-						{item.icon === "users" ? (
-							<Users
-								size={14}
-								color="#000000"
-								strokeWidth={2.2}
-							/>
-						) : (
-							<FileText
-								size={14}
-								color="#000000"
-								strokeWidth={2.2}
-							/>
-						)}
-						<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
-							{item.title} ({item.count})
+					<View className="mt-1 mb-3 flex-row items-center justify-between border-b border-border/20 pb-2">
+						<View className="flex-row items-center gap-2">
+							{item.icon === "users" ? (
+								<Users
+									size={14}
+									color="#000000"
+									strokeWidth={2.4}
+								/>
+							) : (
+								<FileText
+									size={14}
+									color="#000000"
+									strokeWidth={2.4}
+								/>
+							)}
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								{item.title}
+							</Text>
+						</View>
+						<Text className="font-bold text-2xs text-muted-foreground tabular-nums">
+							{item.count}
 						</Text>
 					</View>
 				);
@@ -410,15 +433,17 @@ export default function SearchScreen() {
 				return (
 					<View className="mb-2.5">
 						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel={`Open ${uName}'s profile`}
 							onPress={() => {
 								if (usr.username) {
 									router.push(`/u/${usr.username}` as any);
 								}
 							}}
-							className="flex-row items-center justify-between rounded-none border-2 border-border bg-card p-3 shadow-neo-sm active:translate-x-px active:translate-y-px">
-							<View className="flex-1 flex-row items-center gap-3">
-								<View className="relative">
-									<View className="size-11 items-center justify-center overflow-hidden rounded-none border-2 border-border bg-secondary shadow-neo-sm">
+							className="flex-row items-center justify-between border-2 border-border bg-surface p-3 shadow-neo-xs active:bg-secondary">
+							<View className="min-w-0 flex-1 flex-row items-center gap-3">
+								<View className="relative shrink-0">
+									<View className="size-11 items-center justify-center overflow-hidden border-2 border-border bg-secondary">
 										{usr.avatar_url &&
 										usr.avatar_url.startsWith("http") ? (
 											<ExpoImage
@@ -447,42 +472,51 @@ export default function SearchScreen() {
 									/>
 								</View>
 
-								<View className="flex-1">
+								<View className="min-w-0 flex-1">
 									<View className="flex-row items-center gap-1.5">
 										<Text
-											className="font-bold text-sm text-foreground uppercase"
+											className="shrink font-display text-sm tracking-tight text-foreground uppercase"
 											numberOfLines={1}>
 											{uName}
 										</Text>
 										<CheckCircle2
-											size={12}
+											size={13}
 											color="#000000"
-											strokeWidth={2.5}
+											strokeWidth={2.4}
 										/>
 									</View>
-									<Text className="font-mono text-xs text-muted-foreground">
+									<Text
+										numberOfLines={1}
+										className="font-mono text-xs text-muted-foreground">
 										@{usr.username || "someone"}
 									</Text>
-									{(usr.course || usr.year_level) && (
-										<View className="mt-1 flex-row items-center gap-1">
-											<Text className="font-bold text-[10px] text-foreground uppercase">
-												{[
-													usr.course,
-													usr.year_level
-														? `Year ${usr.year_level}`
-														: null,
-												]
-													.filter(Boolean)
-													.join(" • ")}
-											</Text>
-										</View>
-									)}
+									{usr.course || usr.year_level ? (
+										<Text
+											numberOfLines={1}
+											className="mt-0.5 font-bold text-3xs text-muted-foreground uppercase">
+											{[
+												usr.course,
+												usr.year_level
+													? `Year ${usr.year_level}`
+													: null,
+											]
+												.filter(Boolean)
+												.join(" · ")}
+										</Text>
+									) : null}
 								</View>
 							</View>
 
-							{usr.guild ? (
-								<GuildBadge guildId={usr.guild} size="sm" />
-							) : null}
+							<View className="ml-2 flex-row items-center gap-2">
+								{usr.guild ? (
+									<GuildBadge guildId={usr.guild} size="sm" />
+								) : null}
+								<ChevronRight
+									size={16}
+									color="#000000"
+									strokeWidth={2.4}
+								/>
+							</View>
 						</Pressable>
 					</View>
 				);
@@ -512,7 +546,7 @@ export default function SearchScreen() {
 				rows.push({
 					type: "header",
 					id: "header-users",
-					title: "USERS",
+					title: "PEOPLE",
 					count: userResults.length,
 					icon: "users",
 				});
@@ -547,10 +581,26 @@ export default function SearchScreen() {
 		return rows;
 	}, [showUsers, userResults, showPosts, filteredPostResults, activeTab]);
 
+	const tabs: {
+		id: SearchFilterTab;
+		label: string;
+		count?: number;
+	}[] = [
+		{ id: "all", label: "ALL" },
+		{
+			id: "posts",
+			label: "POSTS",
+			count: hasSearched ? filteredPostResults.length : undefined,
+		},
+		{
+			id: "users",
+			label: "PEOPLE",
+			count: hasSearched ? userResults.length : undefined,
+		},
+	];
+
 	return (
-		<View
-			style={{ flex: 1, backgroundColor: "#faf9f5" }}
-			className="flex-1 bg-background text-foreground">
+		<View className="flex-1 bg-background">
 			<StatusBar style="dark" />
 
 			<MobileTopBar
@@ -559,62 +609,69 @@ export default function SearchScreen() {
 				showBackButton={true}
 			/>
 
-			<View className="border-b-2 border-border bg-card px-4 pt-3 pb-3.5 shadow-neo-sm">
-				<View className="mt-2 flex-row items-center rounded-none border-2 border-border bg-surface px-3 py-2 shadow-neo-sm focus-within:border-border">
-					<Search size={16} color="#000000" strokeWidth={2.5} />
+			<View className="border-b-2 border-border bg-card px-4 pt-3 pb-3">
+				<View className="h-12 flex-row items-center border-2 border-border bg-surface px-3 shadow-neo-xs">
+					<Search size={16} color="#000000" strokeWidth={2.4} />
 					<TextInput
 						value={query}
 						onChangeText={handleQueryChange}
-						placeholder="Search by keywords, #tag, or @handle..."
-						placeholderTextColor="rgba(0, 0, 0, 0.4)"
+						placeholder="Search posts, #tags, or @handles..."
+						placeholderTextColor="rgba(0, 0, 0, 0.45)"
 						autoCapitalize="none"
 						autoCorrect={false}
 						returnKeyType="search"
 						onSubmitEditing={() => executeSearch(query)}
-						className="flex-1 px-2.5 font-mono text-xs text-foreground"
+						className="h-full flex-1 px-2.5 font-mono text-xs text-foreground"
 					/>
 					{query ? (
 						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Clear search"
 							onPress={handleClear}
-							hitSlop={8}
-							className="rounded-none border border-border bg-card p-1">
-							<X size={13} color="#000000" />
+							hitSlop={10}
+							className="size-7 items-center justify-center border border-border bg-card active:bg-secondary">
+							<X size={13} color="#000000" strokeWidth={2.5} />
 						</Pressable>
 					) : null}
 				</View>
 
-				<View className="mt-3 flex-row gap-2">
-					{(["all", "posts", "users"] as SearchFilterTab[]).map(
-						(tab) => {
-							const isSelected = activeTab === tab;
-							const label =
-								tab === "all"
-									? "ALL RESULTS"
-									: tab === "posts"
-										? `POSTS (${filteredPostResults.length})`
-										: `USERS (${userResults.length})`;
-
-							return (
-								<Pressable
-									key={tab}
-									onPress={() => handleTabChange(tab)}
-									className={`min-h-9 flex-1 items-center justify-center rounded-none border-2 border-border py-1.5 shadow-neo-sm active:translate-x-px active:translate-y-px ${
+				<View className="mt-2.5 flex-row border-2 border-border bg-surface">
+					{tabs.map((tab, index) => {
+						const isSelected = activeTab === tab.id;
+						return (
+							<Pressable
+								key={tab.id}
+								accessibilityRole="tab"
+								accessibilityState={{ selected: isSelected }}
+								onPress={() => handleTabChange(tab.id)}
+								className={`min-h-10 flex-1 flex-row items-center justify-center gap-1.5 px-2 py-2 ${
+									index < tabs.length - 1
+										? "border-r-2 border-border"
+										: ""
+								} ${isSelected ? "bg-primary" : "bg-surface active:bg-secondary"}`}>
+								<Text
+									className={`font-bold text-2xs tracking-wider uppercase ${
 										isSelected
-											? "bg-primary"
-											: "bg-secondary"
+											? "text-primary-foreground"
+											: "text-foreground"
 									}`}>
-									<Text
-										className={`font-bold text-[10px] uppercase ${
+									{tab.label}
+								</Text>
+								{tab.count !== undefined ? (
+									<View
+										className={`border border-border px-1.5 py-px ${
 											isSelected
-												? "text-primary-foreground"
-												: "text-foreground"
+												? "bg-neo-green"
+												: "bg-secondary"
 										}`}>
-										{label}
-									</Text>
-								</Pressable>
-							);
-						},
-					)}
+										<Text className="font-bold text-3xs text-foreground tabular-nums">
+											{tab.count > 99 ? "99+" : tab.count}
+										</Text>
+									</View>
+								) : null}
+							</Pressable>
+						);
+					})}
 				</View>
 
 				{activeTab !== "users" ? (
@@ -627,13 +684,13 @@ export default function SearchScreen() {
 							accessibilityRole="button"
 							accessibilityState={{ selected: filterHasCode }}
 							onPress={() => setFilterHasCode((prev) => !prev)}
-							className={`flex-row items-center gap-1.5 border-2 border-border px-2.5 py-1 shadow-neo-xs ${
+							className={`min-h-9 flex-row items-center gap-1.5 border-2 border-border px-3 py-1.5 ${
 								filterHasCode ? "bg-neo-green" : "bg-surface"
 							}`}>
 							<Code2
-								size={12}
+								size={13}
 								color="#000000"
-								strokeWidth={2.5}
+								strokeWidth={2.4}
 							/>
 							<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
 								HAS CODE
@@ -644,13 +701,13 @@ export default function SearchScreen() {
 							accessibilityRole="button"
 							accessibilityState={{ selected: filterHasMedia }}
 							onPress={() => setFilterHasMedia((prev) => !prev)}
-							className={`flex-row items-center gap-1.5 border-2 border-border px-2.5 py-1 shadow-neo-xs ${
+							className={`min-h-9 flex-row items-center gap-1.5 border-2 border-border px-3 py-1.5 ${
 								filterHasMedia ? "bg-neo-yellow" : "bg-surface"
 							}`}>
 							<ImageIcon
-								size={12}
+								size={13}
 								color="#000000"
-								strokeWidth={2.5}
+								strokeWidth={2.4}
 							/>
 							<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
 								HAS MEDIA
@@ -666,16 +723,33 @@ export default function SearchScreen() {
 								onPress={() =>
 									setFilterMyHouse((prev) => !prev)
 								}
-								className={`flex-row items-center gap-1.5 border-2 border-border px-2.5 py-1 shadow-neo-xs ${
+								className={`min-h-9 flex-row items-center gap-1.5 border-2 border-border px-3 py-1.5 ${
 									filterMyHouse ? "bg-neo-cyan" : "bg-surface"
 								}`}>
 								<Shield
-									size={12}
+									size={13}
 									color="#000000"
-									strokeWidth={2.5}
+									strokeWidth={2.4}
 								/>
 								<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
-									MY HOUSE
+									MY GUILD
+								</Text>
+							</Pressable>
+						) : null}
+
+						{hasActivePostFilters ? (
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Reset post filters"
+								onPress={clearPostFilters}
+								className="min-h-9 flex-row items-center gap-1 border-2 border-destructive bg-destructive/10 px-2.5 py-1.5">
+								<X
+									size={12}
+									color="#ff2a00"
+									strokeWidth={2.6}
+								/>
+								<Text className="font-bold text-2xs tracking-wider text-destructive uppercase">
+									RESET
 								</Text>
 							</Pressable>
 						) : null}
@@ -684,18 +758,14 @@ export default function SearchScreen() {
 			</View>
 
 			{isSearching ? (
-				<View
-					style={{ flex: 1 }}
-					className="flex-1 items-center justify-center">
+				<View className="flex-1 items-center justify-center">
 					<ActivityIndicator size="large" color="#000000" />
-					<Text className="mt-3 font-mono text-xs text-muted-foreground uppercase">
-						SCANNING DATABASE...
+					<Text className="mt-3 font-mono text-xs text-muted-foreground">
+						Searching...
 					</Text>
 				</View>
 			) : error ? (
-				<View
-					style={{ flex: 1 }}
-					className="flex-1 items-center justify-center p-6">
+				<View className="flex-1 items-center justify-center p-6">
 					<NetworkErrorCard
 						message={error}
 						onRetry={handleRetry}
@@ -705,32 +775,34 @@ export default function SearchScreen() {
 				</View>
 			) : !hasSearched ? (
 				<ScrollView
-					style={{ flex: 1 }}
+					className="flex-1"
 					contentContainerStyle={{
 						flexGrow: 1,
 						padding: 16,
 						paddingBottom: insets.bottom + 32,
 					}}
-					keyboardShouldPersistTaps="handled">
+					keyboardShouldPersistTaps="handled"
+					showsVerticalScrollIndicator={false}>
 					{recentSearches.length > 0 ? (
-						<View className="mt-2 mb-4 rounded-none border-2 border-border bg-surface p-4 shadow-neo-sm">
-							<View className="mb-2.5 flex-row items-center justify-between">
+						<View className="mb-4 border-2 border-border bg-surface p-4 shadow-neo-xs">
+							<View className="mb-3 flex-row items-center justify-between">
 								<View className="flex-row items-center gap-1.5">
 									<Clock
-										size={12}
+										size={13}
 										color="#000000"
-										strokeWidth={2.5}
+										strokeWidth={2.4}
 									/>
-									<Text className="font-bold text-[10px] tracking-wider text-foreground uppercase">
-										// RECENT_SEARCHES
+									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+										RECENT SEARCHES
 									</Text>
 								</View>
 								<Pressable
 									accessibilityRole="button"
 									accessibilityLabel="Clear recent searches"
 									onPress={clearRecentSearches}
-									hitSlop={8}>
-									<Text className="font-bold text-3xs tracking-wider text-destructive uppercase">
+									hitSlop={8}
+									className="py-1">
+									<Text className="font-bold text-2xs tracking-wider text-destructive uppercase">
 										CLEAR ALL
 									</Text>
 								</Pressable>
@@ -739,12 +811,12 @@ export default function SearchScreen() {
 								{recentSearches.map((term) => (
 									<View
 										key={term}
-										className="flex-row items-center border-2 border-border bg-card shadow-neo-xs">
+										className="flex-row items-center border-2 border-border bg-card">
 										<Pressable
 											onPress={() =>
 												handleQueryChange(term)
 											}
-											className="px-2.5 py-1.5 active:bg-neo-green">
+											className="min-h-9 justify-center px-3 py-1.5 active:bg-neo-green">
 											<Text className="font-mono text-xs text-foreground">
 												{term}
 											</Text>
@@ -755,9 +827,9 @@ export default function SearchScreen() {
 											onPress={() =>
 												removeRecentSearch(term)
 											}
-											className="border-l border-border px-1.5 py-1.5 active:bg-secondary">
+											className="min-h-9 items-center justify-center border-l border-border px-2 active:bg-secondary">
 											<X
-												size={11}
+												size={12}
 												color="#000000"
 												strokeWidth={2.5}
 											/>
@@ -768,20 +840,24 @@ export default function SearchScreen() {
 						</View>
 					) : null}
 
-					<View className="mt-2 rounded-none border-2 border-border bg-surface p-4 shadow-neo-sm">
-						<Text className="mb-1.5 font-bold text-[10px] tracking-wider text-foreground uppercase">
-							// QUICK_FREQUENCY_TAGS
-						</Text>
-						<Text className="mb-3 font-mono text-xs leading-relaxed text-muted-foreground">
-							Tap an indexed tag or enter an operator handle to
-							query public posts and house ledgers.
+					<View className="border-2 border-border bg-surface p-4 shadow-neo-xs">
+						<View className="mb-1.5 flex-row items-center gap-1.5">
+							<Hash size={13} color="#000000" strokeWidth={2.5} />
+							<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+								POPULAR TAGS
+							</Text>
+						</View>
+						<Text className="mb-3.5 font-mono text-xs leading-relaxed text-muted-foreground">
+							Tap a tag or search by keyword, post title, or
+							@handle.
 						</Text>
 						<View className="flex-row flex-wrap gap-2">
 							{QUICK_TOPICS.map((topic) => (
 								<Pressable
 									key={topic}
+									accessibilityRole="button"
 									onPress={() => handleQueryChange(topic)}
-									className="border-2 border-border bg-secondary px-3 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px">
+									className="min-h-9 justify-center border-2 border-border bg-card px-3 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none">
 									<Text className="font-bold text-xs text-foreground uppercase">
 										{topic}
 									</Text>
@@ -791,30 +867,54 @@ export default function SearchScreen() {
 					</View>
 				</ScrollView>
 			) : !hasTabResults ? (
-				<View
-					style={{ flex: 1 }}
-					className="flex-1 items-center justify-center p-6">
-					<View className="size-14 items-center justify-center rounded-none border-2 border-border bg-card shadow-neo-sm">
-						<Search size={24} color="#000000" />
+				<View className="flex-1 items-center justify-center p-6">
+					<View className="w-full max-w-md items-center border-2 border-border bg-card p-6 shadow-neo">
+						<View className="size-12 items-center justify-center border-2 border-border bg-surface">
+							<Search
+								size={22}
+								color="#000000"
+								strokeWidth={2.2}
+							/>
+						</View>
+						<Text className="mt-4 text-center font-display text-xl tracking-tight text-foreground uppercase">
+							{hiddenByFilters
+								? "FILTERED OUT"
+								: activeTab === "posts"
+									? `NO POSTS FOR "${query.trim()}"`
+									: activeTab === "users"
+										? `NO PEOPLE FOR "${query.trim()}"`
+										: `NO RESULTS FOR "${query.trim()}"`}
+						</Text>
+						<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-muted-foreground">
+							{hiddenByFilters
+								? `${postResults.length} post${postResults.length === 1 ? "" : "s"} matched your query, but your active filters hid them.`
+								: activeTab === "posts"
+									? "No matching posts found in your guild or public feed."
+									: activeTab === "users"
+										? "No students found matching that name or @handle."
+										: "Check your spelling or try searching a different keyword or #tag."}
+						</Text>
+						{hiddenByFilters ? (
+							<NeoButton
+								variant="primary"
+								size="md"
+								className="mt-5 h-11 w-full"
+								onPress={clearPostFilters}>
+								CLEAR FILTERS
+							</NeoButton>
+						) : (
+							<NeoButton
+								variant="outline"
+								size="md"
+								className="mt-5 h-11 w-full bg-surface"
+								onPress={handleClear}>
+								CLEAR SEARCH
+							</NeoButton>
+						)}
 					</View>
-					<Text className="mt-4 text-center font-display text-base text-foreground uppercase">
-						{activeTab === "posts"
-							? `NO POSTS MATCHING "${query}"`
-							: activeTab === "users"
-								? `NO USERS MATCHING "${query}"`
-								: `NO RESULTS MATCHING "${query}"`}
-					</Text>
-					<Text className="mt-1 text-center font-mono text-xs leading-relaxed text-muted-foreground">
-						{activeTab === "posts"
-							? "No matching posts found in your house or public feed."
-							: activeTab === "users"
-								? "No profiles found matching this name, handle, or house."
-								: "Check your keyword or try searching by popular topics like algorithms, mobile, or react."}
-					</Text>
 				</View>
 			) : (
 				<FlatList
-					style={{ flex: 1 }}
 					className="flex-1"
 					data={searchRows}
 					keyExtractor={keyExtractor}

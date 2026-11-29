@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import {
 	ArrowDown,
 	ArrowLeft,
+	ChevronRight,
 	Edit3,
 	Pin,
 	Reply,
@@ -64,6 +65,7 @@ import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
 
 const EMPTY_MESSAGES: OptimisticMessage[] = [];
+const QUICK_REACTIONS = ["👍", "❤️", "🔥", "😂", "😮", "👀"] as const;
 
 export default function ChatThreadScreen() {
 	const { id } = useLocalSearchParams<{ id: string }>();
@@ -136,8 +138,6 @@ export default function ChatThreadScreen() {
 
 	const isScrolledUpRef = useRef(false);
 	const lastTypingBroadcastRef = useRef(0);
-
-	const QUICK_REACTIONS = ["👍", "❤️", "🔥", "😂", "😮", "👀"];
 
 	const messageById = useMemo(() => {
 		const map = new Map<string, OptimisticMessage>();
@@ -480,7 +480,7 @@ export default function ChatThreadScreen() {
 		const now = Date.now();
 		if (now - lastTypingBroadcastRef.current < 1500) return;
 		lastTypingBroadcastRef.current = now;
-		const myName = profile?.display_name || profile?.username || "Operator";
+		const myName = profile?.display_name || profile?.username || "Someone";
 		void channelRef.current.send({
 			type: "broadcast",
 			event: "typing",
@@ -737,6 +737,8 @@ export default function ChatThreadScreen() {
 		[messages],
 	);
 
+	const latestPinned = pinnedMessages[0] ?? null;
+
 	const displayedMessages = useMemo(() => {
 		const trimmed = searchQuery.trim().toLowerCase();
 		if (!trimmed) return messages;
@@ -778,7 +780,7 @@ export default function ChatThreadScreen() {
 			});
 			setEditSheetOpen(false);
 			setSelectedMessage(null);
-			toast.success("Saved");
+			toast.success("Message updated");
 		} catch (err: unknown) {
 			const e = err as Error;
 			toast.error(e?.message || "Failed to edit message.");
@@ -903,9 +905,9 @@ export default function ChatThreadScreen() {
 			: null;
 
 	const presenceSubtitle = isGroup
-		? `${conversation?.participants.length ?? 0} USERS`
+		? `${conversation?.participants.length ?? 0} MEMBERS`
 		: otherOnline
-			? "● ACTIVE NOW"
+			? "ACTIVE NOW"
 			: otherLastSeen || "OFFLINE";
 
 	return (
@@ -915,29 +917,35 @@ export default function ChatThreadScreen() {
 			<StatusBar style="dark" />
 
 			<View
-				style={{ paddingTop: Math.max(insets.top, 12) + 4 }}
-				className="flex-row items-center gap-3 border-b-2 border-border bg-card px-4 pb-3 shadow-neo-sm">
+				style={{ paddingTop: Math.max(insets.top, 10) + 4 }}
+				className="flex-row items-center gap-2.5 border-b-2 border-border bg-card px-3 pb-3">
 				<Pressable
 					accessibilityRole="button"
 					accessibilityLabel="Go back"
 					onPress={handleGoBack}
-					hitSlop={8}
-					className="size-9 items-center justify-center border-2 border-border bg-secondary shadow-neo-xs active:translate-x-px active:translate-y-px">
-					<ArrowLeft size={18} color="#000000" strokeWidth={2.5} />
+					hitSlop={6}
+					className="size-11 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none">
+					<ArrowLeft size={19} color="#000000" strokeWidth={2.5} />
 				</Pressable>
 
 				<Pressable
 					accessibilityRole="button"
-					disabled={isGroup || !other?.username}
+					accessibilityLabel={
+						isGroup
+							? `Open ${title} settings`
+							: `Open ${title} profile`
+					}
 					onPress={() => {
 						if (!isGroup && other?.username) {
 							router.push(`/u/${other.username}` as never);
+						} else {
+							setSettingsOpen(true);
 						}
 					}}
-					className="min-w-0 flex-1 flex-row items-center gap-2.5">
+					className="min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-80">
 					<View className="relative shrink-0">
 						<View
-							className={`size-9 items-center justify-center overflow-hidden border-2 border-border ${
+							className={`size-10 items-center justify-center overflow-hidden border-2 border-border ${
 								isGroup ? "bg-neo-green" : "bg-secondary"
 							}`}>
 							{isGroup ? (
@@ -954,9 +962,9 @@ export default function ChatThreadScreen() {
 									/>
 								) : (
 									<Users
-										size={16}
+										size={18}
 										color="#000000"
-										strokeWidth={2.5}
+										strokeWidth={2.4}
 									/>
 								)
 							) : other?.avatar_url?.startsWith("http") ? (
@@ -985,18 +993,23 @@ export default function ChatThreadScreen() {
 					<View className="min-w-0 flex-1">
 						<Text
 							numberOfLines={1}
-							className="font-display text-base tracking-tight text-foreground uppercase">
+							className="font-display text-base leading-tight tracking-tight text-foreground uppercase">
 							{title}
 						</Text>
-						<Text
-							numberOfLines={1}
-							className={`font-mono text-2xs uppercase ${
-								otherOnline
-									? "text-neo-green-dark"
-									: "text-muted-foreground"
-							}`}>
-							{presenceSubtitle}
-						</Text>
+						<View className="mt-0.5 flex-row items-center gap-1.5">
+							{otherOnline ? (
+								<View className="size-1.5 border border-border bg-neo-green" />
+							) : null}
+							<Text
+								numberOfLines={1}
+								className={`text-2xs uppercase ${
+									otherOnline
+										? "font-bold text-neo-green-dark"
+										: "font-mono text-muted-foreground"
+								}`}>
+								{presenceSubtitle}
+							</Text>
+						</View>
 					</View>
 				</Pressable>
 
@@ -1008,48 +1021,85 @@ export default function ChatThreadScreen() {
 							setSearchVisible((prev) => !prev);
 							if (searchVisible) setSearchQuery("");
 						}}
-						hitSlop={8}
-						className={`size-9 items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px ${
-							searchVisible ? "bg-neo-green" : "bg-secondary"
+						hitSlop={6}
+						className={`size-11 items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none ${
+							searchVisible ? "bg-neo-green" : "bg-surface"
 						}`}>
-						<Search size={16} color="#000000" strokeWidth={2.5} />
+						<Search size={17} color="#000000" strokeWidth={2.4} />
 					</Pressable>
 
 					<Pressable
 						accessibilityRole="button"
 						accessibilityLabel="Conversation settings"
 						onPress={() => setSettingsOpen(true)}
-						hitSlop={8}
-						className="size-9 items-center justify-center border-2 border-border bg-secondary shadow-neo-xs active:translate-x-px active:translate-y-px">
-						<Settings size={16} color="#000000" strokeWidth={2.5} />
+						hitSlop={6}
+						className="size-11 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none">
+						<Settings size={17} color="#000000" strokeWidth={2.4} />
 					</Pressable>
 				</View>
 			</View>
 
 			{searchVisible ? (
-				<View className="flex-row items-center gap-2 border-b-2 border-border bg-card px-4 py-2">
-					<Search size={14} color="#000000" strokeWidth={2.5} />
+				<View className="flex-row items-center gap-2 border-b-2 border-border bg-surface px-3.5 py-2">
+					<Search size={15} color="#000000" strokeWidth={2.4} />
 					<TextInput
 						value={searchQuery}
 						onChangeText={setSearchQuery}
-						placeholder="Search messages in this chat..."
-						placeholderTextColor="rgba(0, 0, 0, 0.4)"
+						placeholder="Search in this conversation..."
+						placeholderTextColor="rgba(0, 0, 0, 0.45)"
 						autoFocus
 						autoCapitalize="none"
 						autoCorrect={false}
-						className="flex-1 font-mono text-xs text-foreground"
+						className="h-9 flex-1 font-mono text-xs text-foreground"
 					/>
+					{searchQuery.trim().length > 0 ? (
+						<Text className="font-bold text-2xs text-muted-foreground tabular-nums">
+							{displayedMessages.length}
+						</Text>
+					) : null}
 					{searchQuery ? (
 						<Pressable
 							accessibilityRole="button"
 							accessibilityLabel="Clear search"
 							onPress={() => setSearchQuery("")}
-							hitSlop={8}
-							className="border border-border bg-secondary p-1">
-							<X size={12} color="#000000" />
+							hitSlop={10}
+							className="size-7 items-center justify-center border border-border bg-card active:bg-secondary">
+							<X size={13} color="#000000" strokeWidth={2.5} />
 						</Pressable>
 					) : null}
 				</View>
+			) : latestPinned ? (
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel="Jump to pinned message"
+					onPress={() => handleJumpToMessage(latestPinned.id)}
+					className="flex-row items-center justify-between gap-2 border-b-2 border-border bg-neo-yellow/40 px-3.5 py-2 active:bg-neo-yellow/60">
+					<View className="min-w-0 flex-1 flex-row items-center gap-2">
+						<View className="border border-border bg-neo-yellow p-1">
+							<Pin size={11} color="#000000" strokeWidth={2.5} />
+						</View>
+						<Text
+							numberOfLines={1}
+							className="flex-1 font-mono text-xs text-foreground">
+							{latestPinned.content?.trim() ||
+								(latestPinned.media_urls.length > 0
+									? "Pinned photo"
+									: "Pinned post")}
+						</Text>
+					</View>
+					<View className="flex-row items-center gap-1">
+						{pinnedMessages.length > 1 ? (
+							<Text className="font-bold text-2xs text-foreground tabular-nums">
+								+{pinnedMessages.length - 1}
+							</Text>
+						) : null}
+						<ChevronRight
+							size={14}
+							color="#000000"
+							strokeWidth={2.5}
+						/>
+					</View>
+				</Pressable>
 			) : null}
 
 			{isLoading && messages.length === 0 ? (
@@ -1103,12 +1153,19 @@ export default function ChatThreadScreen() {
 							) : null
 						}
 						ListEmptyComponent={
-							<View className="flex-1 items-center justify-center py-12">
-								<Text className="font-mono text-xs text-muted-foreground uppercase">
-									{searchQuery.trim().length > 0
-										? "NO MATCHING MESSAGES."
-										: "SECURE WIRE ESTABLISHED. SAY HELLO."}
-								</Text>
+							<View className="flex-1 items-center justify-center px-6 py-12">
+								<View className="border-2 border-border bg-card px-5 py-4 shadow-neo-xs">
+									<Text className="text-center font-bold text-xs tracking-wider text-foreground uppercase">
+										{searchQuery.trim().length > 0
+											? "NO MATCHING MESSAGES"
+											: "CONVERSATION READY"}
+									</Text>
+									<Text className="mt-1 text-center font-mono text-2xs text-muted-foreground">
+										{searchQuery.trim().length > 0
+											? "Try another keyword."
+											: "Send a message below to start chatting."}
+									</Text>
+								</View>
 							</View>
 						}
 						renderItem={({ item, index }) => {
@@ -1145,7 +1202,7 @@ export default function ChatThreadScreen() {
 							accessibilityRole="button"
 							accessibilityLabel="Jump to latest messages"
 							onPress={handleJumpToLatest}
-							className="absolute right-4 bottom-4 flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-3 py-2 shadow-neo-sm active:translate-x-px active:translate-y-px">
+							className="absolute right-4 bottom-4 min-h-11 flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-3.5 py-2 shadow-neo-sm active:translate-x-px active:translate-y-px active:shadow-none">
 							<ArrowDown
 								size={15}
 								color="#000000"
@@ -1170,13 +1227,14 @@ export default function ChatThreadScreen() {
 			)}
 
 			{activeTypingNames.length > 0 ? (
-				<View className="border-t border-border/20 bg-card px-4 py-1.5">
+				<View className="flex-row items-center gap-2 border-t border-border/20 bg-card px-4 py-1.5">
+					<View className="size-1.5 border border-border bg-neo-green" />
 					<Text
 						numberOfLines={1}
-						className="font-mono text-2xs text-muted-foreground uppercase">
+						className="font-mono text-2xs text-muted-foreground">
 						{activeTypingNames.length === 1
-							? `${activeTypingNames[0]} IS TYPING...`
-							: `${activeTypingNames.length} PEOPLE ARE TYPING...`}
+							? `${activeTypingNames[0]} is typing...`
+							: `${activeTypingNames.length} people are typing...`}
 					</Text>
 				</View>
 			) : null}
@@ -1211,9 +1269,9 @@ export default function ChatThreadScreen() {
 				open={messageActionsOpen}
 				onOpenChange={setMessageActionsOpen}
 				title="MESSAGE ACTIONS">
-				<View className="gap-2.5 pb-4">
+				<View className="pb-4">
 					{selectedMessage ? (
-						<View className="mb-1 flex-row items-center justify-between gap-1.5 border-2 border-border bg-surface p-2 shadow-neo-xs">
+						<View className="mb-3 flex-row items-center justify-between gap-1.5 border-2 border-border bg-surface p-2 shadow-neo-xs">
 							{QUICK_REACTIONS.map((emoji) => {
 								const reacted = Boolean(
 									userId &&
@@ -1232,7 +1290,7 @@ export default function ChatThreadScreen() {
 												emoji,
 											)
 										}
-										className={`size-10 items-center justify-center border border-border ${
+										className={`size-11 items-center justify-center border-2 border-border ${
 											reacted
 												? "bg-neo-yellow"
 												: "bg-card active:bg-secondary"
@@ -1244,63 +1302,67 @@ export default function ChatThreadScreen() {
 						</View>
 					) : null}
 
-					{selectedMessage ? (
+					<View className="border-2 border-border bg-surface shadow-neo-xs">
+						{selectedMessage ? (
+							<Pressable
+								accessibilityRole="button"
+								onPress={() =>
+									handleSelectReply(selectedMessage)
+								}
+								className="min-h-13 flex-row items-center gap-3.5 border-b-2 border-border px-4 py-3 active:bg-secondary">
+								<Reply
+									size={18}
+									color="#000000"
+									strokeWidth={2.4}
+								/>
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									REPLY
+								</Text>
+							</Pressable>
+						) : null}
+
+						{selectedMessage?.sender_id === userId &&
+						Boolean(selectedMessage?.content) ? (
+							<Pressable
+								accessibilityRole="button"
+								onPress={handleOpenEdit}
+								className="min-h-13 flex-row items-center gap-3.5 border-b-2 border-border px-4 py-3 active:bg-secondary">
+								<Edit3
+									size={18}
+									color="#000000"
+									strokeWidth={2.4}
+								/>
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									EDIT MESSAGE
+								</Text>
+							</Pressable>
+						) : null}
+
 						<Pressable
 							accessibilityRole="button"
-							onPress={() => handleSelectReply(selectedMessage)}
-							className="flex-row items-center gap-3 border-2 border-border bg-card px-4 py-3 shadow-neo-sm active:bg-secondary">
-							<Reply
-								size={18}
-								color="#000000"
-								strokeWidth={2.5}
-							/>
-							<Text className="font-display text-sm text-foreground uppercase">
-								Reply
+							onPress={() => void handleTogglePinMessage()}
+							className="min-h-13 flex-row items-center gap-3.5 px-4 py-3 active:bg-secondary">
+							<Pin size={18} color="#000000" strokeWidth={2.4} />
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								{selectedMessage?.is_pinned
+									? "UNPIN MESSAGE"
+									: "PIN MESSAGE"}
 							</Text>
 						</Pressable>
-					) : null}
-
-					{selectedMessage?.sender_id === userId &&
-					Boolean(selectedMessage?.content) ? (
-						<Pressable
-							accessibilityRole="button"
-							onPress={handleOpenEdit}
-							className="flex-row items-center gap-3 border-2 border-border bg-card px-4 py-3 shadow-neo-sm active:bg-secondary">
-							<Edit3
-								size={18}
-								color="#000000"
-								strokeWidth={2.5}
-							/>
-							<Text className="font-display text-sm text-foreground uppercase">
-								Edit Message
-							</Text>
-						</Pressable>
-					) : null}
-
-					<Pressable
-						accessibilityRole="button"
-						onPress={() => void handleTogglePinMessage()}
-						className="flex-row items-center gap-3 border-2 border-border bg-card px-4 py-3 shadow-neo-sm active:bg-secondary">
-						<Pin size={18} color="#000000" strokeWidth={2.5} />
-						<Text className="font-display text-sm text-foreground uppercase">
-							{selectedMessage?.is_pinned
-								? "Unpin Message"
-								: "Pin Message"}
-						</Text>
-					</Pressable>
+					</View>
 
 					{selectedMessage?.sender_id === userId ? (
 						<Pressable
 							accessibilityRole="button"
 							onPress={() => void handleUnsendMessage()}
-							className="flex-row items-center gap-3 border-2 border-border bg-card px-4 py-3 shadow-neo-sm active:bg-secondary">
+							className="mt-3 min-h-13 flex-row items-center gap-3.5 border-2 border-destructive bg-destructive/10 px-4 py-3 active:bg-destructive/20">
 							<Trash2
 								size={18}
 								color="#ff2a00"
-								strokeWidth={2.5}
+								strokeWidth={2.4}
 							/>
-							<Text className="font-display text-sm text-destructive uppercase">
-								Unsend Message
+							<Text className="font-bold text-xs tracking-wider text-destructive uppercase">
+								UNSEND MESSAGE
 							</Text>
 						</Pressable>
 					) : null}
@@ -1311,34 +1373,32 @@ export default function ChatThreadScreen() {
 				open={editSheetOpen}
 				onOpenChange={setEditSheetOpen}
 				title="EDIT MESSAGE">
-				<View className="gap-3 pb-4">
+				<View className="gap-4 pb-4">
 					<TextInput
 						value={editDraft}
 						onChangeText={setEditDraft}
 						multiline
 						autoFocus
 						placeholder="Update message..."
-						placeholderTextColor="rgba(0, 0, 0, 0.4)"
-						className="min-h-24 border-2 border-border bg-surface p-3 font-mono text-sm text-foreground"
+						placeholderTextColor="rgba(0, 0, 0, 0.45)"
+						className="min-h-28 border-2 border-border bg-surface p-3.5 font-mono text-[13px] leading-5 text-foreground"
 					/>
-					<View className="flex-row justify-end gap-2">
+					<View className="flex-row gap-3">
 						<NeoButton
 							variant="outline"
-							size="sm"
+							size="md"
+							className="h-12 flex-1 bg-surface"
 							onPress={() => setEditSheetOpen(false)}>
-							<Text className="font-display text-xs text-foreground uppercase">
-								Cancel
-							</Text>
+							CANCEL
 						</NeoButton>
 						<NeoButton
 							variant="primary"
-							size="sm"
+							size="md"
+							className="h-12 flex-1"
 							loading={isSavingEdit}
 							disabled={!editDraft.trim()}
 							onPress={() => void handleSaveEdit()}>
-							<Text className="font-display text-xs text-foreground uppercase">
-								Save
-							</Text>
+							SAVE CHANGES
 						</NeoButton>
 					</View>
 				</View>

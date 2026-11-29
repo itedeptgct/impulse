@@ -63,14 +63,14 @@ function MediaCollage({
 			onPress={() => onMediaPress?.(urls, index)}
 			onLongPress={onLongPress}
 			delayLongPress={300}
-			className={`relative overflow-hidden border border-border bg-secondary ${styleClass}`}>
+			className={`relative overflow-hidden border-2 border-border bg-secondary ${styleClass}`}>
 			<ExpoImage
 				source={{ uri: url }}
 				style={{ width: "100%", height: "100%" }}
 				contentFit="cover"
 			/>
 			{extraCount > 0 ? (
-				<View className="absolute inset-0 items-center justify-center bg-black/60">
+				<View className="absolute inset-0 items-center justify-center bg-black/65">
 					<Text className="font-display text-lg text-white">
 						+{extraCount}
 					</Text>
@@ -80,12 +80,12 @@ function MediaCollage({
 	);
 
 	if (urls.length === 1) {
-		return renderTile(urls[0], 0, "h-[165px] w-[220px]");
+		return renderTile(urls[0], 0, "h-[176px] w-[232px]");
 	}
 
 	if (urls.length === 2) {
 		return (
-			<View className="w-[224px] flex-row gap-1">
+			<View className="w-[232px] flex-row gap-1">
 				{renderTile(urls[0], 0, "h-32 flex-1")}
 				{renderTile(urls[1], 1, "h-32 flex-1")}
 			</View>
@@ -94,7 +94,7 @@ function MediaCollage({
 
 	if (urls.length === 3) {
 		return (
-			<View className="h-[172px] w-[224px] flex-row gap-1">
+			<View className="h-[176px] w-[232px] flex-row gap-1">
 				{renderTile(urls[0], 0, "h-full flex-1")}
 				<View className="flex-1 gap-1">
 					{renderTile(urls[1], 1, "flex-1")}
@@ -107,7 +107,7 @@ function MediaCollage({
 	const extraCount = urls.length > 4 ? urls.length - 4 : 0;
 
 	return (
-		<View className="w-[224px] gap-1">
+		<View className="w-[232px] gap-1">
 			<View className="flex-row gap-1">
 				{renderTile(urls[0], 0, "h-24 flex-1")}
 				{renderTile(urls[1], 1, "h-24 flex-1")}
@@ -141,6 +141,8 @@ export const MessageBubble = memo(function MessageBubble({
 		message.sender_id,
 		previousSenderId,
 	);
+	const isSameSenderAsPrevious = previousSenderId === message.sender_id;
+
 	const fallbackSenderName =
 		message.sender?.display_name || message.sender?.username || "User";
 	const senderName = participants
@@ -225,10 +227,12 @@ export const MessageBubble = memo(function MessageBubble({
 
 	if (isSystem) {
 		return (
-			<View className="my-2 items-center px-6">
-				<Text className="text-center font-mono text-2xs text-muted-foreground">
-					{message.content}
-				</Text>
+			<View className="my-2.5 items-center px-6">
+				<View className="border border-border/25 bg-card px-3 py-1">
+					<Text className="text-center font-mono text-2xs text-muted-foreground">
+						{message.content}
+					</Text>
+				</View>
 			</View>
 		);
 	}
@@ -261,18 +265,18 @@ export const MessageBubble = memo(function MessageBubble({
 	return (
 		<GestureDetector gesture={swipeGesture}>
 			<View
-				className={`mb-2.5 max-w-[84%] ${
-					isOwnMessage ? "self-end" : "self-start"
-				}`}>
+				className={`max-w-[84%] ${
+					isSameSenderAsPrevious ? "mb-1.5" : "mb-3"
+				} ${isOwnMessage ? "self-end" : "self-start"}`}>
 				{showSender ? (
-					<Text className="mb-1 ml-1 font-mono text-2xs text-muted-foreground uppercase">
+					<Text className="mb-1 ml-0.5 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
 						{senderName}
 					</Text>
 				) : null}
 
 				{isUnsent ? (
-					<View className="border border-dashed border-border/50 bg-secondary/50 px-3 py-2">
-						<Text className="italic font-mono text-xs text-muted-foreground">
+					<View className="border border-dashed border-border/50 bg-card px-3.5 py-2">
+						<Text className="font-mono-italic text-xs text-muted-foreground">
 							{senderName} unsent a message
 						</Text>
 					</View>
@@ -287,37 +291,51 @@ export const MessageBubble = memo(function MessageBubble({
 					<Pressable
 						onLongPress={handleLongPress}
 						delayLongPress={300}
-						className={`border-2 border-border px-3 py-2 shadow-neo-xs ${
-							isOwnMessage ? "bg-neo-green" : "bg-card"
+						className={`border-2 border-border px-3.5 py-2.5 shadow-neo-xs ${
+							isOwnMessage ? "bg-primary" : "bg-surface"
 						}`}>
 						{replyPreview ? (
 							<Pressable
 								accessibilityRole="button"
 								accessibilityLabel={`Jump to replied message from ${replyPreview.senderName}`}
 								onPress={() => onJumpToReply?.(replyPreview.id)}
-								className="mb-1.5 border-l-2 border-border bg-background/70 px-2 py-1">
+								className={`mb-2 border-l-2 px-2.5 py-1.5 ${
+									isOwnMessage
+										? "border-l-neo-green bg-white/10"
+										: "border-l-border bg-card"
+								}`}>
 								<View className="flex-row items-center gap-1">
 									<Reply
 										size={10}
-										color="#000000"
+										color={
+											isOwnMessage ? "#00ff66" : "#000000"
+										}
 										strokeWidth={2.5}
 									/>
 									<Text
 										numberOfLines={1}
-										className="font-bold text-3xs tracking-wider text-foreground uppercase">
+										className={`font-bold text-3xs tracking-wider uppercase ${
+											isOwnMessage
+												? "text-neo-green"
+												: "text-foreground"
+										}`}>
 										{replyPreview.senderName}
 									</Text>
 								</View>
 								<Text
 									numberOfLines={1}
-									className="font-mono text-2xs text-muted-foreground">
+									className={`mt-0.5 font-mono text-2xs ${
+										isOwnMessage
+											? "text-primary-foreground/80"
+											: "text-muted-foreground"
+									}`}>
 									{replyPreview.text}
 								</Text>
 							</Pressable>
 						) : null}
 
 						{mediaUrls.length > 0 ? (
-							<View className="mb-1.5">
+							<View className="mb-2">
 								<MediaCollage
 									messageId={message.id}
 									urls={mediaUrls}
@@ -328,7 +346,12 @@ export const MessageBubble = memo(function MessageBubble({
 						) : null}
 
 						{message.content ? (
-							<Text className="font-mono text-xs leading-relaxed text-foreground">
+							<Text
+								className={`font-mono text-[13px] leading-5 ${
+									isOwnMessage
+										? "text-primary-foreground"
+										: "text-foreground"
+								}`}>
 								{message.content}
 							</Text>
 						) : null}
@@ -359,10 +382,11 @@ export const MessageBubble = memo(function MessageBubble({
 									onPress={() =>
 										onToggleReaction?.(message, emoji)
 									}
-									className={`flex-row items-center gap-1 border border-border px-1.5 py-0.5 ${
+									hitSlop={4}
+									className={`flex-row items-center gap-1 border-2 border-border px-2 py-0.5 ${
 										reacted ? "bg-neo-yellow" : "bg-surface"
 									}`}>
-									<Text className="text-[11px]">{emoji}</Text>
+									<Text className="text-xs">{emoji}</Text>
 									<Text className="font-bold text-3xs text-foreground tabular-nums">
 										{users.length}
 									</Text>
@@ -379,9 +403,9 @@ export const MessageBubble = memo(function MessageBubble({
 					{message.is_pinned && !isUnsent ? (
 						<Pin size={10} color="#000000" strokeWidth={2.5} />
 					) : null}
-					<Text className="font-mono text-2xs text-muted-foreground">
+					<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
 						{timeStr}
-						{message.edited_at && !isUnsent ? " · (edited)" : ""}
+						{message.edited_at && !isUnsent ? " · edited" : ""}
 						{isOwnMessage ? ` · ${statusLabel}` : ""}
 					</Text>
 
@@ -390,10 +414,11 @@ export const MessageBubble = memo(function MessageBubble({
 							accessibilityRole="button"
 							accessibilityLabel="Retry sending message"
 							onPress={() => onRetry(message)}
-							className="flex-row items-center gap-1 border border-destructive bg-destructive/10 px-1.5 py-0.5">
-							<AlertCircle size={10} color="#ff2a00" />
-							<Text className="font-mono text-2xs text-destructive uppercase">
-								Retry
+							hitSlop={6}
+							className="flex-row items-center gap-1 border border-destructive bg-destructive/10 px-2 py-0.5">
+							<AlertCircle size={11} color="#ff2a00" />
+							<Text className="font-bold text-2xs text-destructive uppercase">
+								RETRY
 							</Text>
 							<RefreshCw size={10} color="#ff2a00" />
 						</Pressable>

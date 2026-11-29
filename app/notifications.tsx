@@ -3,7 +3,9 @@ import { formatRelativeTime } from "@lib/date";
 import * as Haptics from "expo-haptics";
 import { Image as ExpoImage } from "expo-image";
 import { router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import {
+	ArrowUpRight,
 	AtSign,
 	Bell,
 	BellOff,
@@ -21,11 +23,13 @@ import {
 	Platform,
 	Pressable,
 	RefreshControl,
+	ScrollView,
 	Text,
 	View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { MobileTopBar, NeoButton } from "@/components/ui";
+import { MobileSheet, MobileTopBar, NeoButton } from "@/components/ui";
 import { AppealModal } from "@/features/moderation";
 import { NotificationPreferencesModal } from "@/features/notifications/components/NotificationPreferencesModal";
 import {
@@ -40,6 +44,8 @@ import type {
 	NotificationType,
 } from "@/features/notifications/types";
 import { toast } from "@/lib/toast";
+
+type NotificationFilter = "all" | "unread" | "mentions" | "moderation";
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -57,7 +63,7 @@ function NotificationTypeBadge({ type }: { type: NotificationType }) {
 						color="#000000"
 						strokeWidth={2.5}
 					/>
-					<Text className="font-bold text-[10px] text-foreground uppercase">
+					<Text className="font-bold text-3xs text-foreground uppercase">
 						COMMENT
 					</Text>
 				</View>
@@ -70,7 +76,7 @@ function NotificationTypeBadge({ type }: { type: NotificationType }) {
 						color="#000000"
 						strokeWidth={2.5}
 					/>
-					<Text className="font-bold text-[10px] text-foreground uppercase">
+					<Text className="font-bold text-3xs text-foreground uppercase">
 						REPLY
 					</Text>
 				</View>
@@ -79,7 +85,7 @@ function NotificationTypeBadge({ type }: { type: NotificationType }) {
 			return (
 				<View className="flex-row items-center gap-1 border border-border bg-neo-magenta px-1.5 py-0.5">
 					<AtSign size={10} color="#FFFFFF" strokeWidth={2.5} />
-					<Text className="font-bold text-[10px] text-white uppercase">
+					<Text className="font-bold text-3xs text-white uppercase">
 						MENTION
 					</Text>
 				</View>
@@ -92,7 +98,7 @@ function NotificationTypeBadge({ type }: { type: NotificationType }) {
 						color="#FAF9F5"
 						strokeWidth={2.5}
 					/>
-					<Text className="font-bold text-[10px] text-primary-foreground uppercase">
+					<Text className="font-bold text-3xs text-primary-foreground uppercase">
 						MESSAGE
 					</Text>
 				</View>
@@ -101,7 +107,7 @@ function NotificationTypeBadge({ type }: { type: NotificationType }) {
 			return (
 				<View className="flex-row items-center gap-1 border border-border bg-destructive px-1.5 py-0.5">
 					<ShieldAlert size={10} color="#FFFFFF" strokeWidth={2.5} />
-					<Text className="font-bold text-[10px] text-white uppercase">
+					<Text className="font-bold text-3xs text-white uppercase">
 						MODERATION
 					</Text>
 				</View>
@@ -109,11 +115,48 @@ function NotificationTypeBadge({ type }: { type: NotificationType }) {
 	}
 }
 
+function getItemRoute(item: NotificationItem): string | null {
+	const actorUsername =
+		item.actor?.username ??
+		(typeof item.data?.actor_username === "string"
+			? item.data.actor_username
+			: undefined);
+
+	const route = resolveNotificationRoute({
+		type: item.type,
+		postId: item.post_id ?? undefined,
+		commentId: item.comment_id ?? undefined,
+		conversationId: item.conversation_id ?? undefined,
+		username: actorUsername,
+	});
+
+	if (route && route !== "/notifications") {
+		return route;
+	}
+	return null;
+}
+
+function getAppealActionId(item: NotificationItem): string | null {
+	if (
+		item.type === "moderation" &&
+		item.data?.canAppeal === true &&
+		typeof item.data?.actionId === "string" &&
+		item.data.actionId.trim().length > 0
+	) {
+		return item.data.actionId.trim();
+	}
+	return null;
+}
+
 export default function NotificationsScreen() {
+	const insets = useSafeAreaInsets();
 	const user = useAuthStore((state) => state.user);
 	const userId = user?.id;
 
+	const [activeFilter, setActiveFilter] = useState<NotificationFilter>("all");
 	const [isPrefsOpen, setIsPrefsOpen] = useState(false);
+	const [selectedNotification, setSelectedNotification] =
+		useState<NotificationItem | null>(null);
 	const [appealTarget, setAppealTarget] = useState<{
 		actionId: string;
 		summary: string;
@@ -140,10 +183,34 @@ export default function NotificationsScreen() {
 		[data],
 	);
 
-	const hasUnread = useMemo(
-		() => notifications.some((item) => !item.read_at),
+	const unreadCount = useMemo(
+		() => notifications.filter((item) => !item.read_at).length,
 		[notifications],
 	);
+
+	const moderationCount = useMemo(
+		() => notifications.filter((item) => item.type === "moderation").length,
+		[notifications],
+	);
+
+	const hasUnread = unreadCount > 0;
+
+	const filteredNotifications = useMemo(() => {
+		switch (activeFilter) {
+			case "unread":
+				return notifications.filter((item) => !item.read_at);
+			case "mentions":
+				return notifications.filter(
+					(item) => item.type === "mention" || item.type === "reply",
+				);
+			case "moderation":
+				return notifications.filter(
+					(item) => item.type === "moderation",
+				);
+			default:
+				return notifications;
+		}
+	}, [notifications, activeFilter]);
 
 	const handlePressNotification = useCallback(
 		(item: NotificationItem) => {
@@ -152,23 +219,23 @@ export default function NotificationsScreen() {
 				markRead.mutate(item.id);
 			}
 
-			const actorUsername =
-				item.actor?.username ??
-				(typeof item.data?.actor_username === "string"
-					? item.data.actor_username
-					: undefined);
-
-			const route = resolveNotificationRoute({
-				type: item.type,
-				postId: item.post_id ?? undefined,
-				commentId: item.comment_id ?? undefined,
-				conversationId: item.conversation_id ?? undefined,
-				username: actorUsername,
-			});
-
-			if (route && route !== "/notifications") {
+			const route = getItemRoute(item);
+			if (route) {
 				router.push(route as any);
+			} else {
+				setSelectedNotification(item);
 			}
+		},
+		[markRead],
+	);
+
+	const handleOpenDetail = useCallback(
+		(item: NotificationItem) => {
+			triggerHaptic();
+			if (!item.read_at) {
+				markRead.mutate(item.id);
+			}
+			setSelectedNotification(item);
 		},
 		[markRead],
 	);
@@ -182,6 +249,7 @@ export default function NotificationsScreen() {
 			const summary = item.body
 				? `${item.title}\n${item.body}`
 				: item.title;
+			setSelectedNotification(null);
 			setAppealTarget({ actionId, summary });
 		},
 		[markRead],
@@ -190,6 +258,7 @@ export default function NotificationsScreen() {
 	const handlePressActor = useCallback((username?: string | null) => {
 		if (!username) return;
 		triggerHaptic();
+		setSelectedNotification(null);
 		router.push(`/u/${username}` as any);
 	}, []);
 
@@ -202,6 +271,9 @@ export default function NotificationsScreen() {
 	const handleDeleteNotification = useCallback(
 		(notificationId: string) => {
 			triggerHaptic();
+			if (selectedNotification?.id === notificationId) {
+				setSelectedNotification(null);
+			}
 			deleteNotif.mutate(notificationId, {
 				onError: (err: unknown) => {
 					const e = err as Error;
@@ -209,7 +281,7 @@ export default function NotificationsScreen() {
 				},
 			});
 		},
-		[deleteNotif],
+		[deleteNotif, selectedNotification?.id],
 	);
 
 	const handleEndReached = useCallback(() => {
@@ -218,162 +290,206 @@ export default function NotificationsScreen() {
 		}
 	}, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
+	const filterTabs: {
+		id: NotificationFilter;
+		label: string;
+		count?: number;
+	}[] = [
+		{ id: "all", label: "ALL" },
+		{
+			id: "unread",
+			label: "UNREAD",
+			count: unreadCount > 0 ? unreadCount : undefined,
+		},
+		{ id: "mentions", label: "REPLIES" },
+		{
+			id: "moderation",
+			label: "ALERTS",
+			count: moderationCount > 0 ? moderationCount : undefined,
+		},
+	];
+
 	const renderItem = useCallback(
 		({ item }: { item: NotificationItem }) => {
 			const isUnread = !item.read_at;
 			const isModeration = item.type === "moderation";
-			const appealActionId =
-				isModeration &&
-				item.data?.canAppeal === true &&
-				typeof item.data?.actionId === "string" &&
-				item.data.actionId.trim().length > 0
-					? item.data.actionId.trim()
-					: null;
+			const appealActionId = getAppealActionId(item);
 			const isAppealSubmitted = Boolean(
 				appealActionId && submittedAppealIds.includes(appealActionId),
 			);
 			const actorName =
-				item.actor?.display_name || item.actor?.username || "Operator";
+				item.actor?.display_name || item.actor?.username || "User";
 			const initials = actorName.slice(0, 2).toUpperCase();
 			const actorUsername =
 				item.actor?.username ??
 				(typeof item.data?.actor_username === "string"
 					? item.data.actor_username
 					: null);
+			const route = getItemRoute(item);
 
 			return (
 				<Pressable
 					accessibilityRole="button"
 					onPress={() => handlePressNotification(item)}
-					className={`mx-4 mb-3 flex-row items-start gap-3 border-2 border-border p-3.5 shadow-neo-sm active:translate-x-px active:translate-y-px ${
-						isUnread ? "bg-card" : "bg-surface"
+					onLongPress={() => handleOpenDetail(item)}
+					delayLongPress={300}
+					className={`mx-4 mb-3 border-2 border-border p-4 active:bg-secondary ${
+						isUnread ? "bg-surface shadow-neo-xs" : "bg-card"
 					}`}>
-					{/* Unread Indicator Strip */}
-					{isUnread && (
-						<View className="mt-1.5 size-2.5 shrink-0 border border-border bg-primary" />
-					)}
-
-					{/* Actor Avatar or Moderation Icon */}
-					{isModeration ? (
-						<View
-							accessibilityLabel="Moderation alert"
-							className="size-10 shrink-0 items-center justify-center border-2 border-border bg-destructive/15">
-							<ShieldAlert
-								size={20}
-								color="#DC2626"
-								strokeWidth={2.5}
-							/>
-						</View>
-					) : (
-						<Pressable
-							accessibilityRole="button"
-							accessibilityLabel={
-								actorUsername
-									? `View @${actorUsername} profile`
-									: "Operator avatar"
-							}
-							disabled={!actorUsername}
-							hitSlop={6}
-							onPress={(e) => {
-								e.stopPropagation();
-								handlePressActor(actorUsername);
-							}}
-							className="size-10 shrink-0 items-center justify-center overflow-hidden border-2 border-border bg-secondary">
-							{item.actor?.avatar_url?.startsWith("http") ? (
-								<ExpoImage
-									source={{ uri: item.actor.avatar_url }}
-									style={{ width: "100%", height: "100%" }}
-									contentFit="cover"
+					<View className="flex-row items-start gap-3">
+						{isModeration ? (
+							<View
+								accessibilityLabel="Moderation alert"
+								className="size-10 shrink-0 items-center justify-center border-2 border-border bg-destructive/15">
+								<ShieldAlert
+									size={19}
+									color="#ff2a00"
+									strokeWidth={2.4}
 								/>
-							) : (
-								<Text className="font-bold text-xs text-foreground">
-									{initials}
-								</Text>
-							)}
-						</Pressable>
-					)}
-
-					{/* Content */}
-					<View className="min-w-0 flex-1">
-						<View className="flex-row items-center justify-between gap-2">
-							<NotificationTypeBadge type={item.type} />
-							<View className="flex-row items-center gap-2">
-								<Text className="font-mono text-[10px] text-muted-foreground">
-									{formatRelativeTime(item.created_at)}
-								</Text>
-								<Pressable
-									accessibilityRole="button"
-									accessibilityLabel="Delete notification"
-									hitSlop={8}
-									onPress={(e) => {
-										e.stopPropagation();
-										handleDeleteNotification(item.id);
-									}}
-									className="border border-border bg-background p-1 active:bg-destructive-soft">
-									<Trash2
-										size={12}
-										color="#ff2a00"
-										strokeWidth={2.5}
-									/>
-								</Pressable>
 							</View>
-						</View>
-
-						<Text
-							numberOfLines={2}
-							className="mt-1.5 font-bold text-sm leading-snug text-foreground">
-							{item.title}
-						</Text>
-
-						{Boolean(item.body) && (
-							<Text
-								numberOfLines={3}
-								className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
-								{item.body}
-							</Text>
+						) : (
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel={
+									actorUsername
+										? `View @${actorUsername} profile`
+										: "User avatar"
+								}
+								disabled={!actorUsername}
+								hitSlop={6}
+								onPress={(e) => {
+									e.stopPropagation();
+									handlePressActor(actorUsername);
+								}}
+								className="size-10 shrink-0 items-center justify-center overflow-hidden border-2 border-border bg-secondary">
+								{item.actor?.avatar_url?.startsWith("http") ? (
+									<ExpoImage
+										source={{ uri: item.actor.avatar_url }}
+										style={{
+											width: "100%",
+											height: "100%",
+										}}
+										contentFit="cover"
+									/>
+								) : (
+									<Text className="font-bold text-xs text-foreground">
+										{initials}
+									</Text>
+								)}
+							</Pressable>
 						)}
 
-						{appealActionId && (
-							<View className="mt-2.5 flex-row">
+						<View className="min-w-0 flex-1">
+							<View className="flex-row items-center justify-between gap-2">
+								<View className="flex-row items-center gap-1.5">
+									{isUnread ? (
+										<View className="size-2 border border-border bg-destructive" />
+									) : null}
+									<NotificationTypeBadge type={item.type} />
+								</View>
+
+								<View className="flex-row items-center gap-2">
+									<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
+										{formatRelativeTime(item.created_at)}
+									</Text>
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel="Delete notification"
+										hitSlop={8}
+										onPress={(e) => {
+											e.stopPropagation();
+											handleDeleteNotification(item.id);
+										}}
+										className="size-7 items-center justify-center border border-border bg-background active:bg-destructive-soft">
+										<Trash2
+											size={12}
+											color="#ff2a00"
+											strokeWidth={2.4}
+										/>
+									</Pressable>
+								</View>
+							</View>
+
+							<Text className="mt-2 font-bold text-sm leading-snug text-foreground">
+								{item.title}
+							</Text>
+
+							{item.body ? (
+								<Text className="mt-1.5 font-mono text-[13px] leading-5 text-foreground/85">
+									{item.body}
+								</Text>
+							) : null}
+
+							<View className="mt-3 flex-row flex-wrap items-center justify-between gap-2">
+								<View className="flex-row items-center gap-2">
+									{appealActionId ? (
+										<Pressable
+											accessibilityRole="button"
+											accessibilityLabel={
+												isAppealSubmitted
+													? "Appeal submitted"
+													: "Submit moderation appeal"
+											}
+											disabled={isAppealSubmitted}
+											onPress={(e) => {
+												e.stopPropagation();
+												handleOpenAppeal(
+													item,
+													appealActionId,
+												);
+											}}
+											className={`min-h-9 flex-row items-center gap-1.5 border-2 border-border px-3 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none ${
+												isAppealSubmitted
+													? "bg-secondary opacity-60"
+													: "bg-primary"
+											}`}>
+											<ShieldAlert
+												size={13}
+												color={
+													isAppealSubmitted
+														? "#000000"
+														: "#FAF9F5"
+												}
+												strokeWidth={2.4}
+											/>
+											<Text
+												className={`font-bold text-2xs tracking-wider uppercase ${
+													isAppealSubmitted
+														? "text-foreground"
+														: "text-primary-foreground"
+												}`}>
+												{isAppealSubmitted
+													? "APPEAL SUBMITTED"
+													: "SUBMIT APPEAL"}
+											</Text>
+										</Pressable>
+									) : null}
+								</View>
+
 								<Pressable
 									accessibilityRole="button"
 									accessibilityLabel={
-										isAppealSubmitted
-											? "Appeal submitted"
-											: "Submit moderation appeal"
+										route
+											? "Open linked item"
+											: "View notification details"
 									}
-									disabled={isAppealSubmitted}
+									hitSlop={6}
 									onPress={(e) => {
 										e.stopPropagation();
-										handleOpenAppeal(item, appealActionId);
+										handlePressNotification(item);
 									}}
-									className={`flex-row items-center gap-1.5 border-2 border-border px-2.5 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px ${
-										isAppealSubmitted
-											? "bg-secondary opacity-60"
-											: "bg-primary"
-									}`}>
-									<ShieldAlert
+									className="flex-row items-center gap-1 py-1">
+									<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+										{route ? "OPEN" : "DETAILS"}
+									</Text>
+									<ArrowUpRight
 										size={12}
-										color={
-											isAppealSubmitted
-												? "#000000"
-												: "#FAF9F5"
-										}
+										color="#4c4546"
 										strokeWidth={2.5}
 									/>
-									<Text
-										className={`font-bold text-[11px] tracking-wider uppercase ${
-											isAppealSubmitted
-												? "text-foreground"
-												: "text-primary-foreground"
-										}`}>
-										{isAppealSubmitted
-											? "APPEAL SUBMITTED"
-											: "SUBMIT APPEAL"}
-									</Text>
 								</Pressable>
 							</View>
-						)}
+						</View>
 					</View>
 				</Pressable>
 			);
@@ -381,68 +497,146 @@ export default function NotificationsScreen() {
 		[
 			handleDeleteNotification,
 			handleOpenAppeal,
+			handleOpenDetail,
 			handlePressActor,
 			handlePressNotification,
 			submittedAppealIds,
 		],
 	);
 
+	const selectedRoute = selectedNotification
+		? getItemRoute(selectedNotification)
+		: null;
+	const selectedAppealId = selectedNotification
+		? getAppealActionId(selectedNotification)
+		: null;
+	const selectedAppealSubmitted = Boolean(
+		selectedAppealId && submittedAppealIds.includes(selectedAppealId),
+	);
+
 	return (
 		<View className="flex-1 bg-background">
+			<StatusBar style="dark" />
 			<MobileTopBar sector="NOTIFICATIONS" showBackButton />
 
-			{/* Action Header Bar */}
-			<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-4 py-2.5">
-				<View className="flex-row items-center gap-2">
-					<Bell size={15} color="#000000" strokeWidth={2.5} />
-					<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-						Activity Feed
-					</Text>
+			<View className="border-b-2 border-border bg-card px-4 py-3">
+				<View className="flex-row items-center justify-between gap-2">
+					<View className="flex-row items-center gap-2">
+						<Bell size={16} color="#000000" strokeWidth={2.4} />
+						<Text className="font-display text-base tracking-tight text-foreground uppercase">
+							ACTIVITY
+						</Text>
+						{unreadCount > 0 ? (
+							<View className="border border-border bg-destructive px-1.5 py-0.5">
+								<Text className="font-bold text-3xs text-primary-foreground uppercase tabular-nums">
+									{unreadCount} NEW
+								</Text>
+							</View>
+						) : null}
+					</View>
+
+					<View className="flex-row items-center gap-2">
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Mark all notifications as read"
+							disabled={!hasUnread || markAllRead.isPending}
+							onPress={handleMarkAllRead}
+							className={`h-10 flex-row items-center gap-1.5 border-2 border-border px-3 shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none ${
+								hasUnread
+									? "bg-neo-green"
+									: "bg-surface opacity-50"
+							}`}>
+							<CheckCheck
+								size={14}
+								color="#000000"
+								strokeWidth={2.5}
+							/>
+							<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+								MARK ALL READ
+							</Text>
+						</Pressable>
+
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Notification preferences"
+							hitSlop={6}
+							onPress={() => {
+								triggerHaptic();
+								setIsPrefsOpen(true);
+							}}
+							className="size-10 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none">
+							<Settings
+								size={16}
+								color="#000000"
+								strokeWidth={2.4}
+							/>
+						</Pressable>
+					</View>
 				</View>
 
-				<View className="flex-row items-center gap-2">
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Mark all notifications as read"
-						disabled={!hasUnread || markAllRead.isPending}
-						onPress={handleMarkAllRead}
-						className={`flex-row items-center gap-1.5 border-2 border-border px-2.5 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px ${
-							hasUnread
-								? "bg-neo-green"
-								: "bg-background opacity-50"
-						}`}>
-						<CheckCheck
-							size={13}
-							color="#000000"
-							strokeWidth={2.5}
-						/>
-						<Text className="font-bold text-[11px] text-foreground uppercase">
-							Mark all as read
-						</Text>
-					</Pressable>
-
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Notification preferences"
-						hitSlop={6}
-						onPress={() => {
-							triggerHaptic();
-							setIsPrefsOpen(true);
-						}}
-						className="size-8 items-center justify-center border-2 border-border bg-background shadow-neo-xs active:translate-x-px active:translate-y-px">
-						<Settings size={15} color="#000000" strokeWidth={2.5} />
-					</Pressable>
+				<View className="mt-2.5 flex-row border-2 border-border bg-surface">
+					{filterTabs.map((tab, index) => {
+						const isActive = activeFilter === tab.id;
+						return (
+							<Pressable
+								key={tab.id}
+								accessibilityRole="tab"
+								accessibilityState={{ selected: isActive }}
+								onPress={() => setActiveFilter(tab.id)}
+								className={`min-h-10 flex-1 flex-row items-center justify-center gap-1 px-1.5 py-2 ${
+									index < filterTabs.length - 1
+										? "border-r-2 border-border"
+										: ""
+								} ${isActive ? "bg-primary" : "bg-surface active:bg-secondary"}`}>
+								<Text
+									className={`font-bold text-2xs tracking-wider uppercase ${
+										isActive
+											? "text-primary-foreground"
+											: "text-foreground"
+									}`}>
+									{tab.label}
+								</Text>
+								{tab.count !== undefined ? (
+									<View
+										className={`border border-border px-1 py-px ${
+											tab.id === "unread" ||
+											tab.id === "moderation"
+												? "bg-destructive"
+												: isActive
+													? "bg-neo-green"
+													: "bg-secondary"
+										}`}>
+										<Text
+											className={`font-bold text-3xs tabular-nums ${
+												tab.id === "unread" ||
+												tab.id === "moderation"
+													? "text-primary-foreground"
+													: "text-foreground"
+											}`}>
+											{tab.count > 99 ? "99+" : tab.count}
+										</Text>
+									</View>
+								) : null}
+							</Pressable>
+						);
+					})}
 				</View>
 			</View>
 
 			{!userId ? (
 				<View className="flex-1 items-center justify-center px-6">
-					<View className="w-full max-w-sm items-center border-2 border-border bg-card p-6 shadow-neo-sm">
-						<BellOff size={28} color="#000000" strokeWidth={2} />
-						<Text className="mt-3 text-center font-display text-lg text-foreground uppercase">
-							Sign in required
+					<View className="w-full max-w-sm items-center border-2 border-border bg-card p-6 shadow-neo">
+						<View className="size-12 items-center justify-center border-2 border-border bg-surface">
+							<BellOff
+								size={22}
+								color="#000000"
+								strokeWidth={2.2}
+							/>
+						</View>
+						<Text className="mt-4 text-center font-display text-xl text-foreground uppercase">
+							SIGN IN REQUIRED
 						</Text>
-						<Text className="mt-1 text-center font-mono text-xs text-muted-foreground">
+						<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-muted-foreground">
 							Sign in to view your notifications and manage alert
 							preferences.
 						</Text>
@@ -457,32 +651,40 @@ export default function NotificationsScreen() {
 				</View>
 			) : isError ? (
 				<View className="flex-1 items-center justify-center px-6">
-					<View className="w-full max-w-sm items-center border-2 border-border bg-card p-6 shadow-neo-sm">
-						<Text className="text-center font-display text-lg text-foreground uppercase">
-							Signal Interrupted
+					<View className="w-full max-w-sm items-center border-2 border-border bg-card p-6 shadow-neo">
+						<Text className="text-center font-display text-xl text-foreground uppercase">
+							UNABLE TO LOAD
 						</Text>
-						<Text className="mt-1 text-center font-mono text-xs text-muted-foreground">
+						<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-muted-foreground">
 							Could not load your notifications right now.
 						</Text>
-						<View className="mt-4">
+						<View className="mt-5 w-full">
 							<NeoButton
 								variant="primary"
-								size="sm"
+								size="md"
+								className="h-12 w-full"
 								onPress={() => refetch()}>
-								Retry
+								RETRY
 							</NeoButton>
 						</View>
 					</View>
 				</View>
 			) : (
 				<FlatList
-					data={notifications}
+					data={filteredNotifications}
 					keyExtractor={(item) => item.id}
 					renderItem={renderItem}
 					contentContainerStyle={
-						notifications.length === 0
-							? { flexGrow: 1, justifyContent: "center" }
-							: { paddingTop: 16, paddingBottom: 32 }
+						filteredNotifications.length === 0
+							? {
+									flexGrow: 1,
+									justifyContent: "center",
+									paddingBottom: insets.bottom + 24,
+								}
+							: {
+									paddingTop: 14,
+									paddingBottom: insets.bottom + 28,
+								}
 					}
 					refreshControl={
 						<RefreshControl
@@ -494,15 +696,37 @@ export default function NotificationsScreen() {
 					onEndReached={handleEndReached}
 					onEndReachedThreshold={0.4}
 					ListEmptyComponent={
-						<View className="mx-6 items-center border-2 border-dashed border-border/40 bg-card p-8">
-							<Bell size={28} color="#000000" strokeWidth={1.8} />
-							<Text className="mt-3 text-center font-display text-lg tracking-tight text-foreground uppercase">
-								ALL CAUGHT UP
+						<View className="mx-6 items-center border-2 border-border bg-card p-6 shadow-neo-sm">
+							<View className="size-12 items-center justify-center border-2 border-border bg-surface">
+								<Bell
+									size={22}
+									color="#000000"
+									strokeWidth={2.2}
+								/>
+							</View>
+							<Text className="mt-4 text-center font-display text-xl tracking-tight text-foreground uppercase">
+								{activeFilter === "unread"
+									? "ALL CAUGHT UP"
+									: activeFilter === "mentions"
+										? "NO REPLIES OR MENTIONS"
+										: activeFilter === "moderation"
+											? "NO MODERATION ALERTS"
+											: "NO NOTIFICATIONS YET"}
 							</Text>
-							<Text className="mt-1 text-center font-mono text-xs text-muted-foreground">
-								No notifications yet. Replies, mentions, and
-								messages will show up here.
+							<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-muted-foreground">
+								{activeFilter !== "all"
+									? "Nothing matches this filter right now."
+									: "Replies, mentions, messages, and moderation notices will appear here."}
 							</Text>
+							{activeFilter !== "all" ? (
+								<NeoButton
+									variant="outline"
+									size="md"
+									className="mt-5 h-11 w-full bg-surface"
+									onPress={() => setActiveFilter("all")}>
+									SHOW ALL NOTIFICATIONS
+								</NeoButton>
+							) : null}
 						</View>
 					}
 					ListFooterComponent={
@@ -517,6 +741,107 @@ export default function NotificationsScreen() {
 					}
 				/>
 			)}
+
+			<MobileSheet
+				open={Boolean(selectedNotification)}
+				onOpenChange={(open) => {
+					if (!open) setSelectedNotification(null);
+				}}
+				title="NOTIFICATION"
+				subtitle={
+					selectedNotification
+						? formatRelativeTime(selectedNotification.created_at)
+						: undefined
+				}>
+				{selectedNotification ? (
+					<ScrollView
+						showsVerticalScrollIndicator={false}
+						contentContainerStyle={{ paddingBottom: 20 }}>
+						<View className="mb-3 flex-row items-center justify-between gap-2">
+							<NotificationTypeBadge
+								type={selectedNotification.type}
+							/>
+							<Text className="font-mono text-2xs text-muted-foreground">
+								{new Date(
+									selectedNotification.created_at,
+								).toLocaleString()}
+							</Text>
+						</View>
+
+						<View className="border-2 border-border bg-surface p-4 shadow-neo-xs">
+							<Text className="font-bold text-base leading-snug text-foreground">
+								{selectedNotification.title}
+							</Text>
+							{selectedNotification.body ? (
+								<Text className="mt-2.5 font-mono text-[13px] leading-6 text-foreground">
+									{selectedNotification.body}
+								</Text>
+							) : null}
+						</View>
+
+						<View className="mt-4 gap-2.5">
+							{selectedRoute ? (
+								<NeoButton
+									variant="primary"
+									size="md"
+									className="h-12 w-full"
+									endContent={
+										<ArrowUpRight
+											size={16}
+											color="#faf9f5"
+											strokeWidth={2.5}
+										/>
+									}
+									onPress={() => {
+										const target = selectedRoute;
+										setSelectedNotification(null);
+										router.push(target as any);
+									}}>
+									OPEN IN APP
+								</NeoButton>
+							) : null}
+
+							{selectedAppealId ? (
+								<NeoButton
+									variant="primary"
+									size="md"
+									className="h-12 w-full"
+									disabled={selectedAppealSubmitted}
+									onPress={() =>
+										handleOpenAppeal(
+											selectedNotification,
+											selectedAppealId,
+										)
+									}>
+									{selectedAppealSubmitted
+										? "APPEAL SUBMITTED"
+										: "SUBMIT APPEAL"}
+								</NeoButton>
+							) : null}
+
+							<NeoButton
+								variant="outline"
+								size="md"
+								className="h-12 w-full bg-surface"
+								textClassName="text-destructive"
+								startContent={
+									<Trash2
+										size={15}
+										color="#ff2a00"
+										strokeWidth={2.4}
+									/>
+								}
+								onPress={() =>
+									handleDeleteNotification(
+										selectedNotification.id,
+									)
+								}>
+								DELETE NOTIFICATION
+							</NeoButton>
+						</View>
+					</ScrollView>
+				) : null}
+			</MobileSheet>
 
 			<NotificationPreferencesModal
 				open={isPrefsOpen}

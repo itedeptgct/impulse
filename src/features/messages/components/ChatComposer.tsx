@@ -236,9 +236,15 @@ export function ChatComposer({
 			style={{ paddingBottom: Math.max(insets.bottom, 10) }}
 			className="border-t-2 border-border bg-card px-3 pt-2.5">
 			{replyingTo ? (
-				<View className="mb-2 flex-row items-center justify-between border-2 border-border bg-secondary px-2.5 py-1.5">
-					<View className="mr-2 min-w-0 flex-1 flex-row items-center gap-2">
-						<Reply size={13} color="#000000" strokeWidth={2.5} />
+				<View className="mb-2.5 flex-row items-center justify-between border-2 border-border bg-surface px-3 py-2">
+					<View className="mr-2 min-w-0 flex-1 flex-row items-center gap-2.5">
+						<View className="size-6 shrink-0 items-center justify-center border border-border bg-neo-green">
+							<Reply
+								size={12}
+								color="#000000"
+								strokeWidth={2.5}
+							/>
+						</View>
 						<View className="min-w-0 flex-1">
 							<Text
 								numberOfLines={1}
@@ -255,64 +261,71 @@ export function ChatComposer({
 					<Pressable
 						accessibilityRole="button"
 						accessibilityLabel="Cancel reply"
-						hitSlop={8}
+						hitSlop={10}
 						onPress={onCancelReply}
-						className="border border-border bg-surface p-1">
-						<X size={11} color="#000000" strokeWidth={2.5} />
+						className="size-7 items-center justify-center border border-border bg-card active:bg-secondary">
+						<X size={13} color="#000000" strokeWidth={2.5} />
 					</Pressable>
 				</View>
 			) : null}
 
 			{isGroup && localImages.length > 0 ? (
-				<ScrollView
-					horizontal
-					showsHorizontalScrollIndicator={false}
-					className="mb-2"
-					contentContainerStyle={{
-						gap: 8,
-						paddingTop: 6,
-						paddingRight: 6,
-					}}>
-					{localImages.map((img, idx) => (
-						<View
-							key={`${img.uri}-${idx}`}
-							className="relative border-2 border-border bg-secondary">
-							<ExpoImage
-								source={{ uri: img.uri }}
-								style={{ width: 72, height: 72 }}
-								contentFit="cover"
-							/>
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel={`Remove attached image ${idx + 1}`}
-								onPress={() => handleRemoveBatchImage(idx)}
-								className="absolute -top-2 -right-2 size-5 items-center justify-center border border-border bg-destructive">
-								<X
-									size={11}
-									color="#ffffff"
-									strokeWidth={2.5}
+				<View className="mb-2.5">
+					<Text className="mb-1 font-bold text-3xs tracking-wider text-muted-foreground uppercase">
+						{localImages.length} PHOTO
+						{localImages.length === 1 ? "" : "S"} ATTACHED
+					</Text>
+					<ScrollView
+						horizontal
+						showsHorizontalScrollIndicator={false}
+						contentContainerStyle={{
+							gap: 10,
+							paddingTop: 6,
+							paddingRight: 8,
+						}}>
+						{localImages.map((img, idx) => (
+							<View
+								key={`${img.uri}-${idx}`}
+								className="relative border-2 border-border bg-secondary">
+								<ExpoImage
+									source={{ uri: img.uri }}
+									style={{ width: 68, height: 68 }}
+									contentFit="cover"
 								/>
-							</Pressable>
-						</View>
-					))}
-				</ScrollView>
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel={`Remove attached image ${idx + 1}`}
+									hitSlop={6}
+									onPress={() => handleRemoveBatchImage(idx)}
+									className="absolute -top-2 -right-2 size-6 items-center justify-center border-2 border-border bg-destructive">
+									<X
+										size={12}
+										color="#ffffff"
+										strokeWidth={2.6}
+									/>
+								</Pressable>
+							</View>
+						))}
+					</ScrollView>
+				</View>
 			) : !isGroup && localImageUri ? (
-				<View className="mb-2 flex-row items-center">
+				<View className="mb-2.5 flex-row items-center pt-1">
 					<View className="relative border-2 border-border bg-secondary">
 						<ExpoImage
 							source={{ uri: localImageUri }}
-							style={{ width: 72, height: 72 }}
+							style={{ width: 68, height: 68 }}
 							contentFit="cover"
 						/>
 						<Pressable
 							accessibilityRole="button"
 							accessibilityLabel="Remove attached image"
+							hitSlop={6}
 							onPress={() => {
 								setLocalImageUri(null);
 								setLocalImageFileSize(null);
 							}}
-							className="absolute -top-2 -right-2 size-5 items-center justify-center border border-border bg-destructive">
-							<X size={11} color="#ffffff" strokeWidth={2.5} />
+							className="absolute -top-2 -right-2 size-6 items-center justify-center border-2 border-border bg-destructive">
+							<X size={12} color="#ffffff" strokeWidth={2.6} />
 						</Pressable>
 					</View>
 				</View>
@@ -329,63 +342,71 @@ export function ChatComposer({
 			/>
 
 			<View className="flex-row items-end gap-2">
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel="Take photo"
-					onPress={() => void handleTakePhoto()}
-					disabled={disabled || isSubmitting}
-					className="size-10 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
-					<Camera size={17} color="#000000" strokeWidth={2.2} />
-				</Pressable>
+				<View className="min-h-12 flex-1 flex-row items-end border-2 border-border bg-surface shadow-neo-xs">
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Take photo"
+						onPress={() => void handleTakePhoto()}
+						disabled={disabled || isSubmitting}
+						hitSlop={4}
+						className="size-11 items-center justify-center active:bg-secondary">
+						<Camera size={18} color="#000000" strokeWidth={2.2} />
+					</Pressable>
 
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel="Attach image"
-					onPress={handlePickImage}
-					disabled={disabled || isSubmitting}
-					className="size-10 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
-					<ImagePlus size={18} color="#000000" strokeWidth={2.2} />
-				</Pressable>
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Attach image"
+						onPress={handlePickImage}
+						disabled={disabled || isSubmitting}
+						hitSlop={4}
+						className="size-11 items-center justify-center border-r border-border/20 active:bg-secondary">
+						<ImagePlus
+							size={18}
+							color="#000000"
+							strokeWidth={2.2}
+						/>
+					</Pressable>
 
-				<TextInput
-					value={text}
-					onChangeText={(next) => {
-						setTextCursor((prev) =>
-							prev !== undefined
-								? Math.max(
-										0,
-										prev + (next.length - text.length),
-									)
-								: undefined,
-						);
-						setText(next);
-						if (next.trim().length > 0) {
-							onTyping?.();
-						}
-					}}
-					onSelectionChange={(e) => {
-						const pos = e.nativeEvent.selection.end;
-						setTextCursor(pos < text.length ? pos : undefined);
-					}}
-					placeholder="Type a transmission..."
-					placeholderTextColor="rgba(0, 0, 0, 0.4)"
-					multiline
-					maxLength={2000}
-					className="max-h-28 min-h-10 flex-1 border-2 border-border bg-surface px-3 py-2 font-mono text-xs text-foreground"
-				/>
+					<TextInput
+						value={text}
+						onChangeText={(next) => {
+							setTextCursor((prev) =>
+								prev !== undefined
+									? Math.max(
+											0,
+											prev + (next.length - text.length),
+										)
+									: undefined,
+							);
+							setText(next);
+							if (next.trim().length > 0) {
+								onTyping?.();
+							}
+						}}
+						onSelectionChange={(e) => {
+							const pos = e.nativeEvent.selection.end;
+							setTextCursor(pos < text.length ? pos : undefined);
+						}}
+						placeholder="Write a message..."
+						placeholderTextColor="rgba(0, 0, 0, 0.45)"
+						multiline
+						maxLength={2000}
+						className="max-h-28 min-h-11 flex-1 px-3 py-2.5 font-mono text-[13px] text-foreground"
+					/>
+				</View>
 
 				<Pressable
 					accessibilityRole="button"
 					accessibilityLabel="Send message"
 					onPress={handleSend}
 					disabled={!canSend}
-					className={`size-10 items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px ${
+					className={`size-12 items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none ${
 						canSend ? "bg-neo-green" : "bg-secondary opacity-50"
 					}`}>
 					{isSubmitting ? (
 						<ActivityIndicator size="small" color="#000000" />
 					) : (
-						<Send size={16} color="#000000" strokeWidth={2.5} />
+						<Send size={17} color="#000000" strokeWidth={2.5} />
 					)}
 				</Pressable>
 			</View>

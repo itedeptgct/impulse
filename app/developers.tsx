@@ -2,12 +2,17 @@ import Constants from "expo-constants";
 import { Image as ExpoImage } from "expo-image";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { ArrowLeft, ArrowUpRight, Code2, Terminal } from "lucide-react-native";
+import { ArrowUpRight } from "lucide-react-native";
 import { useState } from "react";
 import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { MobileTopBar, NeoBadge, NeoButton, NeoCard } from "@/components/ui";
+import { MobileTopBar } from "@/components/ui";
+
+interface DeveloperLink {
+	label: string;
+	url: string;
+}
 
 interface DeveloperProfile {
 	id: string;
@@ -16,8 +21,8 @@ interface DeveloperProfile {
 	role: string;
 	handle: string;
 	bio: string;
-	githubUrl: string;
-	githubLabel: string;
+	avatarUrl: string;
+	links: DeveloperLink[];
 }
 
 const DEVELOPERS: DeveloperProfile[] = [
@@ -28,8 +33,17 @@ const DEVELOPERS: DeveloperProfile[] = [
 		role: "Lead Developer",
 		handle: "@janleigh",
 		bio: "hey its me its verity",
-		githubUrl: "https://github.com/janleigh",
-		githubLabel: "github.com/janleigh",
+		avatarUrl: "https://github.com/janleigh.png",
+		links: [
+			{
+				label: "github.com/janleigh",
+				url: "https://github.com/janleigh",
+			},
+			{
+				label: "instagram.com/jnlghmz",
+				url: "https://www.instagram.com/jnlghmz/",
+			},
+		],
 	},
 ];
 
@@ -61,130 +75,131 @@ export default function DevelopersScreen() {
 				showBackButton={true}
 				onBackPress={handleBack}
 			/>
+
 			<ScrollView
 				className="flex-1"
 				contentContainerStyle={{
 					flexGrow: 1,
-					paddingTop: 16,
-					paddingBottom: Math.max(insets.bottom, 16) + 32,
-					paddingHorizontal: 16,
+					paddingTop: 20,
+					paddingBottom: Math.max(insets.bottom, 20) + 24,
+					paddingHorizontal: 20,
 					maxWidth: 672,
 					width: "100%",
 					alignSelf: "center",
 				}}
 				showsVerticalScrollIndicator={false}>
-				{/* Header Section */}
-				<View className="mb-6">
-					<View className="flex-row items-center justify-between gap-2">
-						<NeoBadge variant="accent" size="sm">
-							DEV TEAM
-						</NeoBadge>
-						<Text className="font-mono text-[11px] text-muted-foreground uppercase">
-							BUILD v{appVersion}
-						</Text>
-					</View>
-
-					<Text className="mt-3 font-display text-4xl tracking-tight text-foreground uppercase">
+				<View className="pb-6">
+					<Text className="font-display text-4xl leading-none tracking-tight text-foreground uppercase">
 						DEVELOPERS
 					</Text>
-
-					<Text className="mt-2 font-mono text-xs leading-relaxed text-muted-foreground uppercase">
-						The engineers building and maintaining Impulse.
+					<Text className="mt-2 font-mono text-xs text-muted-foreground">
+						Built and maintained for the ITE Department, by the ITE
+						Department.
 					</Text>
 				</View>
 
-				{/* Developer Cards */}
 				<View className="gap-4">
 					{DEVELOPERS.map((dev) => (
-						<NeoCard key={dev.id} className="p-5 shadow-neo">
-							<View className="flex-row items-center gap-4">
-								<View className="size-14 shrink-0 items-center justify-center overflow-hidden border-2 border-border bg-neo-green shadow-neo-sm">
-									{!failedAvatars[dev.id] ? (
-										<ExpoImage
-											source={{
-												uri: `${dev.githubUrl}.png`,
-											}}
-											style={{
-												width: "100%",
-												height: "100%",
-											}}
-											contentFit="cover"
-											onError={() =>
-												setFailedAvatars((prev) => ({
-													...prev,
-													[dev.id]: true,
-												}))
-											}
-										/>
-									) : (
-										<Text className="font-display text-xl text-foreground uppercase">
-											{dev.initials}
-										</Text>
-									)}
-								</View>
+						<View
+							key={dev.id}
+							className="border-2 border-border bg-surface shadow-neo-sm">
+							<View className="p-4">
+								<View className="flex-row items-center gap-3.5">
+									<View className="size-13 shrink-0 items-center justify-center overflow-hidden border-2 border-border bg-neo-green">
+										{!failedAvatars[dev.id] ? (
+											<ExpoImage
+												source={{
+													uri: dev.avatarUrl,
+												}}
+												style={{
+													width: "100%",
+													height: "100%",
+												}}
+												contentFit="cover"
+												onError={() =>
+													setFailedAvatars(
+														(prev) => ({
+															...prev,
+															[dev.id]: true,
+														}),
+													)
+												}
+											/>
+										) : (
+											<Text className="font-display text-lg text-foreground uppercase">
+												{dev.initials}
+											</Text>
+										)}
+									</View>
 
-								<View className="min-w-0 flex-1">
-									<View className="flex-row flex-wrap items-center gap-2">
-										<Text className="font-display text-xl tracking-tight text-foreground uppercase">
+									<View className="min-w-0 flex-1">
+										<Text className="font-display text-xl leading-tight tracking-tight text-foreground uppercase">
 											{dev.name}
 										</Text>
-										<NeoBadge variant="primary" size="sm">
-											{dev.role.toUpperCase()}
-										</NeoBadge>
-									</View>
-									<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
-										{dev.handle}
-									</Text>
-								</View>
-							</View>
-
-							<Text className="mt-4 font-mono text-xs leading-relaxed text-foreground">
-								{dev.bio}
-							</Text>
-
-							<View className="mt-4 border-t-2 border-border pt-4">
-								<Pressable
-									accessibilityRole="link"
-									accessibilityLabel={`Open ${dev.name}'s GitHub profile`}
-									onPress={() => handleOpenUrl(dev.githubUrl)}
-									className="flex-row items-center justify-between border-2 border-border bg-primary px-4 py-3 shadow-neo-sm active:translate-x-px active:translate-y-px">
-									<View className="flex-row items-center gap-2.5">
-										<Code2
-											size={16}
-											color="#00FF66"
-											strokeWidth={2.5}
-										/>
-										<Text className="font-bold text-xs tracking-wider text-primary-foreground uppercase">
-											{dev.githubLabel}
+										<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
+											{dev.role} · {dev.handle}
 										</Text>
 									</View>
-									<ArrowUpRight
-										size={16}
-										color="#FAF9F5"
-										strokeWidth={2.5}
-									/>
-								</Pressable>
+								</View>
+
+								{dev.bio ? (
+									<Text className="mt-3.5 font-mono text-xs leading-relaxed text-foreground">
+										{dev.bio}
+									</Text>
+								) : null}
 							</View>
-						</NeoCard>
+
+							<View className="border-t-2 border-border bg-card">
+								{dev.links.map((link, index) => (
+									<Pressable
+										key={link.url}
+										accessibilityRole="link"
+										accessibilityLabel={`Open ${dev.name}'s ${link.label}`}
+										onPress={() => handleOpenUrl(link.url)}
+										className={`min-h-12 flex-row items-center justify-between px-4 py-3 active:bg-secondary ${
+											index > 0
+												? "border-t border-border/20"
+												: ""
+										}`}>
+										<Text className="font-bold text-xs tracking-wider text-foreground">
+											{link.label}
+										</Text>
+										<ArrowUpRight
+											size={16}
+											color="#000000"
+											strokeWidth={2.4}
+										/>
+									</Pressable>
+								))}
+							</View>
+						</View>
 					))}
 				</View>
 
-				{/* Footer Return Action */}
-				<View className="mt-8 gap-3 border-t-2 border-border pt-6">
-					<NeoButton
-						size="lg"
-						variant="primary"
-						className="w-full"
-						startContent={
-							<ArrowLeft
-								size={16}
-								color="#faf9f5"
-								strokeWidth={2.5}
-							/>
-						}
-						onPress={handleBack}>
-						RETURN TO PREVIOUS SCREEN
-					</NeoButton>
+				<View className="mt-auto flex-row items-center justify-between border-t border-border/20 pt-6">
+					<Text className="font-mono text-2xs text-muted-foreground uppercase">
+						IMPULSE v{appVersion}
+					</Text>
+					<View className="flex-row items-center gap-4">
+						<Pressable
+							accessibilityRole="button"
+							onPress={() => router.push("/legal/terms")}
+							hitSlop={8}
+							className="py-1 active:opacity-70">
+							<Text className="font-mono text-2xs text-muted-foreground uppercase underline">
+								TERMS
+							</Text>
+						</Pressable>
+						<Pressable
+							accessibilityRole="button"
+							onPress={() => router.push("/legal/privacy")}
+							hitSlop={8}
+							className="py-1 active:opacity-70">
+							<Text className="font-mono text-2xs text-muted-foreground uppercase underline">
+								PRIVACY
+							</Text>
+						</Pressable>
+					</View>
 				</View>
 			</ScrollView>
 		</View>

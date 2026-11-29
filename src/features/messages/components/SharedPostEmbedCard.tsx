@@ -21,17 +21,17 @@ export function SharedPostEmbedCard({
 		return (
 			<Pressable
 				accessibilityRole="button"
-				accessibilityLabel="Open shared transmission"
+				accessibilityLabel="Open shared post"
 				onPress={handleOpenPost}
-				className="mt-1.5 border-2 border-border bg-card p-3 shadow-neo-xs active:translate-x-px active:translate-y-px">
+				className="mt-2 border-2 border-border bg-card p-3 active:bg-secondary">
 				<View className="flex-row items-center gap-1.5">
-					<Lock size={12} color="#000000" strokeWidth={2.5} />
-					<Text className="font-mono text-2xs text-muted-foreground uppercase">
-						[ SHARED TRANSMISSION ]
+					<Lock size={12} color="#000000" strokeWidth={2.4} />
+					<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+						SHARED POST
 					</Text>
 				</View>
 				<Text className="mt-1 font-mono text-xs text-foreground">
-					Tap to open post or verify clearance.
+					Tap to open post.
 				</Text>
 			</Pressable>
 		);
@@ -41,20 +41,20 @@ export function SharedPostEmbedCard({
 		? `@${post.author.username}`
 		: "User";
 	const tagLabel =
-		post.post_type === "dispatch" ? "// SHARED DISPATCH" : "// SHARED POST";
+		post.post_type === "dispatch" ? "SHARED DISPATCH" : "SHARED POST";
 
 	return (
 		<Pressable
 			accessibilityRole="button"
 			accessibilityLabel={`Open shared post: ${post.title}`}
 			onPress={handleOpenPost}
-			className="mt-1.5 border-2 border-border bg-card p-3 shadow-neo-xs active:translate-x-px active:translate-y-px">
+			className="mt-2 border-2 border-border bg-card p-3 active:bg-secondary">
 			<View className="flex-row items-center justify-between gap-2">
-				<Text className="font-mono text-2xs text-destructive uppercase">
+				<Text className="font-bold text-2xs tracking-wider text-destructive uppercase">
 					{tagLabel}
 					{post.guild ? ` · ${post.guild.toUpperCase()}` : ""}
 				</Text>
-				<ArrowUpRight size={13} color="#000000" strokeWidth={2.5} />
+				<ArrowUpRight size={14} color="#000000" strokeWidth={2.5} />
 			</View>
 			<Text
 				numberOfLines={2}
@@ -64,16 +64,16 @@ export function SharedPostEmbedCard({
 			{post.content ? (
 				<Text
 					numberOfLines={2}
-					className="mt-1 font-mono text-[11px] leading-relaxed text-muted-foreground">
+					className="mt-1 font-mono text-2xs leading-relaxed text-muted-foreground">
 					{post.content}
 				</Text>
 			) : null}
-			<View className="mt-2 flex-row items-center justify-between border-t border-border/20 pt-1.5">
+			<View className="mt-2.5 flex-row items-center justify-between border-t border-border/20 pt-2">
 				<Text className="font-mono text-2xs text-muted-foreground">
-					BY {authorHandle.toUpperCase()}
+					{authorHandle}
 				</Text>
-				<Text className="font-mono text-2xs text-destructive uppercase">
-					TAP TO OPEN →
+				<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+					OPEN →
 				</Text>
 			</View>
 		</Pressable>
