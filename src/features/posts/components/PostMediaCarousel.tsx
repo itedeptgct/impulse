@@ -1,8 +1,14 @@
 import * as Haptics from "expo-haptics";
 import { Image as ExpoImage } from "expo-image";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+
+import {
+	getFeedMediaUrl,
+	getOriginalMediaUrl,
+	shouldRenderCarouselSlide,
+} from "@/features/posts/utils/media-variants";
 
 export interface PostMediaCarouselProps {
 	mediaUrls: string[];
@@ -24,11 +30,41 @@ export function PostMediaCarousel({
 	className,
 }: PostMediaCarouselProps) {
 	const [cardWidth, setCardWidth] = useState(0);
-	const [activeIndex, setActiveIndex] = useState(0);
+	const [slideState, setSlideState] = useState<{
+		mediaKey: string;
+		index: number;
+	}>({ mediaKey: "", index: 0 });
+	const [fallbackToOriginal, setFallbackToOriginal] = useState<
+		Record<string, true>
+	>({});
+	const scrollRef = useRef<ScrollView>(null);
+
+	const mediaKey = mediaUrls?.join("|") ?? "";
+	const activeIndex = slideState.mediaKey === mediaKey ? slideState.index : 0;
+
+	useEffect(() => {
+		scrollRef.current?.scrollTo({ x: 0, animated: false });
+	}, [mediaKey]);
 
 	if (!mediaUrls || mediaUrls.length === 0) {
 		return null;
 	}
+
+	const resolveDisplayUri = (uri: string) => {
+		if (fallbackToOriginal[uri]) {
+			return getOriginalMediaUrl(uri);
+		}
+		return getFeedMediaUrl(uri);
+	};
+
+	const markFallback = (uri: string) => {
+		const feedUri = getFeedMediaUrl(uri);
+		const originalUri = getOriginalMediaUrl(uri);
+		if (feedUri === originalUri) return;
+		setFallbackToOriginal((prev) =>
+			prev[uri] ? prev : { ...prev, [uri]: true },
+		);
+	};
 
 	const handleImagePress = (index: number) => {
 		triggerHaptic();
@@ -36,6 +72,8 @@ export function PostMediaCarousel({
 	};
 
 	if (mediaUrls.length === 1) {
+		const singleUri = mediaUrls[0];
+		const displayUri = resolveDisplayUri(singleUri);
 		return (
 			<View
 				style={{ height }}
@@ -46,26 +84,38 @@ export function PostMediaCarousel({
 					onPress={() => handleImagePress(0)}
 					className="size-full active:opacity-95">
 					<ExpoImage
-						source={{ uri: mediaUrls[0] }}
+						source={{ uri: displayUri }}
+						recyclingKey={displayUri}
 						style={{ width: "100%", height: "100%" }}
 						contentFit="cover"
+						onError={() => markFallback(singleUri)}
 					/>
 				</Pressable>
 			</View>
 		);
 	}
 
+	const syncActiveIndexFromOffset = (offsetX: number) => {
+		if (cardWidth <= 0) return;
+		const nextIdx = Math.max(
+			0,
+			Math.min(Math.round(offsetX / cardWidth), mediaUrls.length - 1),
+		);
+		setSlideState((prev) =>
+			prev.mediaKey === mediaKey && prev.index === nextIdx
+				? prev
+				: { mediaKey, index: nextIdx },
+		);
+	};
+
+	const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+		syncActiveIndexFromOffset(e.nativeEvent.contentOffset.x);
+	};
+
 	const handleMomentumScrollEnd = (
 		e: NativeSyntheticEvent<NativeScrollEvent>,
 	) => {
-		if (cardWidth > 0) {
-			const offset = e.nativeEvent.contentOffset.x;
-			const nextIdx = Math.max(
-				0,
-				Math.min(Math.round(offset / cardWidth), mediaUrls.length - 1),
-			);
-			setActiveIndex(nextIdx);
-		}
+		syncActiveIndexFromOffset(e.nativeEvent.contentOffset.x);
 	};
 
 	return (
@@ -80,28 +130,50 @@ export function PostMediaCarousel({
 			className={`relative overflow-hidden border-2 border-border bg-primary ${className ?? ""}`}>
 			{cardWidth > 0 && (
 				<ScrollView
+					ref={scrollRef}
 					horizontal
 					pagingEnabled
 					nestedScrollEnabled
 					showsHorizontalScrollIndicator={false}
+					onScroll={handleScroll}
 					onMomentumScrollEnd={handleMomentumScrollEnd}
-					scrollEventThrottle={16}
+					scrollEventThrottle={64}
 					style={{ width: cardWidth, height: "100%" }}>
-					{mediaUrls.map((uri, index) => (
-						<Pressable
-							key={`${uri}-${index}`}
-							accessibilityRole="imagebutton"
-							accessibilityLabel={`Inspect asset ${index + 1} of ${mediaUrls.length}`}
-							onPress={() => handleImagePress(index)}
-							style={{ width: cardWidth, height: "100%" }}
-							className="active:opacity-95">
-							<ExpoImage
-								source={{ uri }}
-								style={{ width: "100%", height: "100%" }}
-								contentFit="cover"
-							/>
-						</Pressable>
-					))}
+					{mediaUrls.map((uri, index) => {
+						const shouldLoad = shouldRenderCarouselSlide(
+							index,
+							activeIndex,
+							1,
+						);
+						const displayUri = shouldLoad
+							? resolveDisplayUri(uri)
+							: null;
+
+						return (
+							<Pressable
+								key={`${uri}-${index}`}
+								accessibilityRole="imagebutton"
+								accessibilityLabel={`Inspect asset ${index + 1} of ${mediaUrls.length}`}
+								onPress={() => handleImagePress(index)}
+								style={{ width: cardWidth, height: "100%" }}
+								className="active:opacity-95">
+								{displayUri ? (
+									<ExpoImage
+										source={{ uri: displayUri }}
+										recyclingKey={displayUri}
+										style={{
+											width: "100%",
+											height: "100%",
+										}}
+										contentFit="cover"
+										onError={() => markFallback(uri)}
+									/>
+								) : (
+									<View className="size-full bg-primary" />
+								)}
+							</Pressable>
+						);
+					})}
 				</ScrollView>
 			)}
 

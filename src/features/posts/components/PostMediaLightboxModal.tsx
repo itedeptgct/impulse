@@ -21,6 +21,11 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { downloadMedia } from "@/features/posts/utils/downloadMedia";
+import {
+	getFeedMediaUrl,
+	getOriginalMediaUrl,
+	shouldRenderCarouselSlide,
+} from "@/features/posts/utils/media-variants";
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -47,6 +52,9 @@ export function PostMediaLightboxModal({
 	const [viewportWidth, setViewportWidth] = useState(0);
 	const [isDownloading, setIsDownloading] = useState(false);
 	const [downloadSuccess, setDownloadSuccess] = useState(false);
+	const [thumbFallback, setThumbFallback] = useState<Record<string, true>>(
+		{},
+	);
 	const scrollRef = useRef<ScrollView>(null);
 
 	const safeMediaUrls = mediaUrls ?? [];
@@ -58,7 +66,7 @@ export function PostMediaLightboxModal({
 		setIsDownloading(true);
 		setDownloadSuccess(false);
 		try {
-			const res = await downloadMedia(currentUrl);
+			const res = await downloadMedia(getOriginalMediaUrl(currentUrl));
 			if (res.success) {
 				setDownloadSuccess(true);
 				setTimeout(() => {
@@ -211,23 +219,33 @@ export function PostMediaLightboxModal({
 						onMomentumScrollEnd={handleMomentumScrollEnd}
 						scrollEventThrottle={16}
 						className="flex-1">
-						{safeMediaUrls.map((uri, idx) => (
-							<View
-								key={`${uri}-${idx}`}
-								style={{ width: viewportWidth }}
-								className="h-full items-center justify-center">
-								<Pressable
-									accessibilityLabel="Dismiss maximized media"
-									onPress={onClose}
-									className="absolute inset-0"
-								/>
-								<ExpoImage
-									source={{ uri }}
-									style={{ width: "100%", height: "100%" }}
-									contentFit="contain"
-								/>
-							</View>
-						))}
+						{safeMediaUrls.map((uri, idx) => {
+							const shouldLoadOriginal =
+								shouldRenderCarouselSlide(idx, safeIndex, 1);
+							const originalUri = getOriginalMediaUrl(uri);
+							return (
+								<View
+									key={`${uri}-${idx}`}
+									style={{ width: viewportWidth }}
+									className="h-full items-center justify-center">
+									<Pressable
+										accessibilityLabel="Dismiss maximized media"
+										onPress={onClose}
+										className="absolute inset-0"
+									/>
+									{shouldLoadOriginal && (
+										<ExpoImage
+											source={{ uri: originalUri }}
+											style={{
+												width: "100%",
+												height: "100%",
+											}}
+											contentFit="contain"
+										/>
+									)}
+								</View>
+							);
+						})}
 					</ScrollView>
 				)}
 
@@ -279,6 +297,9 @@ export function PostMediaLightboxModal({
 						}}>
 						{safeMediaUrls.map((uri, idx) => {
 							const isSelected = idx === safeIndex;
+							const thumbUri = thumbFallback[uri]
+								? getOriginalMediaUrl(uri)
+								: getFeedMediaUrl(uri);
 							return (
 								<Pressable
 									key={`${uri}-${idx}`}
@@ -295,12 +316,27 @@ export function PostMediaLightboxModal({
 											: "border-white/20 opacity-45"
 									}`}>
 									<ExpoImage
-										source={{ uri }}
+										source={{ uri: thumbUri }}
 										style={{
 											width: "100%",
 											height: "100%",
 										}}
 										contentFit="cover"
+										onError={() => {
+											if (
+												getFeedMediaUrl(uri) !==
+												getOriginalMediaUrl(uri)
+											) {
+												setThumbFallback((prev) =>
+													prev[uri]
+														? prev
+														: {
+																...prev,
+																[uri]: true,
+															},
+												);
+											}
+										}}
 									/>
 								</Pressable>
 							);

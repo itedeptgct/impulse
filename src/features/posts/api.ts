@@ -151,6 +151,11 @@ import {
 	serializePostMediaUrl,
 } from "./utils/filter";
 import {
+	buildFeedVariantKey,
+	generateFeedMediaVariant,
+	withFeedVariantMarker,
+} from "./utils/media-variants";
+import {
 	type PostAccessStatus,
 	resolvePostAccessState,
 } from "./utils/post-access";
@@ -192,12 +197,51 @@ export async function uploadPostMedia(
 	);
 	const filePath = `${userId}/${Date.now()}-${index}.${extension}`;
 
-	const { publicUrl } = await uploadToR2(
+	const feedVariant = await generateFeedMediaVariant(uri, contentType);
+	const shouldUploadVariant =
+		feedVariant !== null &&
+		feedVariant.data.byteLength > 0 &&
+		feedVariant.data.byteLength < binaryData.byteLength;
+
+	const originalUploadPromise = uploadToR2(
 		"post-media",
 		filePath,
 		binaryData,
 		contentType,
 	);
+
+	let variantUploaded = false;
+	if (shouldUploadVariant && feedVariant) {
+		const variantPath = buildFeedVariantKey(
+			filePath,
+			feedVariant.extension,
+		);
+		const [originalResult, variantResult] = await Promise.allSettled([
+			originalUploadPromise,
+			uploadToR2(
+				"post-media",
+				variantPath,
+				feedVariant.data,
+				feedVariant.contentType,
+			),
+		]);
+
+		if (originalResult.status === "rejected") {
+			throw originalResult.reason;
+		}
+		if (!originalResult.value.publicUrl) {
+			throw new Error("Post media upload did not return a public URL");
+		}
+		variantUploaded = variantResult.status === "fulfilled";
+		return variantUploaded
+			? withFeedVariantMarker(
+					originalResult.value.publicUrl,
+					feedVariant.extension,
+				)
+			: originalResult.value.publicUrl;
+	}
+
+	const { publicUrl } = await originalUploadPromise;
 	if (!publicUrl) {
 		throw new Error("Post media upload did not return a public URL");
 	}

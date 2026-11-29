@@ -17,6 +17,8 @@ const ALLOWED_MIME_TYPES = new Set([
 
 const MAX_SIGNED_URL_TTL_SECONDS = 3600;
 const DEFAULT_SIGNED_URL_TTL_SECONDS = 300;
+const PUBLIC_CACHE_CONTROL = "public, max-age=31536000, immutable";
+const PRIVATE_CACHE_CONTROL = "private, no-store";
 
 const CORS_HEADERS: Record<string, string> = {
 	"Access-Control-Allow-Origin": "*",
@@ -186,15 +188,24 @@ export function createWorkerHandler(deps: WorkerDeps = {}) {
 					}
 
 					const body = await request.arrayBuffer();
+					const isPublicBucket =
+						bucketName === "avatars" || bucketName === "post-media";
 					await bucketConfig.bucket.put(key, body, {
-						httpMetadata: { contentType: mimeType },
+						httpMetadata: {
+							contentType: mimeType,
+							cacheControl: isPublicBucket
+								? PUBLIC_CACHE_CONTROL
+								: PRIVATE_CACHE_CONTROL,
+						},
 					});
 
-					if (bucketConfig.publicBaseUrl) {
-						const baseUrl = bucketConfig.publicBaseUrl.replace(
-							/\/+$/,
-							"",
-						);
+					if (isPublicBucket) {
+						const configuredBase =
+							bucketConfig.publicBaseUrl?.trim();
+						const baseUrl = (
+							configuredBase ||
+							`${url.origin}/public/${bucketName}`
+						).replace(/\/+$/, "");
 						return jsonResponse({
 							path: key,
 							publicUrl: `${baseUrl}/${key}`,
@@ -342,10 +353,7 @@ export function createWorkerHandler(deps: WorkerDeps = {}) {
 					if (obj.httpEtag) {
 						headers.set("ETag", obj.httpEtag);
 					}
-					headers.set(
-						"Cache-Control",
-						"public, max-age=31536000, immutable",
-					);
+					headers.set("Cache-Control", PUBLIC_CACHE_CONTROL);
 
 					const response = new Response(obj.body, {
 						status: 200,
@@ -410,7 +418,7 @@ export function createWorkerHandler(deps: WorkerDeps = {}) {
 					if (!headers.has("Content-Type")) {
 						headers.set("Content-Type", "application/octet-stream");
 					}
-					headers.set("Cache-Control", "private, no-store");
+					headers.set("Cache-Control", PRIVATE_CACHE_CONTROL);
 
 					return new Response(obj.body, {
 						status: 200,
