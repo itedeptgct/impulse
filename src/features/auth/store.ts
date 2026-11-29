@@ -17,10 +17,14 @@ interface AuthState {
 	syncError: string | null;
 	isManualSignOut: boolean;
 	sessionExpiredMessage: string | null;
+	isPasswordRecovery: boolean;
+	pendingCallbackUrl: string | null;
 	setSession: (session: Session | null) => void;
 	setProfile: (profile: Profile | null) => void;
 	setVerification: (verification: IdVerification | null) => void;
 	setGuild: (guild: GuildId) => void;
+	setPasswordRecovery: (isRecovery: boolean) => void;
+	setPendingCallbackUrl: (url: string | null) => void;
 	clearSession: () => void;
 	markManualSignOut: () => void;
 	dismissSessionExpired: () => void;
@@ -45,6 +49,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 	syncError: null,
 	isManualSignOut: false,
 	sessionExpiredMessage: null,
+	isPasswordRecovery: false,
+	pendingCallbackUrl: null,
 	setSession: (session) => {
 		const nextUserId = session?.user?.id ?? null;
 		set((state) => {
@@ -94,6 +100,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 		set((state) => ({
 			profile: state.profile ? { ...state.profile, guild } : null,
 		})),
+	setPasswordRecovery: (isRecovery) =>
+		set({ isPasswordRecovery: isRecovery }),
+	setPendingCallbackUrl: (url) => set({ pendingCallbackUrl: url }),
 	clearSession: () =>
 		set({
 			session: null,
@@ -106,6 +115,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 			isLoading: false,
 			isManualSignOut: false,
 			sessionExpiredMessage: null,
+			isPasswordRecovery: false,
 		}),
 	markManualSignOut: () => set({ isManualSignOut: true }),
 	dismissSessionExpired: () => set({ sessionExpiredMessage: null }),

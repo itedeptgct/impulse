@@ -15,7 +15,11 @@ export default function AuthLayout() {
 		);
 	}
 
-	if (session && !pathname?.includes("sign-up")) {
+	if (
+		session &&
+		!pathname?.includes("sign-up") &&
+		!pathname?.includes("reset-password")
+	) {
 		return <Redirect href="/(tabs)" />;
 	}
 

@@ -1,4 +1,5 @@
 import { useAuthStore } from "@auth/store";
+import { isAuthCallbackUrl } from "@auth/utils/callback-url";
 import { Anton_400Regular } from "@expo-google-fonts/anton";
 import {
 	CourierPrime_400Regular,
@@ -17,6 +18,7 @@ import {
 } from "@lib/supabase";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
+import * as Linking from "expo-linking";
 import * as Notifications from "expo-notifications";
 import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -64,6 +66,25 @@ export default function RootLayout() {
 	const lastHandledResponseIdRef = useRef<string | null>(null);
 
 	useGlobalPresence();
+
+	useEffect(() => {
+		const captureCallbackUrl = (incomingUrl: string | null | undefined) => {
+			if (isAuthCallbackUrl(incomingUrl)) {
+				useAuthStore.getState().setPendingCallbackUrl(incomingUrl!);
+			}
+		};
+
+		captureCallbackUrl(Linking.getLinkingURL());
+		void Linking.getInitialURL().then(captureCallbackUrl);
+
+		const subscription = Linking.addEventListener("url", ({ url }) => {
+			captureCallbackUrl(url);
+		});
+
+		return () => {
+			subscription.remove();
+		};
+	}, []);
 
 	useEffect(() => {
 		if (!userId) return;
@@ -155,7 +176,10 @@ export default function RootLayout() {
 
 		const {
 			data: { subscription },
-		} = supabase.auth.onAuthStateChange((_event, session) => {
+		} = supabase.auth.onAuthStateChange((event, session) => {
+			if (event === "PASSWORD_RECOVERY") {
+				useAuthStore.getState().setPasswordRecovery(true);
+			}
 			useAuthStore.getState().setSession(session);
 			syncUserData(session?.user?.id);
 		});

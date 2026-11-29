@@ -7,6 +7,10 @@ import { unregisterPushTokenAsync } from "@/features/notifications/push";
 import { useAuthStore } from "./store";
 import type { IdVerification, Profile } from "./types";
 import {
+	parseAuthCallbackUrl,
+	resolveAuthCallbackUrl,
+} from "./utils/callback-url";
+import {
 	getContentTypeFromExtension,
 	readUriAsBinary,
 } from "./utils/upload-utils";
@@ -62,12 +66,38 @@ export async function signOut() {
 	if (error) throw error;
 }
 
-export async function resetPasswordForEmail(email: string) {
-	let redirectTo = "auth/callback";
+export function getAuthCallbackUrl(): string {
+	let platformOS = "native";
+	let executionEnvironment: string | null = null;
+	let configScheme: string | string[] | null = null;
+	let fallbackUrl: string | null = null;
+
+	try {
+		const { Platform } = require("react-native");
+		platformOS = Platform?.OS ?? "native";
+	} catch {}
+
+	try {
+		const Constants = require("expo-constants").default;
+		executionEnvironment = Constants?.executionEnvironment ?? null;
+		configScheme = Constants?.expoConfig?.scheme ?? null;
+	} catch {}
+
 	try {
 		const Linking = require("expo-linking");
-		redirectTo = Linking.createURL("auth/callback");
+		fallbackUrl = Linking.createURL("auth/callback");
 	} catch {}
+
+	return resolveAuthCallbackUrl({
+		platformOS,
+		executionEnvironment,
+		configScheme,
+		fallbackUrl,
+	});
+}
+
+export async function resetPasswordForEmail(email: string) {
+	const redirectTo = getAuthCallbackUrl();
 	const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
 		redirectTo,
 	});
@@ -76,66 +106,80 @@ export async function resetPasswordForEmail(email: string) {
 }
 
 export async function handleAuthCallbackUrl(url: string) {
-	let parsed: any;
-	try {
-		const Linking = require("expo-linking");
-		parsed = Linking.parse(url);
-	} catch {
-		parsed = { queryParams: {} };
+	const parsed = parseAuthCallbackUrl(url);
+
+	if (parsed.error) {
+		throw new Error(parsed.error);
 	}
 
-	const errorDescription =
-		(parsed.queryParams?.error_description as string) ||
-		(parsed.queryParams?.error as string);
-	if (errorDescription) {
-		throw new Error(errorDescription);
-	}
-
-	const code = parsed.queryParams?.code as string | undefined;
-	if (code) {
-		const { data, error } =
-			await supabase.auth.exchangeCodeForSession(code);
+	if (parsed.code) {
+		const { data, error } = await supabase.auth.exchangeCodeForSession(
+			parsed.code,
+		);
 		if (error) throw error;
-		return data;
+		return {
+			...data,
+			type: parsed.type,
+			isRecovery: parsed.isRecovery,
+		};
 	}
 
-	const accessToken = parsed.queryParams?.access_token as string | undefined;
-	const refreshToken = parsed.queryParams?.refresh_token as
-		| string
-		| undefined;
-	if (accessToken && refreshToken) {
-		const { data, error } = await supabase.auth.setSession({
-			access_token: accessToken,
-			refresh_token: refreshToken,
+	if (parsed.tokenHash && parsed.otpType) {
+		const { data, error } = await supabase.auth.verifyOtp({
+			token_hash: parsed.tokenHash,
+			type: parsed.otpType,
 		});
 		if (error) throw error;
-		return data;
+		return {
+			...data,
+			type: parsed.type,
+			isRecovery: parsed.isRecovery,
+		};
 	}
 
-	if (url.includes("#")) {
-		const hashFragment = url.split("#")[1];
-		if (hashFragment) {
-			const hashParams = new URLSearchParams(hashFragment);
-			const hashAccessToken = hashParams.get("access_token");
-			const hashRefreshToken = hashParams.get("refresh_token");
-			const hashError =
-				hashParams.get("error_description") || hashParams.get("error");
-			if (hashError) throw new Error(hashError);
-			if (hashAccessToken && hashRefreshToken) {
-				const { data, error } = await supabase.auth.setSession({
-					access_token: hashAccessToken,
-					refresh_token: hashRefreshToken,
-				});
-				if (error) throw error;
-				return data;
-			}
-		}
+	if (parsed.accessToken && parsed.refreshToken) {
+		const { data, error } = await supabase.auth.setSession({
+			access_token: parsed.accessToken,
+			refresh_token: parsed.refreshToken,
+		});
+		if (error) throw error;
+		return {
+			...data,
+			type: parsed.type,
+			isRecovery: parsed.isRecovery,
+		};
 	}
 
 	const { data: sessionData, error: sessionError } =
 		await supabase.auth.getSession();
 	if (sessionError) throw sessionError;
-	return sessionData;
+	if (!sessionData.session) {
+		throw new Error(
+			"This link is invalid or has expired. Please request a new one.",
+		);
+	}
+	return {
+		...sessionData,
+		type: parsed.type,
+		isRecovery: parsed.isRecovery,
+	};
+}
+
+export async function updateRecoveredPassword(
+	newPassword: string,
+): Promise<void> {
+	const trimmed = newPassword.trim();
+	if (!trimmed || trimmed.length < 8) {
+		throw new Error("New password must be at least 8 characters long.");
+	}
+
+	const { error } = await supabase.auth.updateUser({
+		password: trimmed,
+	});
+
+	if (error) {
+		throw error;
+	}
 }
 
 export async function uploadIdDocument(
@@ -706,11 +750,7 @@ export async function requestEmailChange(
 		throw signInError;
 	}
 
-	let redirectTo = "auth/callback";
-	try {
-		const Linking = require("expo-linking");
-		redirectTo = Linking.createURL("auth/callback");
-	} catch {}
+	const redirectTo = getAuthCallbackUrl();
 
 	const { error: updateError } = await supabase.auth.updateUser(
 		{ email: trimmedNewEmail },

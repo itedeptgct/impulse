@@ -32,6 +32,9 @@ const TAB_ORDER = ["index", "guilds", "dispatch", "messages"] as const;
 export default function TabsLayout() {
 	const session = useAuthStore((state) => state.session);
 	const isLoading = useAuthStore((state) => state.isLoading);
+	const isPasswordRecovery = useAuthStore(
+		(state) => state.isPasswordRecovery,
+	);
 	const insets = useSafeAreaInsets();
 	const pathname = usePathname();
 
@@ -116,6 +119,10 @@ export default function TabsLayout() {
 
 	if (!session) {
 		return <Redirect href="/(onboarding)/onboarding" />;
+	}
+
+	if (isPasswordRecovery) {
+		return <Redirect href="/(auth)/reset-password" />;
 	}
 
 	return (

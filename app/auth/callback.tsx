@@ -1,46 +1,112 @@
 import { handleAuthCallbackUrl } from "@auth/api";
 import { useAuthStore } from "@auth/store";
+import {
+	buildCallbackUrlFromParams,
+	isAuthCallbackUrl,
+	parseAuthCallbackUrl,
+} from "@auth/utils/callback-url";
 import * as Linking from "expo-linking";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { AlertCircle } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 
 import { NeoButton } from "@/components/ui";
 
 export default function AuthCallbackScreen() {
-	const url = Linking.useURL();
+	const linkingUrl = Linking.useLinkingURL();
+	const searchParams = useLocalSearchParams();
+	const pendingCallbackUrl = useAuthStore(
+		(state) => state.pendingCallbackUrl,
+	);
+	const setPendingCallbackUrl = useAuthStore(
+		(state) => state.setPendingCallbackUrl,
+	);
 	const setSession = useAuthStore((state) => state.setSession);
+	const setPasswordRecovery = useAuthStore(
+		(state) => state.setPasswordRecovery,
+	);
+
 	const [error, setError] = useState<string | null>(null);
+	const handledUrlRef = useRef<string | null>(null);
+	const isMountedRef = useRef(true);
+
+	const paramCallbackUrl = buildCallbackUrlFromParams(searchParams);
+	const resolvedUrl = isAuthCallbackUrl(pendingCallbackUrl)
+		? pendingCallbackUrl
+		: isAuthCallbackUrl(linkingUrl)
+			? linkingUrl
+			: paramCallbackUrl;
 
 	useEffect(() => {
-		if (!url) return;
+		isMountedRef.current = true;
+		return () => {
+			isMountedRef.current = false;
+		};
+	}, []);
 
-		let isMounted = true;
+	useEffect(() => {
+		if (resolvedUrl) return;
+
+		const timeoutId = setTimeout(() => {
+			if (isMountedRef.current && !handledUrlRef.current) {
+				setError(
+					"This authentication link is invalid or has expired. Please request a new one.",
+				);
+			}
+		}, 3000);
+
+		return () => {
+			clearTimeout(timeoutId);
+		};
+	}, [resolvedUrl]);
+
+	useEffect(() => {
+		if (!resolvedUrl || handledUrlRef.current === resolvedUrl) return;
+		handledUrlRef.current = resolvedUrl;
+		const targetUrl = resolvedUrl;
 
 		async function processCallback() {
 			try {
-				const data = await handleAuthCallbackUrl(url!);
-				if (isMounted) {
-					if (data?.session) {
-						setSession(data.session);
-					}
+				const data = await handleAuthCallbackUrl(targetUrl);
+				if (!isMountedRef.current) return;
+
+				setPendingCallbackUrl(null);
+
+				const isRecovery =
+					data.isRecovery ||
+					useAuthStore.getState().isPasswordRecovery;
+
+				if (isRecovery) {
+					setPasswordRecovery(true);
+				}
+
+				if (data?.session) {
+					setSession(data.session);
+				}
+
+				if (isRecovery) {
+					router.replace("/(auth)/reset-password");
+				} else {
 					router.replace("/(tabs)");
 				}
 			} catch (err: unknown) {
-				if (isMounted) {
-					const e = err as Error;
-					setError(e?.message || "Authentication callback failed.");
-				}
+				if (!isMountedRef.current) return;
+				setPendingCallbackUrl(null);
+				const e = err as Error;
+				setError(
+					e?.message ||
+						"This authentication link is invalid or has expired.",
+				);
 			}
 		}
 
 		void processCallback();
+	}, [resolvedUrl, setPasswordRecovery, setPendingCallbackUrl, setSession]);
 
-		return () => {
-			isMounted = false;
-		};
-	}, [url, setSession]);
+	const isRecoveryUrl = resolvedUrl
+		? parseAuthCallbackUrl(resolvedUrl).isRecovery
+		: false;
 
 	if (error) {
 		return (
@@ -71,7 +137,9 @@ export default function AuthCallbackScreen() {
 		<View className="flex-1 items-center justify-center bg-background px-6">
 			<ActivityIndicator size="large" color="#000000" />
 			<Text className="mt-4 font-mono text-xs text-muted-foreground uppercase">
-				Completing sign in...
+				{isRecoveryUrl
+					? "Verifying recovery link..."
+					: "Completing sign in..."}
 			</Text>
 		</View>
 	);

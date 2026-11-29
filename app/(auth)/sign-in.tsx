@@ -376,7 +376,13 @@ export default function SignInScreen() {
 						label="EMAIL ADDRESS"
 						placeholder="student@example.com"
 						value={forgotEmail}
-						onChangeText={setForgotEmail}
+						onChangeText={(text) => {
+							setForgotEmail(text);
+							if (forgotStatus === "error") {
+								setForgotStatus("idle");
+								setForgotMessage(null);
+							}
+						}}
 						autoCapitalize="none"
 						autoCorrect={false}
 						autoComplete="email"
@@ -395,7 +401,7 @@ export default function SignInScreen() {
 							size="md"
 							className="h-12 flex-1 bg-surface"
 							onPress={() => setIsForgotPasswordOpen(false)}>
-							CANCEL
+							{forgotStatus === "success" ? "DONE" : "CANCEL"}
 						</NeoButton>
 						<NeoButton
 							variant="primary"
@@ -403,7 +409,9 @@ export default function SignInScreen() {
 							className="h-12 flex-1"
 							loading={resetPasswordMutation.isPending}
 							onPress={handleResetPassword}>
-							SEND LINK
+							{forgotStatus === "success"
+								? "RESEND LINK"
+								: "SEND LINK"}
 						</NeoButton>
 					</View>
 				</MobileSheet.Body>
