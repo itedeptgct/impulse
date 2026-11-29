@@ -403,9 +403,13 @@ async function notifyVerificationDecisionByEmail(
 			},
 		);
 		if (error) {
+			const message = await extractFunctionErrorMessage(
+				error,
+				error.message,
+			);
 			console.warn(
 				`Failed to send verification ${status} email:`,
-				error.message,
+				message,
 			);
 		}
 	} catch (err) {
@@ -434,9 +438,13 @@ async function notifyVerificationDecisionsByEmail(
 				},
 			);
 			if (error) {
+				const message = await extractFunctionErrorMessage(
+					error,
+					error.message,
+				);
 				console.warn(
 					`Failed to send batch verification ${status} emails:`,
-					error.message,
+					message,
 				);
 			}
 		} catch (err) {

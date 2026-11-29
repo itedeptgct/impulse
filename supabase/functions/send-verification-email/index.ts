@@ -5,9 +5,9 @@ import { normalizeVerificationIds } from "./batch.ts";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY =
 	Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
+const RESEND_API_KEY = (Deno.env.get("RESEND_API_KEY") ?? "").trim();
 const VERIFICATION_EMAIL_FROM =
-	Deno.env.get("VERIFICATION_EMAIL_FROM") ??
+	(Deno.env.get("VERIFICATION_EMAIL_FROM") ?? "").trim() ||
 	"Impulse <onboarding@resend.dev>";
 
 const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
@@ -377,6 +377,9 @@ export async function handleSendVerificationEmail(
 				"string"
 					? (resendData as { message: string }).message
 					: "Failed to send verification email";
+			console.error(
+				`Resend API error (${resendResponse.status}): ${errorMessage}`,
+			);
 			return jsonResponse(
 				{ error: errorMessage },
 				resendResponse.status >= 400 && resendResponse.status < 600
@@ -420,6 +423,9 @@ export async function handleSendVerificationEmail(
 				"string"
 					? (resendData as { message: string }).message
 					: "Failed to send batch verification emails";
+			console.error(
+				`Resend batch API error (${resendResponse.status}): ${errorMessage}`,
+			);
 			return jsonResponse(
 				{ error: errorMessage },
 				resendResponse.status >= 400 && resendResponse.status < 600

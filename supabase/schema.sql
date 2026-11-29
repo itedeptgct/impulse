@@ -586,6 +586,31 @@ CREATE TRIGGER trg_sync_author_karma
     FOR EACH ROW
     EXECUTE FUNCTION public.sync_author_karma_from_post_vote();
 
+-- Post Bookmarks table and policies
+CREATE TABLE IF NOT EXISTS public.post_bookmarks (
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    post_id UUID NOT NULL REFERENCES public.posts(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, post_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_bookmarks_user_created
+    ON public.post_bookmarks (user_id, created_at DESC);
+
+ALTER TABLE public.post_bookmarks ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view own bookmarks"
+    ON public.post_bookmarks FOR SELECT
+    USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can insert own bookmarks"
+    ON public.post_bookmarks FOR INSERT
+    WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Users can delete own bookmarks"
+    ON public.post_bookmarks FOR DELETE
+    USING (auth.uid() = user_id);
+
 -- Comments table and policies
 CREATE TABLE IF NOT EXISTS public.comments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -758,6 +783,148 @@ CREATE POLICY "Admins can update verifications"
     TO authenticated
     USING ((SELECT role FROM public.profiles WHERE id = auth.uid()) = 'admin');
 
+-- Singleton platform_settings table & RLS
+CREATE TABLE IF NOT EXISTS public.platform_settings (
+    id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    verification_intake_mode TEXT NOT NULL DEFAULT 'manual'
+        CHECK (verification_intake_mode IN ('manual', 'auto_approve', 'auto_reject')),
+    auto_reject_reason TEXT NOT NULL
+        DEFAULT 'New student verifications are currently paused. Please try again later.',
+    updated_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT TIMEZONE('utc'::text, NOW())
+);
+
+INSERT INTO public.platform_settings (id, verification_intake_mode)
+VALUES (1, 'manual')
+ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE public.platform_settings ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Authenticated users can view platform settings"
+    ON public.platform_settings FOR SELECT
+    TO authenticated
+    USING (true);
+
+CREATE POLICY "Admins can update platform settings"
+    ON public.platform_settings FOR UPDATE
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role = 'admin'
+        )
+    )
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role = 'admin'
+        )
+    );
+
+-- Server-enforced BEFORE INSERT trigger on public.id_verifications
+CREATE OR REPLACE FUNCTION public.apply_verification_intake_mode()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_mode TEXT;
+    v_reject_reason TEXT;
+    v_now TIMESTAMPTZ := TIMEZONE('utc'::text, NOW());
+BEGIN
+    IF NEW.status IS DISTINCT FROM 'pending' THEN
+        RETURN NEW;
+    END IF;
+
+    SELECT verification_intake_mode, auto_reject_reason
+    INTO v_mode, v_reject_reason
+    FROM public.platform_settings
+    WHERE id = 1;
+
+    IF v_mode = 'auto_approve' THEN
+        NEW.status := 'approved';
+        NEW.reviewed_at := v_now;
+        NEW.rejection_reason := NULL;
+        NEW.updated_at := v_now;
+    ELSIF v_mode = 'auto_reject' THEN
+        NEW.status := 'rejected';
+        NEW.reviewed_at := v_now;
+        NEW.rejection_reason := COALESCE(
+            NULLIF(trim(v_reject_reason), ''),
+            'New student verifications are currently paused. Please try again later.'
+        );
+        NEW.updated_at := v_now;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_id_verifications_apply_intake_mode ON public.id_verifications;
+CREATE TRIGGER trg_id_verifications_apply_intake_mode
+    BEFORE INSERT ON public.id_verifications
+    FOR EACH ROW
+    EXECUTE FUNCTION public.apply_verification_intake_mode();
+
+-- SECURITY INVOKER RPC returning latest verification row per user_id
+CREATE OR REPLACE FUNCTION public.get_latest_verifications(
+    p_status TEXT DEFAULT 'all',
+    p_search TEXT DEFAULT '',
+    p_limit INT DEFAULT 25,
+    p_offset INT DEFAULT 0
+)
+RETURNS SETOF public.id_verifications
+LANGUAGE sql
+SECURITY INVOKER
+STABLE
+SET search_path = public
+AS $$
+    WITH latest AS (
+        SELECT DISTINCT ON (v.user_id)
+            v.id,
+            v.user_id,
+            v.document_url,
+            v.status,
+            v.rejection_reason,
+            v.reviewed_by,
+            v.reviewed_at,
+            v.created_at,
+            v.updated_at
+        FROM public.id_verifications v
+        ORDER BY v.user_id, v.created_at DESC, v.id DESC
+    )
+    SELECT
+        latest.id,
+        latest.user_id,
+        latest.document_url,
+        latest.status,
+        latest.rejection_reason,
+        latest.reviewed_by,
+        latest.reviewed_at,
+        latest.created_at,
+        latest.updated_at
+    FROM latest
+    LEFT JOIN public.profiles pr ON pr.id = latest.user_id
+    LEFT JOIN public.private_profiles pp ON pp.user_id = latest.user_id
+    WHERE (
+        COALESCE(NULLIF(trim(p_status), ''), 'all') = 'all'
+        OR latest.status = trim(p_status)
+    )
+      AND (
+        COALESCE(trim(p_search), '') = ''
+        OR COALESCE(pr.username, '') ILIKE '%' || trim(p_search) || '%'
+        OR COALESCE(pp.email, '') ILIKE '%' || trim(p_search) || '%'
+        OR latest.user_id::text ILIKE '%' || trim(p_search) || '%'
+      )
+    ORDER BY latest.created_at DESC, latest.id DESC
+    LIMIT GREATEST(1, COALESCE(p_limit, 25))
+    OFFSET GREATEST(0, COALESCE(p_offset, 0));
+$$;
+
+REVOKE ALL ON FUNCTION public.get_latest_verifications(TEXT, TEXT, INT, INT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_latest_verifications(TEXT, TEXT, INT, INT) TO authenticated;
+
 -- Reports & Moderation queue
 CREATE TABLE IF NOT EXISTS public.reports (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -883,7 +1050,7 @@ CREATE TABLE IF NOT EXISTS public.moderation_actions (
     target_type TEXT NOT NULL CHECK (target_type IN ('post', 'comment', 'user')),
     target_id UUID NOT NULL,
     guild TEXT CHECK (guild IN ('octagram', 'chameleon', 'blue_jays')),
-    action TEXT NOT NULL CHECK (action IN ('dismiss', 'warn', 'restrict_24h', 'restrict_7d', 'remove_content')),
+    action TEXT NOT NULL CHECK (action IN ('dismiss', 'warn', 'restrict_24h', 'restrict_7d', 'remove_content', 'lift_restriction')),
     moderator_note TEXT,
     public_explanation TEXT,
     report_ids UUID[] NOT NULL DEFAULT ARRAY[]::UUID[],
@@ -1121,6 +1288,8 @@ CREATE TABLE IF NOT EXISTS public.messages (
     is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
     pinned_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     unsent_at TIMESTAMPTZ,
+    reply_to_id UUID REFERENCES public.messages(id) ON DELETE SET NULL,
+    reactions JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT message_has_payload CHECK (
         (unsent_at IS NOT NULL) OR
@@ -1135,6 +1304,7 @@ CREATE INDEX IF NOT EXISTS idx_conversations_updated ON public.conversations (up
 CREATE INDEX IF NOT EXISTS idx_participants_user ON public.conversation_participants (user_id, last_read_at);
 CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON public.messages (conversation_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_shared_post ON public.messages (shared_post_id) WHERE shared_post_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_messages_reply_to_id ON public.messages (reply_to_id) WHERE reply_to_id IS NOT NULL;
 
 ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.conversation_participants ENABLE ROW LEVEL SECURITY;
@@ -1205,10 +1375,10 @@ CREATE POLICY "Users can view participants in their conversations"
     ON public.conversation_participants FOR SELECT
     USING (public.is_conversation_member(conversation_id));
 
-CREATE POLICY "Users can update their own participant record"
+CREATE POLICY "Members can update participant records in their conversations"
     ON public.conversation_participants FOR UPDATE
-    USING (auth.uid() = user_id)
-    WITH CHECK (auth.uid() = user_id);
+    USING (public.is_conversation_member(conversation_id))
+    WITH CHECK (public.is_conversation_member(conversation_id));
 
 CREATE POLICY "Users can insert participants into conversations they belong to or create"
     ON public.conversation_participants FOR INSERT
@@ -1224,11 +1394,11 @@ CREATE POLICY "Users can insert participants into conversations they belong to o
         )
     );
 
-CREATE POLICY "Users can leave conversations or admins can remove members"
+CREATE POLICY "Members can leave or remove members in their conversations"
     ON public.conversation_participants FOR DELETE
     USING (
         auth.uid() = user_id OR
-        public.is_conversation_admin(conversation_id)
+        public.is_conversation_member(conversation_id)
     );
 
 CREATE POLICY "Users can view messages in their conversations"
@@ -1251,6 +1421,11 @@ CREATE POLICY "Users can insert messages into their conversations"
               AND conversation_participants.user_id = auth.uid()
         )
     );
+
+CREATE POLICY "Members can update messages in their conversations"
+    ON public.messages FOR UPDATE
+    USING (public.is_conversation_member(conversation_id))
+    WITH CHECK (public.is_conversation_member(conversation_id));
 
 CREATE OR REPLACE FUNCTION public.get_or_create_direct_conversation(target_user_id UUID)
 RETURNS UUID
@@ -1421,6 +1596,115 @@ $$;
 
 REVOKE ALL ON FUNCTION public.delete_empty_group_conversation(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.delete_empty_group_conversation(UUID) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.add_group_participants(
+    p_conversation_id UUID,
+    p_user_ids UUID[]
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    current_uid UUID;
+    is_member BOOLEAN;
+    pid UUID;
+BEGIN
+    current_uid := auth.uid();
+    IF current_uid IS NULL THEN
+        RAISE EXCEPTION 'Not authenticated';
+    END IF;
+
+    SELECT EXISTS (
+        SELECT 1 FROM public.conversation_participants
+        WHERE conversation_id = p_conversation_id AND user_id = current_uid
+    ) INTO is_member;
+
+    IF NOT is_member THEN
+        RAISE EXCEPTION 'Only members can add participants to a group';
+    END IF;
+
+    FOREACH pid IN ARRAY p_user_ids LOOP
+        INSERT INTO public.conversation_participants (conversation_id, user_id, role, last_read_at)
+        VALUES (p_conversation_id, pid, 'member', NOW())
+        ON CONFLICT (conversation_id, user_id) DO NOTHING;
+    END LOOP;
+
+    UPDATE public.conversations
+    SET updated_at = NOW()
+    WHERE id = p_conversation_id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.leave_group_conversation(p_conversation_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    current_uid UUID;
+BEGIN
+    current_uid := auth.uid();
+    IF current_uid IS NULL THEN
+        RAISE EXCEPTION 'Not authenticated';
+    END IF;
+
+    DELETE FROM public.conversation_participants
+    WHERE conversation_id = p_conversation_id AND user_id = current_uid;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.delete_or_leave_conversation(p_conversation_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    current_uid UUID;
+    remaining_count INT;
+BEGIN
+    current_uid := auth.uid();
+    IF current_uid IS NULL THEN
+        RAISE EXCEPTION 'Not authenticated';
+    END IF;
+
+    DELETE FROM public.conversation_participants
+    WHERE conversation_id = p_conversation_id
+      AND user_id = current_uid;
+
+    SELECT COUNT(*) INTO remaining_count
+    FROM public.conversation_participants
+    WHERE conversation_id = p_conversation_id;
+
+    IF remaining_count = 0 THEN
+        DELETE FROM public.conversations
+        WHERE id = p_conversation_id;
+    END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delete_or_leave_conversation(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.delete_or_leave_conversation(UUID) TO authenticated;
+
+ALTER TABLE public.messages REPLICA IDENTITY FULL;
+ALTER TABLE public.conversation_participants REPLICA IDENTITY FULL;
+
+DO $$
+BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.messages;
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$
+BEGIN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.conversation_participants;
+EXCEPTION
+    WHEN duplicate_object THEN NULL;
+END $$;
 
 -- -----------------------------------------------------------------------------
 -- NOTIFICATIONS SYSTEM (In-App Notifications, Preferences, & Push Tokens)
@@ -1988,6 +2272,3 @@ CREATE TRIGGER dispatch_push_on_notification_insert
     AFTER INSERT ON public.notifications
     FOR EACH ROW
     EXECUTE FUNCTION public.dispatch_push_notification();
-
-
-
