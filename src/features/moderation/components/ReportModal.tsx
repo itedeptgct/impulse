@@ -1,14 +1,7 @@
 import * as Haptics from "expo-haptics";
 import { AlertCircle, CheckCircle2, Flag } from "lucide-react-native";
 import { useState } from "react";
-import {
-	Platform,
-	Pressable,
-	ScrollView,
-	Text,
-	TextInput,
-	View,
-} from "react-native";
+import { Platform, Pressable, Text, TextInput, View } from "react-native";
 
 import { MobileSheet, NeoButton } from "@/components/ui";
 import type { GuildId } from "@/features/guilds/types";
@@ -111,135 +104,162 @@ function ReportModalForm({
 	};
 
 	return (
-		<ScrollView
-			showsVerticalScrollIndicator={false}
-			contentContainerStyle={{ paddingBottom: 20 }}
-			keyboardShouldPersistTaps="handled"
-			className="gap-3 p-1">
-			{targetTitle && (
-				<View className="border-2 border-border bg-secondary p-2.5 shadow-neo-xs">
-					<Text className="font-mono text-3xs tracking-wider text-muted-foreground uppercase">
-						TARGET REFERENCE
-					</Text>
-					<Text
-						numberOfLines={2}
-						className="mt-0.5 font-bold text-xs text-foreground">
-						{targetTitle}
-					</Text>
-				</View>
-			)}
-
-			{isSuccess ? (
-				<View className="items-center border-2 border-border bg-neo-green/20 p-5 shadow-neo">
-					<CheckCircle2 size={32} color="#00aa33" strokeWidth={2.5} />
-					<Text className="mt-2 font-display text-base text-foreground uppercase">
-						REPORT TRANSMITTED
-					</Text>
-					<Text className="mt-1 text-center font-mono text-xs text-muted-foreground">
-						Thank you for alerting campus moderators. Our team will
-						inspect this content promptly.
-					</Text>
-				</View>
-			) : (
-				<>
-					<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
-						SELECT PRIMARY REASON
-					</Text>
-
-					<View className="gap-2">
-						{REPORT_REASONS.map((opt) => {
-							const isSelected = reason === opt.value;
-							return (
-								<Pressable
-									key={opt.value}
-									accessibilityRole="radio"
-									accessibilityState={{ checked: isSelected }}
-									accessibilityLabel={opt.label}
-									onPress={() => {
-										triggerHaptic();
-										setReason(opt.value);
-										setError(null);
-									}}
-									className={`flex-row items-start gap-3 border-2 p-3 transition-colors ${
-										isSelected
-											? "border-border bg-primary/10 shadow-neo-xs"
-											: "border-border/60 bg-card active:bg-secondary"
-									}`}>
-									<View
-										className={`mt-0.5 size-4 items-center justify-center rounded-none border border-border ${
-											isSelected
-												? "bg-primary"
-												: "bg-surface"
-										}`}>
-										{isSelected && (
-											<View className="size-2 bg-primary-foreground" />
-										)}
-									</View>
-									<View className="flex-1">
-										<Text className="font-display text-xs text-foreground uppercase">
-											{opt.label}
-										</Text>
-										<Text className="mt-0.5 font-mono text-2xs text-muted-foreground">
-											{opt.description}
-										</Text>
-									</View>
-								</Pressable>
-							);
-						})}
-					</View>
-
-					<View className="mt-1 gap-1.5">
-						<View className="flex-row items-center justify-between">
-							<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
-								ADDITIONAL DETAILS{" "}
-								{reason === "other" ? (
-									<Text className="text-destructive">
-										*REQUIRED
-									</Text>
-								) : (
-									"(OPTIONAL)"
-								)}
+		<>
+			<MobileSheet.Body
+				keyboardShouldPersistTaps="handled"
+				automaticallyAdjustKeyboardInsets
+				contentContainerStyle={{ paddingBottom: 20 }}>
+				<View className="gap-4 pb-2">
+					{targetTitle && (
+						<View className="border-2 border-border bg-card p-3 shadow-neo-xs">
+							<Text className="font-bold text-2xs tracking-widest text-muted-foreground uppercase">
+								REPORTED CONTENT
 							</Text>
-							<Text className="font-mono text-3xs text-muted-foreground">
-								{details.length}/300
-							</Text>
-						</View>
-						<TextInput
-							value={details}
-							onChangeText={(val) => {
-								setDetails(val.slice(0, 300));
-								if (error) setError(null);
-							}}
-							placeholder={
-								reason === "other"
-									? "Please specify the exact nature of this violation..."
-									: "Provide any additional context for moderators..."
-							}
-							placeholderTextColor="rgba(0, 0, 0, 0.4)"
-							multiline
-							maxLength={300}
-							style={{ minHeight: 64, textAlignVertical: "top" }}
-							className="border-2 border-border bg-card p-2.5 font-mono text-xs text-foreground"
-						/>
-					</View>
-
-					{error && (
-						<View className="flex-row items-start gap-2 border-2 border-destructive bg-destructive/10 p-2.5 shadow-neo-xs">
-							<AlertCircle
-								size={16}
-								color="#DC2626"
-								strokeWidth={2.4}
-								className="mt-0.5 shrink-0"
-							/>
-							<Text className="flex-1 font-mono text-xs text-destructive">
-								{error}
+							<Text
+								numberOfLines={2}
+								className="mt-1 font-bold text-xs leading-snug text-foreground">
+								{targetTitle}
 							</Text>
 						</View>
 					)}
 
-					<View className="mt-2 flex-row gap-2">
+					{isSuccess ? (
+						<View className="items-center border-2 border-border bg-neo-green/20 p-5 shadow-neo-sm">
+							<View className="size-11 items-center justify-center border-2 border-border bg-neo-green shadow-neo-xs">
+								<CheckCircle2
+									size={22}
+									color="#000000"
+									strokeWidth={2.5}
+								/>
+							</View>
+							<Text className="mt-3 font-ndot-caps text-base tracking-wider text-foreground uppercase">
+								REPORT SUBMITTED
+							</Text>
+							<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-muted-foreground">
+								Thank you for alerting campus moderators. Our
+								team will inspect this content promptly.
+							</Text>
+						</View>
+					) : (
+						<>
+							<View className="gap-2">
+								<Text className="font-bold text-2xs tracking-widest text-muted-foreground uppercase">
+									SELECT PRIMARY REASON
+								</Text>
+
+								<View className="gap-2">
+									{REPORT_REASONS.map((opt) => {
+										const isSelected = reason === opt.value;
+										return (
+											<Pressable
+												key={opt.value}
+												accessibilityRole="radio"
+												accessibilityState={{
+													checked: isSelected,
+												}}
+												accessibilityLabel={opt.label}
+												onPress={() => {
+													triggerHaptic();
+													setReason(opt.value);
+													setError(null);
+												}}
+												className={`min-h-12 flex-row items-start gap-3 border-2 border-border p-3 ${
+													isSelected
+														? "bg-card shadow-neo-xs"
+														: "bg-surface active:bg-secondary"
+												}`}>
+												<View
+													className={`mt-0.5 size-4 shrink-0 items-center justify-center border-2 border-border ${
+														isSelected
+															? "bg-primary"
+															: "bg-surface"
+													}`}>
+													{isSelected && (
+														<View className="size-1.5 bg-primary-foreground" />
+													)}
+												</View>
+												<View className="min-w-0 flex-1">
+													<Text className="font-bold text-xs tracking-wide text-foreground uppercase">
+														{opt.label}
+													</Text>
+													<Text className="mt-0.5 font-mono text-2xs leading-snug text-muted-foreground">
+														{opt.description}
+													</Text>
+												</View>
+											</Pressable>
+										);
+									})}
+								</View>
+							</View>
+
+							<View className="gap-1.5">
+								<View className="flex-row items-center justify-between">
+									<Text className="font-bold text-2xs tracking-widest text-muted-foreground uppercase">
+										ADDITIONAL DETAILS{" "}
+										{reason === "other" ? (
+											<Text className="text-destructive">
+												*REQUIRED
+											</Text>
+										) : (
+											"(OPTIONAL)"
+										)}
+									</Text>
+									<Text className="font-mono text-2xs text-muted-foreground">
+										{details.length}/300
+									</Text>
+								</View>
+								<TextInput
+									value={details}
+									onChangeText={(val) => {
+										setDetails(val.slice(0, 300));
+										if (error) setError(null);
+									}}
+									placeholder={
+										reason === "other"
+											? "Please specify the exact nature of this violation..."
+											: "Provide any additional context for moderators..."
+									}
+									placeholderTextColor="rgba(0, 0, 0, 0.45)"
+									multiline
+									maxLength={300}
+									editable={!isSubmitting}
+									style={{
+										minHeight: 80,
+										textAlignVertical: "top",
+									}}
+									className="border-2 border-border bg-surface p-3 font-mono text-xs leading-relaxed text-foreground"
+								/>
+							</View>
+
+							{error && (
+								<View className="flex-row items-start gap-2.5 border-2 border-destructive bg-destructive/10 p-3">
+									<AlertCircle
+										size={16}
+										color="#ff2a00"
+										strokeWidth={2.5}
+									/>
+									<Text className="flex-1 font-mono text-xs text-destructive">
+										{error}
+									</Text>
+								</View>
+							)}
+						</>
+					)}
+				</View>
+			</MobileSheet.Body>
+
+			{!isSuccess && (
+				<MobileSheet.Footer className="border-t-2 border-border pt-3 pb-2">
+					<View className="flex-row gap-2.5">
 						<NeoButton
-							variant="primary"
+							variant="outline"
+							className="bg-surface"
+							disabled={isSubmitting}
+							onPress={onClose}>
+							CANCEL
+						</NeoButton>
+						<NeoButton
+							variant="destructive"
 							className="flex-1"
 							loading={isSubmitting}
 							disabled={isSubmitting}
@@ -253,16 +273,10 @@ function ReportModalForm({
 							onPress={handleSubmit}>
 							SUBMIT REPORT
 						</NeoButton>
-						<NeoButton
-							variant="outline"
-							disabled={isSubmitting}
-							onPress={onClose}>
-							CANCEL
-						</NeoButton>
 					</View>
-				</>
+				</MobileSheet.Footer>
 			)}
-		</ScrollView>
+		</>
 	);
 }
 

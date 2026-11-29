@@ -2,13 +2,12 @@ import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import {
 	AlertCircle,
+	ArrowLeft,
 	CheckCircle2,
 	CheckSquare,
 	ExternalLink,
 	RotateCw,
 	Square,
-	User,
-	X,
 	XCircle,
 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -26,7 +25,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { NeoBadge, NeoButton, NeoCard } from "@/components/ui";
+import { NeoBadge, NeoButton } from "@/components/ui";
 
 import { getDocumentPreviewUrl } from "../api";
 import type { AdminVerificationItem } from "../types";
@@ -159,350 +158,443 @@ export function DocumentInspectorModal({
 			visible={open}
 			animationType="slide"
 			presentationStyle="fullScreen"
+			statusBarTranslucent={true}
 			onRequestClose={handleDismiss}>
-			<SafeAreaView
+			<View
 				style={{ backgroundColor: "#faf9f5", flex: 1 }}
-				edges={["top", "bottom"]}>
-				<View className="flex-row items-center justify-between border-b-2 border-border bg-card px-4 py-3 shadow-neo-sm">
-					<View className="flex-row items-center gap-2.5">
-						<View className="size-9 items-center justify-center rounded-none border-2 border-border bg-muted">
-							<User size={18} color="#000000" strokeWidth={2.5} />
-						</View>
-						<View>
-							<Text className="font-display text-sm tracking-tight text-foreground uppercase">
-								Document Inspection
-							</Text>
-							<Text className="font-mono text-[10px] text-muted-foreground">
-								{applicantName} • {studentId.slice(0, 10)}
-							</Text>
-						</View>
-					</View>
-
-					<View className="flex-row items-center gap-2">
-						<NeoButton
-							size="sm"
-							variant="outline"
-							className="size-9 px-0"
-							onPress={handleRotate}
-							accessibilityLabel="Rotate document image">
-							<RotateCw
-								size={14}
+				className="flex-1 bg-background">
+				<SafeAreaView
+					style={{ backgroundColor: "#faf9f5", flex: 1 }}
+					className="flex-1 bg-background"
+					edges={["top", "bottom"]}>
+					{/* Clean 3-Slot Header */}
+					<View className="flex-row items-center justify-between border-b-2 border-border bg-background px-4 py-3">
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Close document inspection"
+							hitSlop={8}
+							onPress={handleDismiss}
+							className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
+							<ArrowLeft
+								size={16}
 								color="#000000"
 								strokeWidth={2.5}
 							/>
-						</NeoButton>
-						{activeUrl && (
-							<NeoButton
-								size="sm"
-								variant="outline"
-								className="size-9 px-0"
-								onPress={handleOpenExternal}
-								accessibilityLabel="Open document externally">
-								<ExternalLink
-									size={14}
+						</Pressable>
+
+						<Text className="font-ndot-caps text-base tracking-wider text-foreground uppercase">
+							DOCUMENT REVIEW
+						</Text>
+
+						<View className="flex-row items-center gap-2">
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Rotate document image"
+								hitSlop={6}
+								onPress={handleRotate}
+								className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
+								<RotateCw
+									size={15}
 									color="#000000"
 									strokeWidth={2.5}
 								/>
-							</NeoButton>
-						)}
-						<NeoButton
-							size="sm"
-							variant="secondary"
-							className="size-9 px-0"
-							onPress={handleDismiss}
-							accessibilityLabel="Close document inspection">
-							<X size={16} color="#000000" strokeWidth={2.5} />
-						</NeoButton>
-					</View>
-				</View>
-
-				<KeyboardAvoidingView
-					behavior={Platform.OS === "ios" ? "padding" : undefined}
-					className="flex-1"
-					style={{ backgroundColor: "#faf9f5" }}>
-					<ScrollView
-						className="flex-1 px-4 py-3"
-						showsVerticalScrollIndicator={false}
-						keyboardShouldPersistTaps="handled">
-						<View className="relative min-h-80 w-full items-center justify-center overflow-hidden rounded-none border-2 border-border bg-card p-3 shadow-neo">
-							{isLoadingUrl ? (
-								<View className="items-center justify-center gap-2 py-16">
-									<ActivityIndicator
-										size="large"
-										color="#000000"
-									/>
-									<Text className="font-mono text-xs text-muted-foreground uppercase">
-										FETCHING DOCUMENT PREVIEW...
-									</Text>
-								</View>
-							) : activeUrl ? (
-								<Image
-									source={{ uri: activeUrl }}
-									style={{
-										width: "100%",
-										height: 380,
-										transform: [
-											{ rotate: `${rotation}deg` },
-										],
-									}}
-									contentFit="contain"
-									transition={200}
-								/>
-							) : (
-								<View className="items-center justify-center gap-2 py-16">
-									<AlertCircle size={28} color="#ff2a00" />
-									<Text className="font-mono text-xs text-muted-foreground">
-										Document image could not be loaded or
-										URL has expired.
-									</Text>
-								</View>
-							)}
-						</View>
-
-						<NeoCard className="mt-3.5 gap-2.5 border-border bg-card p-4">
-							<View className="flex-row items-center justify-between border-b border-border/60 pb-2">
-								<Text className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
-									Student Details
-								</Text>
-								<NeoBadge
-									variant={
-										item.status === "approved"
-											? "primary"
-											: item.status === "rejected"
-												? "outline"
-												: "default"
-									}
-									size="sm">
-									{item.status.toUpperCase()}
-								</NeoBadge>
-							</View>
-
-							<View className="flex-row justify-between">
-								<Text className="font-mono text-xs text-muted-foreground">
-									Full Name / Username:
-								</Text>
-								<Text className="font-mono text-xs text-foreground">
-									{applicantName}
-								</Text>
-							</View>
-
-							<View className="flex-row justify-between">
-								<Text className="font-mono text-xs text-muted-foreground">
-									Student Email:
-								</Text>
-								<Text className="font-mono text-xs text-foreground">
-									{applicantEmail}
-								</Text>
-							</View>
-
-							<View className="flex-row justify-between">
-								<Text className="font-mono text-xs text-muted-foreground">
-									Student ID:
-								</Text>
-								<Text className="font-mono text-xs text-foreground">
-									{studentId}
-								</Text>
-							</View>
-
-							<View className="flex-row justify-between">
-								<Text className="font-mono text-xs text-muted-foreground">
-									Submitted:
-								</Text>
-								<Text className="font-mono text-xs text-foreground">
-									{new Date(item.created_at).toLocaleString()}
-								</Text>
-							</View>
-						</NeoCard>
-
-						{item.status === "rejected" &&
-							item.rejection_reason && (
-								<View className="mt-3.5 rounded-none border-2 border-destructive bg-destructive/10 p-3.5 shadow-neo-sm">
-									<Text className="font-bold text-xs text-destructive">
-										Previous Rejection Feedback:
-									</Text>
-									<Text className="mt-1 font-mono text-xs text-destructive">
-										{item.rejection_reason}
-									</Text>
-								</View>
-							)}
-
-						{isRejecting && isPending && (
-							<NeoCard className="mt-4 border-destructive bg-card p-4">
-								<Text className="font-display text-sm tracking-tight text-foreground uppercase">
-									Reason for Rejection
-								</Text>
-								<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
-									Select a preset reason or enter custom
-									guidance for the student:
-								</Text>
-
-								<View className="mt-3 flex-col gap-1.5">
-									{REJECTION_PRESETS.map((preset, index) => (
-										<Pressable
-											key={index}
-											onPress={() =>
-												setRejectReason(preset)
-											}
-											className="rounded-none border-2 border-border bg-card p-2 active:translate-x-px active:translate-y-px">
-											<Text className="font-mono text-[11px] text-foreground">
-												{preset}
-											</Text>
-										</Pressable>
-									))}
-								</View>
-
-								<TextInput
-									value={rejectReason}
-									onChangeText={setRejectReason}
-									placeholder="Explain why the document was rejected..."
-									placeholderTextColor="#767676"
-									multiline
-									numberOfLines={3}
-									className="mt-3 min-h-20 rounded-none border-2 border-border bg-card p-3 font-mono text-xs text-foreground"
-								/>
-								{rejectError && (
-									<Text className="mt-1.5 font-mono text-xs text-destructive">
-										{rejectError}
-									</Text>
-								)}
-
+							</Pressable>
+							{activeUrl ? (
 								<Pressable
-									onPress={() => {
-										if (Platform.OS !== "web") {
-											Haptics.impactAsync(
-												Haptics.ImpactFeedbackStyle
-													.Light,
-											).catch(() => {});
-										}
-										setDeleteAccount((prev) => !prev);
-									}}
-									accessibilityRole="checkbox"
-									accessibilityState={{
-										checked: deleteAccount,
-									}}
-									className={`mt-3 flex-row items-start gap-2.5 rounded-none border-2 p-3 ${
-										deleteAccount
-											? "border-destructive bg-destructive/15"
-											: "border-border bg-background"
-									}`}>
-									<View className="mt-0.5">
-										{deleteAccount ? (
-											<CheckSquare
-												size={16}
-												color="#ff2a00"
-												strokeWidth={2.5}
+									accessibilityRole="button"
+									accessibilityLabel="Open document externally"
+									hitSlop={6}
+									onPress={handleOpenExternal}
+									className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
+									<ExternalLink
+										size={15}
+										color="#000000"
+										strokeWidth={2.5}
+									/>
+								</Pressable>
+							) : null}
+						</View>
+					</View>
+
+					<KeyboardAvoidingView
+						behavior={Platform.OS === "ios" ? "padding" : undefined}
+						className="flex-1">
+						<ScrollView
+							contentContainerStyle={{
+								flexGrow: 1,
+								paddingBottom: 32,
+							}}
+							showsVerticalScrollIndicator={false}
+							keyboardShouldPersistTaps="handled"
+							className="flex-1 px-4 pt-4">
+							<View className="mx-auto w-full max-w-xl gap-5">
+								{/* High-Contrast Document Stage */}
+								<View className="overflow-hidden border-2 border-border bg-primary-container shadow-neo">
+									<View className="min-h-80 w-full items-center justify-center p-3">
+										{isLoadingUrl ? (
+											<View className="items-center justify-center gap-2.5 py-16">
+												<ActivityIndicator
+													size="large"
+													color="#faf9f5"
+												/>
+												<Text className="font-mono text-xs text-inverse-primary uppercase">
+													FETCHING DOCUMENT PREVIEW...
+												</Text>
+											</View>
+										) : activeUrl ? (
+											<Image
+												source={{ uri: activeUrl }}
+												style={{
+													width: "100%",
+													height: 360,
+													transform: [
+														{
+															rotate: `${rotation}deg`,
+														},
+													],
+												}}
+												contentFit="contain"
+												transition={200}
 											/>
 										) : (
-											<Square
-												size={16}
-												color="#000000"
+											<View className="items-center justify-center gap-2.5 px-4 py-16">
+												<AlertCircle
+													size={28}
+													color="#ff2a00"
+													strokeWidth={2.5}
+												/>
+												<Text className="text-center font-mono text-xs text-inverse-on-surface">
+													Document image could not be
+													loaded or URL has expired.
+												</Text>
+											</View>
+										)}
+									</View>
+
+									<View className="flex-row items-center justify-between border-t-2 border-border bg-inverse-surface px-3.5 py-2">
+										<Text className="font-mono text-2xs tracking-wider text-inverse-primary uppercase">
+											ORIENTATION: {rotation}°
+										</Text>
+										<Pressable
+											accessibilityRole="button"
+											onPress={handleRotate}
+											className="flex-row items-center gap-1.5 border border-inverse-primary/40 bg-primary-container px-2.5 py-1 active:opacity-75">
+											<RotateCw
+												size={11}
+												color="#faf9f5"
 												strokeWidth={2.5}
 											/>
-										)}
-									</View>
-									<View className="flex-1">
-										<Text
-											className={`font-bold text-xs ${
-												deleteAccount
-													? "text-destructive"
-													: "text-foreground"
-											}`}>
-											Also permanently delete user account
-											&amp; ID photo
-										</Text>
-										{deleteAccount && (
-											<Text className="mt-1 font-mono text-[11px] leading-relaxed text-destructive">
-												WARNING: Sends the rejection
-												email, then permanently deletes
-												this account, profile, and
-												uploaded ID image. This cannot
-												be undone.
+											<Text className="font-bold text-2xs tracking-wider text-inverse-on-surface uppercase">
+												ROTATE 90°
 											</Text>
-										)}
+										</Pressable>
 									</View>
-								</Pressable>
+								</View>
 
-								<View className="mt-3 flex-row justify-end gap-2">
+								{/* Applicant Record Card */}
+								<View className="gap-2.5 border-2 border-border bg-card p-4 shadow-neo-sm">
+									<View className="flex-row items-center justify-between border-b-2 border-border pb-2.5">
+										<Text className="font-bold text-xs tracking-widest text-foreground uppercase">
+											APPLICANT RECORD
+										</Text>
+										<NeoBadge
+											variant={
+												item.status === "approved"
+													? "primary"
+													: item.status === "rejected"
+														? "destructive"
+														: "default"
+											}
+											size="sm">
+											{item.status.toUpperCase()}
+										</NeoBadge>
+									</View>
+
+									<View className="flex-row items-center justify-between gap-3 border-b border-border/20 pb-2">
+										<Text className="font-mono text-xs text-muted-foreground">
+											Applicant
+										</Text>
+										<Text
+											numberOfLines={1}
+											className="flex-1 text-right font-bold text-xs text-foreground">
+											{applicantName}
+										</Text>
+									</View>
+
+									<View className="flex-row items-center justify-between gap-3 border-b border-border/20 pb-2">
+										<Text className="font-mono text-xs text-muted-foreground">
+											Email
+										</Text>
+										<Text
+											numberOfLines={1}
+											selectable
+											className="flex-1 text-right font-mono text-xs text-foreground">
+											{applicantEmail}
+										</Text>
+									</View>
+
+									<View className="flex-row items-center justify-between gap-3 border-b border-border/20 pb-2">
+										<Text className="font-mono text-xs text-muted-foreground">
+											Student ID
+										</Text>
+										<Text
+											numberOfLines={1}
+											selectable
+											className="flex-1 text-right font-code text-2xs text-foreground">
+											{studentId}
+										</Text>
+									</View>
+
+									<View className="flex-row items-center justify-between gap-3">
+										<Text className="font-mono text-xs text-muted-foreground">
+											Submitted
+										</Text>
+										<Text className="font-mono text-xs text-foreground">
+											{new Date(
+												item.created_at,
+											).toLocaleString()}
+										</Text>
+									</View>
+								</View>
+
+								{item.status === "rejected" &&
+									item.rejection_reason && (
+										<View className="border-2 border-destructive bg-destructive/10 p-4 shadow-neo-xs">
+											<Text className="font-bold text-xs tracking-wider text-destructive uppercase">
+												PREVIOUS REJECTION FEEDBACK
+											</Text>
+											<Text className="mt-1.5 font-mono text-xs leading-relaxed text-destructive">
+												{item.rejection_reason}
+											</Text>
+										</View>
+									)}
+
+								{isRejecting && isPending && (
+									<View className="border-2 border-destructive bg-surface p-4 shadow-neo">
+										<Text className="font-bold text-sm tracking-wider text-foreground uppercase">
+											REASON FOR REJECTION
+										</Text>
+										<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
+											Select a preset reason or enter
+											custom guidance for the student:
+										</Text>
+
+										<View className="mt-3 flex-col gap-2">
+											{REJECTION_PRESETS.map(
+												(preset, index) => {
+													const isSelected =
+														rejectReason === preset;
+													return (
+														<Pressable
+															key={index}
+															accessibilityRole="button"
+															onPress={() => {
+																setRejectReason(
+																	preset,
+																);
+																if (rejectError)
+																	setRejectError(
+																		null,
+																	);
+															}}
+															className={`min-h-10 justify-center border-2 border-border px-3 py-2 active:translate-x-px active:translate-y-px ${
+																isSelected
+																	? "bg-primary shadow-neo-xs"
+																	: "bg-card"
+															}`}>
+															<Text
+																className={`font-mono text-xs ${
+																	isSelected
+																		? "text-primary-foreground"
+																		: "text-foreground"
+																}`}>
+																{preset}
+															</Text>
+														</Pressable>
+													);
+												},
+											)}
+										</View>
+
+										<TextInput
+											value={rejectReason}
+											onChangeText={(val) => {
+												setRejectReason(val);
+												if (rejectError)
+													setRejectError(null);
+											}}
+											placeholder="Explain why the document was rejected..."
+											placeholderTextColor="rgba(0, 0, 0, 0.45)"
+											multiline
+											numberOfLines={3}
+											style={{
+												minHeight: 88,
+												textAlignVertical: "top",
+											}}
+											className="mt-3 border-2 border-border bg-card p-3 font-mono text-xs leading-relaxed text-foreground"
+										/>
+										{rejectError && (
+											<View className="mt-2 flex-row items-center gap-2 border-2 border-destructive bg-destructive/10 p-2.5">
+												<AlertCircle
+													size={14}
+													color="#ff2a00"
+													strokeWidth={2.5}
+												/>
+												<Text className="flex-1 font-mono text-xs text-destructive">
+													{rejectError}
+												</Text>
+											</View>
+										)}
+
+										<Pressable
+											onPress={() => {
+												if (Platform.OS !== "web") {
+													Haptics.impactAsync(
+														Haptics
+															.ImpactFeedbackStyle
+															.Light,
+													).catch(() => {});
+												}
+												setDeleteAccount(
+													(prev) => !prev,
+												);
+											}}
+											accessibilityRole="checkbox"
+											accessibilityState={{
+												checked: deleteAccount,
+											}}
+											className={`mt-3 flex-row items-start gap-2.5 border-2 p-3 ${
+												deleteAccount
+													? "border-destructive bg-destructive/12"
+													: "border-border bg-background"
+											}`}>
+											<View className="mt-0.5">
+												{deleteAccount ? (
+													<CheckSquare
+														size={16}
+														color="#ff2a00"
+														strokeWidth={2.5}
+													/>
+												) : (
+													<Square
+														size={16}
+														color="#000000"
+														strokeWidth={2.5}
+													/>
+												)}
+											</View>
+											<View className="flex-1">
+												<Text
+													className={`font-bold text-xs ${
+														deleteAccount
+															? "text-destructive"
+															: "text-foreground"
+													}`}>
+													Also permanently delete user
+													account &amp; ID photo
+												</Text>
+												{deleteAccount && (
+													<Text className="mt-1 font-mono text-2xs leading-relaxed text-destructive">
+														WARNING: Sends the
+														rejection email, then
+														permanently deletes this
+														account, profile, and
+														uploaded ID image. This
+														cannot be undone.
+													</Text>
+												)}
+											</View>
+										</Pressable>
+
+										<View className="mt-4 flex-row gap-2.5">
+											<NeoButton
+												size="md"
+												variant="outline"
+												className="bg-surface"
+												onPress={() => {
+													setIsRejecting(false);
+													setDeleteAccount(false);
+												}}>
+												Cancel
+											</NeoButton>
+											<NeoButton
+												size="md"
+												variant="destructive"
+												className="flex-1"
+												loading={isProcessing}
+												onPress={handleConfirmReject}>
+												{deleteAccount
+													? "Reject & Delete"
+													: "Confirm Rejection"}
+											</NeoButton>
+										</View>
+									</View>
+								)}
+							</View>
+						</ScrollView>
+
+						<View className="border-t-2 border-border bg-background px-4 py-3">
+							<View className="mx-auto w-full max-w-xl flex-row items-center gap-3">
+								{!isRejecting ? (
+									<>
+										<NeoButton
+											size="lg"
+											variant="destructive"
+											className="flex-1"
+											disabled={
+												isProcessing || !isPending
+											}
+											startContent={
+												<XCircle
+													size={16}
+													color="#faf9f5"
+													strokeWidth={2.5}
+												/>
+											}
+											onPress={() =>
+												setIsRejecting(true)
+											}>
+											Reject
+										</NeoButton>
+										<NeoButton
+											size="lg"
+											variant="primary"
+											className="flex-1"
+											disabled={
+												isProcessing ||
+												item.status === "rejected"
+											}
+											loading={isProcessing}
+											startContent={
+												!isProcessing ? (
+													<CheckCircle2
+														size={16}
+														color="#faf9f5"
+														strokeWidth={2.5}
+													/>
+												) : undefined
+											}
+											onPress={handleConfirmApprove}>
+											Approve
+										</NeoButton>
+									</>
+								) : (
 									<NeoButton
-										size="sm"
+										size="md"
 										variant="outline"
+										className="w-full bg-surface"
 										onPress={() => {
 											setIsRejecting(false);
 											setDeleteAccount(false);
 										}}>
-										Cancel
+										Back to Inspection
 									</NeoButton>
-									<NeoButton
-										size="sm"
-										variant="destructive"
-										loading={isProcessing}
-										textClassName="text-primary-foreground font-bold"
-										onPress={handleConfirmReject}>
-										{deleteAccount
-											? "Reject & Delete"
-											: "Confirm Rejection"}
-									</NeoButton>
-								</View>
-							</NeoCard>
-						)}
-					</ScrollView>
-
-					<View className="flex-row items-center gap-3 border-t-2 border-border bg-card px-4 py-3 shadow-neo">
-						{!isRejecting ? (
-							<>
-								<NeoButton
-									size="lg"
-									variant="destructive"
-									className="flex-1"
-									disabled={isProcessing || !isPending}
-									startContent={
-										<XCircle
-											size={16}
-											color="#ffffff"
-											strokeWidth={2.5}
-										/>
-									}
-									textClassName="text-primary-foreground font-bold"
-									onPress={() => setIsRejecting(true)}>
-									Reject
-								</NeoButton>
-								<NeoButton
-									size="lg"
-									variant="primary"
-									className="flex-1"
-									disabled={
-										isProcessing ||
-										item.status === "rejected"
-									}
-									loading={isProcessing}
-									startContent={
-										!isProcessing ? (
-											<CheckCircle2
-												size={16}
-												color="#ffffff"
-												strokeWidth={2.5}
-											/>
-										) : undefined
-									}
-									onPress={handleConfirmApprove}>
-									Approve
-								</NeoButton>
-							</>
-						) : (
-							<NeoButton
-								size="md"
-								variant="outline"
-								className="w-full"
-								onPress={() => {
-									setIsRejecting(false);
-									setDeleteAccount(false);
-								}}>
-								Back to Inspection
-							</NeoButton>
-						)}
-					</View>
-				</KeyboardAvoidingView>
-			</SafeAreaView>
+								)}
+							</View>
+						</View>
+					</KeyboardAvoidingView>
+				</SafeAreaView>
+			</View>
 		</Modal>
 	);
 }

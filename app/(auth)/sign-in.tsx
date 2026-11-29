@@ -336,7 +336,9 @@ export default function SignInScreen() {
 				onOpenChange={setIsForgotPasswordOpen}
 				title="RESET PASSWORD"
 				subtitle="Enter your email address to receive a password recovery link.">
-				<View className="pb-4">
+				<MobileSheet.Body
+					keyboardShouldPersistTaps="handled"
+					contentContainerStyle={{ paddingBottom: 12 }}>
 					{forgotMessage ? (
 						<View
 							className={`mb-4 flex-row items-start gap-3 border-2 p-3.5 shadow-neo-xs ${
@@ -404,7 +406,7 @@ export default function SignInScreen() {
 							SEND LINK
 						</NeoButton>
 					</View>
-				</View>
+				</MobileSheet.Body>
 			</MobileSheet>
 		</View>
 	);

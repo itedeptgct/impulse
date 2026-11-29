@@ -4,9 +4,9 @@ import {
 	CheckCircle,
 	Info,
 } from "lucide-react-native";
-import { BottomSheet, Text } from "panelui-native";
+import { BottomSheet } from "panelui-native";
 import React from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 
 import { NeoButton } from "./NeoButton";
 
@@ -42,28 +42,38 @@ export function MobileAlertSheet({
 		if (icon) return icon;
 		switch (type) {
 			case "warning":
-				return <AlertTriangle size={20} color="#ff2a00" />;
+				return (
+					<AlertTriangle
+						size={20}
+						color="#000000"
+						strokeWidth={2.5}
+					/>
+				);
 			case "success":
-				return <CheckCircle size={20} color="#000000" />;
+				return (
+					<CheckCircle size={20} color="#000000" strokeWidth={2.5} />
+				);
 			case "info":
-				return <Info size={20} color="#000000" />;
+				return <Info size={20} color="#000000" strokeWidth={2.5} />;
 			case "error":
 			default:
-				return <AlertCircle size={20} color="#ff2a00" />;
+				return (
+					<AlertCircle size={20} color="#ff2a00" strokeWidth={2.5} />
+				);
 		}
 	};
 
-	const iconBgClass = () => {
+	const iconBadgeClass = () => {
 		switch (type) {
 			case "warning":
-				return "bg-card border-border";
+				return "bg-neo-yellow border-border";
 			case "success":
-				return "bg-card border-border";
+				return "bg-neo-green border-border";
 			case "info":
-				return "bg-card border-border";
+				return "bg-secondary border-border";
 			case "error":
 			default:
-				return "bg-card border-border";
+				return "bg-destructive/12 border-destructive";
 		}
 	};
 
@@ -85,19 +95,17 @@ export function MobileAlertSheet({
 				showClose={false}
 				showGrabber={true}
 				className="rounded-none border-x-2 border-t-2 border-border bg-background p-5 shadow-neo-lg">
-				<View className="mb-4 flex-row items-start gap-3">
+				<View className="mb-4 flex-row items-start gap-3.5">
 					<View
-						className={`size-10 items-center justify-center rounded-none border-2 ${iconBgClass()} shadow-neo-sm`}>
+						className={`size-11 shrink-0 items-center justify-center rounded-none border-2 ${iconBadgeClass()} shadow-neo-xs`}>
 						{defaultIcon()}
 					</View>
-					<View className="flex-1 pr-2">
-						<Text
-							weight="bold"
-							className="font-mono text-base tracking-tight text-foreground uppercase">
+					<View className="min-w-0 flex-1 pr-1">
+						<Text className="font-ndot-caps text-base tracking-wider text-foreground uppercase">
 							{title}
 						</Text>
 						{description && (
-							<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
+							<Text className="mt-1.5 font-mono text-xs leading-relaxed text-muted-foreground">
 								{description}
 							</Text>
 						)}
@@ -106,7 +114,7 @@ export function MobileAlertSheet({
 
 				{children && <View className="mb-4">{children}</View>}
 
-				<View className="mt-2 flex-col gap-2.5">
+				<View className="mt-1 flex-col gap-2.5 border-t-2 border-border pt-4">
 					{defaultActions.map((action, index) => {
 						return (
 							<NeoButton

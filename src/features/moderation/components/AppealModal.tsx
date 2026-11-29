@@ -1,13 +1,7 @@
 import * as Haptics from "expo-haptics";
 import { AlertCircle, Send, ShieldAlert } from "lucide-react-native";
 import { useState } from "react";
-import {
-	KeyboardAvoidingView,
-	Platform,
-	Text,
-	TextInput,
-	View,
-} from "react-native";
+import { Platform, Text, TextInput, View } from "react-native";
 
 import { MobileSheet, NeoButton } from "@/components/ui";
 import { toast } from "@/lib/toast";
@@ -128,48 +122,46 @@ function AppealModalForm({
 	};
 
 	return (
-		<KeyboardAvoidingView
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-			className="flex-1">
+		<>
 			<MobileSheet.Body
 				keyboardShouldPersistTaps="handled"
 				automaticallyAdjustKeyboardInsets
 				contentContainerStyle={{ paddingBottom: 20 }}>
-				<View className="gap-3 pb-2">
+				<View className="gap-4 pb-2">
 					{Boolean(summary?.trim()) && (
-						<View className="bg-card shadow-neo-xs">
-							<View className="border-2 border-border bg-secondary p-3">
-								<View className="flex-row items-center gap-1.5">
-									<ShieldAlert
-										size={13}
-										color="#000000"
-										strokeWidth={2.5}
-									/>
-									<Text className="font-bold text-[10px] tracking-wider text-foreground uppercase">
-										MODERATION OUTCOME
-									</Text>
-								</View>
-								<Text className="mt-1.5 font-mono text-xs leading-relaxed text-foreground">
-									{summary?.trim()}
+						<View className="border-2 border-border bg-card p-3.5 shadow-neo-xs">
+							<View className="flex-row items-center gap-1.5">
+								<ShieldAlert
+									size={14}
+									color="#000000"
+									strokeWidth={2.5}
+								/>
+								<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
+									MODERATION OUTCOME
 								</Text>
 							</View>
+							<Text className="mt-1.5 font-mono text-xs leading-relaxed text-foreground">
+								{summary?.trim()}
+							</Text>
 						</View>
 					)}
 
 					<View className="gap-1.5">
 						<View className="flex-row items-center justify-between">
-							<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
+							<Text className="font-bold text-2xs tracking-widest text-muted-foreground uppercase">
 								APPEAL REASON{" "}
 								<Text className="text-destructive">
 									*REQUIRED
 								</Text>
 							</Text>
 							<Text
-								className={`font-mono text-[10px] ${
+								className={`font-mono text-2xs ${
 									trimmedLength > 0 &&
 									trimmedLength < MIN_APPEAL_LENGTH
 										? "text-destructive"
-										: "text-muted-foreground"
+										: trimmedLength >= MIN_APPEAL_LENGTH
+											? "text-neo-green-dark"
+											: "text-muted-foreground"
 								}`}>
 								{reason.length}/{MAX_APPEAL_LENGTH}
 							</Text>
@@ -187,56 +179,54 @@ function AppealModalForm({
 							maxLength={MAX_APPEAL_LENGTH}
 							editable={!isSubmitting}
 							accessibilityLabel="Appeal reason"
-							style={{ minHeight: 112, textAlignVertical: "top" }}
-							className="border-2 border-border bg-card p-3 font-mono text-xs leading-relaxed text-foreground"
+							style={{ minHeight: 120, textAlignVertical: "top" }}
+							className="border-2 border-border bg-surface p-3 font-mono text-xs leading-relaxed text-foreground"
 						/>
 
-						<Text className="font-mono text-[10px] text-muted-foreground">
+						<Text className="font-mono text-2xs text-muted-foreground">
 							Minimum {MIN_APPEAL_LENGTH} characters. Appeals are
 							reviewed by campus moderators.
 						</Text>
 					</View>
 
 					{error && (
-						<View className="bg-surface shadow-neo-xs">
-							<View className="flex-row items-start gap-2 border-2 border-destructive bg-destructive/10 p-2.5">
-								<AlertCircle
-									size={16}
-									color="#DC2626"
-									strokeWidth={2.4}
-									className="mt-0.5 shrink-0"
-								/>
-								<Text className="flex-1 font-mono text-xs text-destructive">
-									{error}
-								</Text>
-							</View>
+						<View className="flex-row items-start gap-2.5 border-2 border-destructive bg-destructive/10 p-3">
+							<AlertCircle
+								size={16}
+								color="#ff2a00"
+								strokeWidth={2.5}
+							/>
+							<Text className="flex-1 font-mono text-xs text-destructive">
+								{error}
+							</Text>
 						</View>
 					)}
 				</View>
 			</MobileSheet.Body>
 
-			<MobileSheet.Footer className="pt-3 pb-2">
-				<View className="flex-row gap-2">
+			<MobileSheet.Footer className="border-t-2 border-border pt-3 pb-2">
+				<View className="flex-row gap-2.5">
+					<NeoButton
+						variant="outline"
+						className="bg-surface"
+						disabled={isSubmitting}
+						onPress={onClose}>
+						CANCEL
+					</NeoButton>
 					<NeoButton
 						variant="primary"
 						className="flex-1"
 						loading={isSubmitting}
 						disabled={isSubmitting}
 						startContent={
-							<Send size={14} color="#FAF9F5" strokeWidth={2.5} />
+							<Send size={14} color="#faf9f5" strokeWidth={2.5} />
 						}
 						onPress={handleSubmit}>
 						SUBMIT APPEAL
 					</NeoButton>
-					<NeoButton
-						variant="outline"
-						disabled={isSubmitting}
-						onPress={onClose}>
-						CANCEL
-					</NeoButton>
 				</View>
 			</MobileSheet.Footer>
-		</KeyboardAvoidingView>
+		</>
 	);
 }
 
