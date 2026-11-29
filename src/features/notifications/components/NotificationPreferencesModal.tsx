@@ -1,21 +1,25 @@
 import * as Haptics from "expo-haptics";
+import * as Notifications from "expo-notifications";
 import {
 	AlertCircle,
 	AtSign,
 	Bell,
 	BellOff,
 	CornerDownRight,
+	ExternalLink,
 	Mail,
 	MessageSquare,
+	Settings,
 } from "lucide-react-native";
-import React from "react";
-import { Platform, Switch, Text, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { AppState, Linking, Platform, Switch, Text, View } from "react-native";
 
 import { MobileSheet, NeoButton } from "@/components/ui";
 import {
 	useNotificationPreferences,
 	useUpdateNotificationPreferences,
 } from "@/features/notifications/hooks";
+import { registerForPushNotificationsAsync } from "@/features/notifications/push";
 import type { NotificationPreferencesPatch } from "@/features/notifications/types";
 
 export interface NotificationPreferencesModalProps {
@@ -82,11 +86,55 @@ export function NotificationPreferencesModal({
 		refetch,
 	} = useNotificationPreferences(userId);
 	const updatePreferences = useUpdateNotificationPreferences(userId);
+	const [osPermissionStatus, setOsPermissionStatus] =
+		useState<Notifications.PermissionStatus | null>(null);
+
+	useEffect(() => {
+		if (!open || Platform.OS === "web") return;
+		let isCancelled = false;
+
+		const syncPermission = () => {
+			void Notifications.getPermissionsAsync()
+				.then(({ status }) => {
+					if (!isCancelled) {
+						setOsPermissionStatus(status);
+					}
+				})
+				.catch(() => {});
+		};
+
+		syncPermission();
+
+		const subscription = AppState.addEventListener("change", (state) => {
+			if (state === "active") {
+				syncPermission();
+			}
+		});
+
+		return () => {
+			isCancelled = true;
+			subscription.remove();
+		};
+	}, [open]);
 
 	const handleToggle = (key: PreferenceKey, nextValue: boolean) => {
 		if (!userId) return;
 		triggerHaptic();
 		updatePreferences.mutate({ [key]: nextValue });
+		if (key === "push_enabled" && nextValue && Platform.OS !== "web") {
+			void registerForPushNotificationsAsync(userId).finally(() => {
+				void Notifications.getPermissionsAsync()
+					.then(({ status }) => {
+						setOsPermissionStatus(status);
+					})
+					.catch(() => {});
+			});
+		}
+	};
+
+	const handleOpenSettings = () => {
+		triggerHaptic();
+		void Linking.openSettings();
 	};
 
 	const pushEnabled = preferences?.push_enabled ?? true;
@@ -203,6 +251,74 @@ export function NotificationPreferencesModal({
 								}
 							/>
 						</View>
+
+						{Platform.OS !== "web" &&
+							osPermissionStatus === "denied" && (
+								<View className="border-2 border-destructive bg-destructive/10 p-3.5 shadow-neo-xs">
+									<View className="flex-row items-start gap-2.5">
+										<AlertCircle
+											size={16}
+											color="#ff2a00"
+											strokeWidth={2.5}
+										/>
+										<View className="min-w-0 flex-1">
+											<Text className="font-bold text-xs tracking-wide text-destructive uppercase">
+												SYSTEM NOTIFICATIONS BLOCKED
+											</Text>
+											<Text className="mt-1 font-mono text-2xs leading-relaxed text-foreground">
+												Notifications are disabled in
+												your device settings. Enable
+												them to receive alerts when the
+												app is closed.
+											</Text>
+										</View>
+									</View>
+									<View className="mt-3">
+										<NeoButton
+											variant="outline"
+											size="sm"
+											className="bg-surface"
+											onPress={handleOpenSettings}>
+											<View className="flex-row items-center gap-1.5">
+												<ExternalLink
+													size={13}
+													color="#000000"
+													strokeWidth={2.5}
+												/>
+												<Text className="font-bold text-xs text-foreground uppercase">
+													Open Settings
+												</Text>
+											</View>
+										</NeoButton>
+									</View>
+								</View>
+							)}
+
+						{Platform.OS === "android" &&
+							osPermissionStatus === "granted" &&
+							pushEnabled && (
+								<View className="flex-row items-center justify-between gap-3 border-2 border-border bg-surface px-3.5 py-2.5 shadow-neo-xs">
+									<View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+										<Settings
+											size={15}
+											color="#4c4546"
+											strokeWidth={2.5}
+										/>
+										<Text className="flex-1 font-mono text-2xs leading-snug text-muted-foreground">
+											Delayed background alerts? Allow
+											unrestricted battery in App
+											Settings.
+										</Text>
+									</View>
+									<NeoButton
+										variant="outline"
+										size="sm"
+										className="bg-card"
+										onPress={handleOpenSettings}>
+										Settings
+									</NeoButton>
+								</View>
+							)}
 
 						{/* Category Toggles Group */}
 						<View className="gap-2">

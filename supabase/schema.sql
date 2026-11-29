@@ -1918,4 +1918,76 @@ $$;
 REVOKE ALL ON FUNCTION public.notify_moderation_outcome(UUID, TEXT, TEXT, UUID, UUID, JSONB) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.notify_moderation_outcome(UUID, TEXT, TEXT, UUID, UUID, JSONB) TO authenticated;
 
+-- Push notification dispatch trigger (pg_net -> send-push Edge Function)
+CREATE EXTENSION IF NOT EXISTS pg_net;
+
+CREATE OR REPLACE FUNCTION public.dispatch_push_notification()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, net, vault
+AS $$
+DECLARE
+    v_supabase_url TEXT;
+    v_webhook_secret TEXT;
+    v_headers JSONB;
+BEGIN
+    BEGIN
+        SELECT decrypted_secret
+        INTO v_supabase_url
+        FROM vault.decrypted_secrets
+        WHERE name = 'supabase_url'
+        LIMIT 1;
+
+        SELECT decrypted_secret
+        INTO v_webhook_secret
+        FROM vault.decrypted_secrets
+        WHERE name = 'push_webhook_secret'
+        LIMIT 1;
+    EXCEPTION
+        WHEN OTHERS THEN
+            RAISE WARNING '[dispatch_push_notification] Unable to read Vault secrets: %', SQLERRM;
+            RETURN NEW;
+    END;
+
+    v_supabase_url := NULLIF(trim(COALESCE(v_supabase_url, '')), '');
+    IF v_supabase_url IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    v_headers := jsonb_build_object('Content-Type', 'application/json');
+    IF NULLIF(trim(COALESCE(v_webhook_secret, '')), '') IS NOT NULL THEN
+        v_headers := v_headers || jsonb_build_object(
+            'x-webhook-secret',
+            trim(v_webhook_secret)
+        );
+    END IF;
+
+    BEGIN
+        PERFORM net.http_post(
+            url := rtrim(v_supabase_url, '/') || '/functions/v1/send-push',
+            headers := v_headers,
+            body := jsonb_build_object(
+                'type', 'INSERT',
+                'table', 'notifications',
+                'schema', 'public',
+                'record', to_jsonb(NEW)
+            )
+        );
+    EXCEPTION
+        WHEN OTHERS THEN
+            RAISE WARNING '[dispatch_push_notification] pg_net request failed: %', SQLERRM;
+    END;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS dispatch_push_on_notification_insert ON public.notifications;
+CREATE TRIGGER dispatch_push_on_notification_insert
+    AFTER INSERT ON public.notifications
+    FOR EACH ROW
+    EXECUTE FUNCTION public.dispatch_push_notification();
+
+
 

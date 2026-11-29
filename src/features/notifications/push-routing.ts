@@ -60,3 +60,27 @@ export function resolveNotificationRoute(
 
 	return null;
 }
+
+export function shouldSuppressForegroundNotification(
+	data: PushNotificationData | Record<string, unknown> | undefined | null,
+	activeConversationId: string | null,
+): boolean {
+	if (!activeConversationId || !data || typeof data !== "object") {
+		return false;
+	}
+
+	const payload = data as PushNotificationData;
+	const type = typeof payload.type === "string" ? payload.type.trim() : "";
+	if (type !== "message" && type !== "chat_message") {
+		return false;
+	}
+
+	const rawConversationId = payload.conversationId ?? payload.conversation_id;
+	const conversationId =
+		typeof rawConversationId === "string" ? rawConversationId.trim() : "";
+
+	return (
+		conversationId.length > 0 &&
+		conversationId === activeConversationId.trim()
+	);
+}

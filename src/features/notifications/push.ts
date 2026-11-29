@@ -4,16 +4,78 @@ import { Platform } from "react-native";
 
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
-import { resolveNotificationRoute } from "./push-routing";
+import {
+	resolveNotificationRoute,
+	shouldSuppressForegroundNotification,
+} from "./push-routing";
+
+let activeConversationId: string | null = null;
+
+export function setActiveConversationId(conversationId: string | null): void {
+	activeConversationId = conversationId?.trim() || null;
+}
+
+export function getActiveConversationId(): string | null {
+	return activeConversationId;
+}
 
 Notifications.setNotificationHandler({
-	handleNotification: async () => ({
-		shouldShowBanner: true,
-		shouldShowList: true,
-		shouldPlaySound: true,
-		shouldSetBadge: true,
-	}),
+	handleNotification: async (notification) => {
+		const data = notification.request.content.data;
+		if (shouldSuppressForegroundNotification(data, activeConversationId)) {
+			return {
+				shouldShowBanner: false,
+				shouldShowList: false,
+				shouldPlaySound: false,
+				shouldSetBadge: false,
+			};
+		}
+
+		return {
+			shouldShowBanner: true,
+			shouldShowList: true,
+			shouldPlaySound: true,
+			shouldSetBadge: true,
+		};
+	},
 });
+
+function getEasProjectId(): string | undefined {
+	return (
+		Constants.expoConfig?.extra?.eas?.projectId ??
+		Constants.easConfig?.projectId
+	);
+}
+
+async function upsertUserPushToken(
+	userId: string,
+	token: string,
+): Promise<void> {
+	const platform =
+		Platform.OS === "ios"
+			? "ios"
+			: Platform.OS === "android"
+				? "android"
+				: "web";
+	const deviceName = Constants.deviceName ?? null;
+
+	const { error } = await supabase.from("user_push_tokens").upsert(
+		{
+			user_id: userId,
+			expo_push_token: token,
+			platform,
+			device_name: deviceName,
+			last_seen_at: new Date().toISOString(),
+		},
+		{ onConflict: "user_id,expo_push_token" },
+	);
+	if (error) {
+		console.warn(
+			"[push] Failed to save push token to user_push_tokens:",
+			error.message,
+		);
+	}
+}
 
 export async function registerForPushNotificationsAsync(
 	userId: string,
@@ -55,40 +117,14 @@ export async function registerForPushNotificationsAsync(
 			return null;
 		}
 
-		const projectId =
-			Constants.expoConfig?.extra?.eas?.projectId ??
-			Constants.easConfig?.projectId;
-
+		const projectId = getEasProjectId();
 		const tokenResponse = await Notifications.getExpoPushTokenAsync(
 			projectId ? { projectId } : undefined,
 		);
 		const token = tokenResponse.data;
 
 		if (token) {
-			const platform =
-				Platform.OS === "ios"
-					? "ios"
-					: Platform.OS === "android"
-						? "android"
-						: "web";
-			const deviceName = Constants.deviceName ?? null;
-
-			const { error } = await supabase.from("user_push_tokens").upsert(
-				{
-					user_id: userId,
-					expo_push_token: token,
-					platform,
-					device_name: deviceName,
-					last_seen_at: new Date().toISOString(),
-				},
-				{ onConflict: "user_id,expo_push_token" },
-			);
-			if (error) {
-				console.warn(
-					"[push] Failed to save push token to user_push_tokens:",
-					error.message,
-				);
-			}
+			await upsertUserPushToken(userId, token);
 		}
 
 		return token;
@@ -96,6 +132,43 @@ export async function registerForPushNotificationsAsync(
 		console.warn("[push] Push notification registration failed:", err);
 		return null;
 	}
+}
+
+export function setupPushTokenRefreshListener(userId: string): () => void {
+	if (Platform.OS === "web" || !isSupabaseConfigured || !userId) {
+		return () => {};
+	}
+
+	const subscription = Notifications.addPushTokenListener(
+		(devicePushToken) => {
+			void (async () => {
+				try {
+					const { status } =
+						await Notifications.getPermissionsAsync();
+					if (status !== "granted") return;
+
+					const projectId = getEasProjectId();
+					const tokenResponse =
+						await Notifications.getExpoPushTokenAsync({
+							...(projectId ? { projectId } : {}),
+							devicePushToken,
+						});
+					if (tokenResponse.data) {
+						await upsertUserPushToken(userId, tokenResponse.data);
+					}
+				} catch (err) {
+					console.warn(
+						"[push] Failed to sync rotated push token:",
+						err,
+					);
+				}
+			})();
+		},
+	);
+
+	return () => {
+		subscription.remove();
+	};
 }
 
 export async function unregisterPushTokenAsync(userId: string): Promise<void> {
@@ -109,10 +182,7 @@ export async function unregisterPushTokenAsync(userId: string): Promise<void> {
 			return;
 		}
 
-		const projectId =
-			Constants.expoConfig?.extra?.eas?.projectId ??
-			Constants.easConfig?.projectId;
-
+		const projectId = getEasProjectId();
 		const tokenResponse = await Notifications.getExpoPushTokenAsync(
 			projectId ? { projectId } : undefined,
 		);

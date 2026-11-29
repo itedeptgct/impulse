@@ -36,6 +36,7 @@ import {
 	resolveNotificationRoute,
 	registerForPushNotificationsAsync,
 	setupNotificationResponseListener,
+	setupPushTokenRefreshListener,
 } from "@/features/notifications";
 import { useGlobalPresence } from "@/features/presence";
 
@@ -89,6 +90,7 @@ export default function RootLayout() {
 	useEffect(() => {
 		if (!userId) return;
 		void registerForPushNotificationsAsync(userId);
+		return setupPushTokenRefreshListener(userId);
 	}, [userId]);
 
 	useEffect(() => {

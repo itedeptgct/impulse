@@ -55,6 +55,7 @@ import {
 	formatConversationTitle,
 	generateOptimisticMessageId,
 } from "@/features/messages/utils";
+import { setActiveConversationId } from "@/features/notifications";
 import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLightboxModal";
 import { ActiveDot, usePresenceStore } from "@/features/presence";
 import {
@@ -179,6 +180,13 @@ export default function ChatThreadScreen() {
 		() => conversations.find((c) => c.id === conversationId) ?? null,
 		[conversations, conversationId],
 	);
+
+	useEffect(() => {
+		setActiveConversationId(conversationId ?? null);
+		return () => {
+			setActiveConversationId(null);
+		};
+	}, [conversationId]);
 
 	const loadThread = useCallback(async () => {
 		if (!conversationId || !userId) return;
