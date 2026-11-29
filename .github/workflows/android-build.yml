@@ -46,26 +46,36 @@ jobs:
                     PROFILE="${{ inputs.profile }}"
                   fi
 
-                  APP_VERSION=$(node -e "console.log(require('./app.config.js').expo.version)")
+                  BASE_VERSION=$(node -e "console.log(require('./app.config.js').expo.version)")
+                  BASE_VERSION="${BASE_VERSION#v}"
                   if [ "$PROFILE" = "production" ] && [ -n "${{ inputs.version }}" ]; then
-                    APP_VERSION="${{ inputs.version }}"
+                    INPUT_VERSION="${{ inputs.version }}"
+                    BASE_VERSION="${INPUT_VERSION#v}"
                   fi
 
                   SHORT_SHA="${GITHUB_SHA::7}"
 
                   echo "profile=$PROFILE" >> "$GITHUB_OUTPUT"
-                  echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
                   echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
 
                   case "$PROFILE" in
                     development)
+                      BUILD_VERSION="v${BASE_VERSION}-dev.${SHORT_SHA}"
+                      echo "APP_VARIANT=development" >> "$GITHUB_ENV"
+                      echo "IMPULSE_APP_VERSION=$BUILD_VERSION" >> "$GITHUB_ENV"
+                      echo "version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
                       echo "apk_name=impulse-dev-${SHORT_SHA}.apk" >> "$GITHUB_OUTPUT"
                       ;;
                     preview)
-                      echo "apk_name=impulse-${APP_VERSION}-nightly.${SHORT_SHA}.apk" >> "$GITHUB_OUTPUT"
+                      BUILD_VERSION="v${BASE_VERSION}-${SHORT_SHA}"
+                      echo "IMPULSE_APP_VERSION=$BUILD_VERSION" >> "$GITHUB_ENV"
+                      echo "version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
+                      echo "apk_name=impulse-${BUILD_VERSION}.apk" >> "$GITHUB_OUTPUT"
                       ;;
                     production)
-                      echo "apk_name=impulse-v${APP_VERSION}-release.apk" >> "$GITHUB_OUTPUT"
+                      echo "IMPULSE_APP_VERSION=$BASE_VERSION" >> "$GITHUB_ENV"
+                      echo "version=$BASE_VERSION" >> "$GITHUB_OUTPUT"
+                      echo "apk_name=impulse-v${BASE_VERSION}-release.apk" >> "$GITHUB_OUTPUT"
                       ;;
                   esac
 
@@ -147,7 +157,7 @@ jobs:
                   BUILD_TIME_TEXT=$(LC_ALL=C TZ=UTC date --date="$BUILD_TIME" '+%B %-d, %Y %H:%M')
                   RELEASE_NOTES=$(mktemp)
                   {
-                    echo "Nightly build from commit \`${SHORT_SHA}\` (\`${APP_VERSION}-nightly.${SHORT_SHA}\`)."
+                    echo "Nightly build from commit \`${SHORT_SHA}\` (\`${APP_VERSION}\`)."
                     echo "Build time: <relative-time tense=\"past\" datetime=\"${BUILD_TIME}\">${BUILD_TIME_TEXT}</relative-time>"
                     if [ -n "$LATEST_REL" ]; then
                       echo "See changes: https://github.com/${{ github.repository }}/compare/${LATEST_REL}...master"

@@ -1,17 +1,54 @@
+const fs = require("node:fs");
+const path = require("node:path");
+
+const BASE_VERSION = "1.0.0";
+const IS_DEV = process.env.APP_VARIANT === "development";
+const APP_VERSION = process.env.IMPULSE_APP_VERSION?.trim() || BASE_VERSION;
+const ANDROID_PACKAGE = IS_DEV
+	? "com.janleigh.impulse.dev"
+	: "com.janleigh.impulse";
+
+function resolveGoogleServicesFile(packageName) {
+	const googleServicesPath =
+		process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json";
+	const resolvedPath = path.resolve(__dirname, googleServicesPath);
+
+	if (!fs.existsSync(resolvedPath)) {
+		return IS_DEV ? undefined : googleServicesPath;
+	}
+
+	try {
+		const raw = JSON.parse(fs.readFileSync(resolvedPath, "utf8"));
+		const clients = Array.isArray(raw?.client) ? raw.client : [];
+		const hasMatchingClient = clients.some(
+			(client) =>
+				client?.client_info?.android_client_info?.package_name ===
+				packageName,
+		);
+
+		if (hasMatchingClient) {
+			return googleServicesPath;
+		}
+	} catch {
+		return IS_DEV ? undefined : googleServicesPath;
+	}
+
+	return IS_DEV ? undefined : googleServicesPath;
+}
+
 module.exports = {
 	expo: {
-		name: "Impulse",
+		name: IS_DEV ? "Impulse (Dev)" : "Impulse",
 		slug: "impulse",
-		scheme: "impulse",
-		version: "1.0.0",
+		scheme: IS_DEV ? "impulse-dev" : "impulse",
+		version: APP_VERSION,
 		orientation: "portrait",
 		icon: "./assets/icon.png",
 		userInterfaceStyle: "automatic",
 		android: {
-			googleServicesFile:
-				process.env.GOOGLE_SERVICES_JSON ?? "./google-services.json",
+			googleServicesFile: resolveGoogleServicesFile(ANDROID_PACKAGE),
 			predictiveBackGestureEnabled: false,
-			package: "com.janleigh.impulse",
+			package: ANDROID_PACKAGE,
 			permissions: [
 				"android.permission.RECORD_AUDIO",
 				"android.permission.POST_NOTIFICATIONS",
@@ -32,6 +69,12 @@ module.exports = {
 			],
 		},
 		plugins: [
+			[
+				"expo-dev-client",
+				{
+					addGeneratedScheme: IS_DEV,
+				},
+			],
 			"expo-router",
 			"expo-status-bar",
 			"expo-image",
@@ -80,6 +123,5 @@ module.exports = {
 		updates: {
 			url: "https://u.expo.dev/9a4799d7-c269-4a7c-93b8-09fec77e0b50",
 		},
-		ios: {},
 	},
 };
