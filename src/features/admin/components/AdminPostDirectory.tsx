@@ -1,68 +1,367 @@
+import { useAuthStore } from "@auth/store";
 import { formatRelativeTime } from "@lib/date";
 import { useQueryClient } from "@tanstack/react-query";
+import * as Haptics from "expo-haptics";
 import { Image as ExpoImage } from "expo-image";
 import { router } from "expo-router";
 import {
+	AlertTriangle,
 	ArrowUpRight,
+	CheckSquare,
 	FileText,
 	Flame,
 	Globe,
+	Lock,
 	MessageSquare,
 	PenSquare,
 	RefreshCw,
 	Search,
 	Shield,
+	Square,
 	Trash2,
+	X,
 } from "lucide-react-native";
-import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import {
+	KeyboardAvoidingView,
+	Platform,
+	Pressable,
+	ScrollView,
+	Text,
+	TextInput,
+	View,
+} from "react-native";
 
 import {
 	MobileAlertSheet,
+	MobileSheet,
 	NeoBadge,
 	NeoButton,
 	NeoCard,
 	NeoInput,
 } from "@/components/ui";
+import { canManagePost } from "@/features/auth/permissions";
 import { GuildBadge } from "@/features/guilds/components/GuildBadge";
+import type { GuildId } from "@/features/guilds/types";
 import { isPostEdited, normalizePostTags } from "@/features/posts/api";
 import { PostComposerModal } from "@/features/posts/components/PostComposerModal";
 import type { Post } from "@/features/posts/types";
+import { toast } from "@/lib/toast";
 
-import { useAdminPosts, useDeleteAdminPost } from "../hooks/useAdmin";
-import type { AdminPostVisibilityFilter } from "../types";
+import {
+	useBulkDeleteAdminPosts,
+	useDeleteAdminPost,
+	useInfiniteAdminPosts,
+} from "../hooks/useAdmin";
+import type { AdminPostSortBy, AdminPostVisibilityFilter } from "../types";
+import {
+	pruneSelectionIds,
+	selectAllIds,
+	toggleSelectionId,
+} from "../utils/bulk-selection";
+import { AdminBulkBar } from "./AdminBulkBar";
+
+interface FilterOption<T extends string> {
+	key: T;
+	label: string;
+}
+
+const VISIBILITY_TABS: readonly FilterOption<AdminPostVisibilityFilter>[] = [
+	{ key: "all", label: "All Posts" },
+	{ key: "public", label: "Public" },
+	{ key: "house", label: "House-Only" },
+];
+
+const HOUSE_OPTIONS: readonly FilterOption<GuildId | "all">[] = [
+	{ key: "all", label: "All" },
+	{ key: "octagram", label: "Octagram" },
+	{ key: "chameleon", label: "Chameleon" },
+	{ key: "blue_jays", label: "Blue Jays" },
+];
+
+const SORT_OPTIONS: readonly FilterOption<AdminPostSortBy>[] = [
+	{ key: "newest", label: "Newest" },
+	{ key: "oldest", label: "Oldest" },
+	{ key: "most_upvoted", label: "Most Upvoted" },
+	{ key: "most_discussed", label: "Most Discussed" },
+];
+
+const triggerHaptic = () => {
+	if (Platform.OS !== "web") {
+		Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+	}
+};
+
+function getErrorMessage(error: unknown, fallback: string): string {
+	if (error instanceof Error && error.message.trim()) {
+		return error.message.trim();
+	}
+	return fallback;
+}
+
+interface FilterChipRowProps<T extends string> {
+	label: string;
+	options: readonly FilterOption<T>[];
+	value: T;
+	onSelect: (value: T) => void;
+	isFirst?: boolean;
+}
+
+function FilterChipRow<T extends string>({
+	label,
+	options,
+	value,
+	onSelect,
+	isFirst = false,
+}: FilterChipRowProps<T>) {
+	return (
+		<View
+			className={`flex-row items-center gap-2 px-3 py-2 ${
+				isFirst ? "" : "border-t-2 border-border"
+			}`}>
+			<Text className="w-16 shrink-0 font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
+				{label}
+			</Text>
+			<ScrollView
+				horizontal
+				showsHorizontalScrollIndicator={false}
+				contentContainerStyle={{ gap: 6 }}
+				className="flex-1">
+				{options.map((opt) => {
+					const isActive = value === opt.key;
+					return (
+						<Pressable
+							key={opt.key}
+							onPress={() => {
+								triggerHaptic();
+								onSelect(opt.key);
+							}}
+							accessibilityRole="button"
+							accessibilityState={{ selected: isActive }}
+							className={`border-2 border-border px-2.5 py-1 ${
+								isActive
+									? "bg-primary"
+									: "bg-card active:bg-secondary"
+							}`}>
+							<Text
+								className={`font-bold text-[11px] tracking-wider uppercase ${
+									isActive
+										? "text-primary-foreground"
+										: "text-foreground"
+								}`}>
+								{opt.label}
+							</Text>
+						</Pressable>
+					);
+				})}
+			</ScrollView>
+		</View>
+	);
+}
 
 export function AdminPostDirectory() {
 	const queryClient = useQueryClient();
+	const profile = useAuthStore((state) => state.profile);
+	const userId = profile?.id ?? null;
+	const userRole = profile?.role ?? null;
+	const userGuild = profile?.guild ?? null;
+	const isHouseMod = userRole === "house_mod";
+
 	const [search, setSearch] = useState("");
 	const [visibilityFilter, setVisibilityFilter] =
 		useState<AdminPostVisibilityFilter>("all");
+	const [houseFilter, setHouseFilter] = useState<GuildId | "all">("all");
+	const [sortBy, setSortBy] = useState<AdminPostSortBy>("newest");
+
+	const [bulkMode, setBulkMode] = useState(false);
+	const [selectedIds, setSelectedIds] = useState<string[]>([]);
+	const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+	const [bulkNote, setBulkNote] = useState("");
 
 	const {
-		data: posts,
+		data,
 		isLoading,
+		isError,
+		error,
 		refetch,
 		isFetching,
-	} = useAdminPosts(search, visibilityFilter);
+		hasNextPage,
+		fetchNextPage,
+		isFetchingNextPage,
+	} = useInfiniteAdminPosts({
+		search,
+		visibilityFilter,
+		houseFilter: isHouseMod ? (userGuild ?? "all") : houseFilter,
+		sortBy,
+		callerRole: userRole,
+		callerGuild: userGuild,
+	});
+
 	const deletePostMutation = useDeleteAdminPost();
+	const bulkDeletePostsMutation = useBulkDeleteAdminPosts();
 
 	const [editingPost, setEditingPost] = useState<Post | null>(null);
 	const [deletingPost, setDeletingPost] = useState<Post | null>(null);
 
+	const posts = useMemo(() => {
+		const flat = data?.pages.flatMap((page) => page) ?? [];
+		const seen = new Set<string>();
+		return flat.filter((post) => {
+			if (seen.has(post.id)) return false;
+			seen.add(post.id);
+			return true;
+		});
+	}, [data]);
+
+	const manageablePosts = useMemo(
+		() =>
+			posts.filter((post) =>
+				canManagePost(post, userId, userRole, userGuild),
+			),
+		[posts, userId, userRole, userGuild],
+	);
+
+	const manageablePostIds = useMemo(
+		() => manageablePosts.map((post) => post.id),
+		[manageablePosts],
+	);
+
+	const effectiveSelectedIds = useMemo(
+		() =>
+			isLoading
+				? selectedIds
+				: pruneSelectionIds(selectedIds, manageablePostIds),
+		[isLoading, selectedIds, manageablePostIds],
+	);
+
+	const selectedIdSet = useMemo(
+		() => new Set(effectiveSelectedIds),
+		[effectiveSelectedIds],
+	);
+
+	const selectedPosts = useMemo(
+		() => manageablePosts.filter((post) => selectedIdSet.has(post.id)),
+		[manageablePosts, selectedIdSet],
+	);
+
+	const handleToggleBulkMode = () => {
+		triggerHaptic();
+		if (bulkMode) {
+			setBulkMode(false);
+			setSelectedIds([]);
+			return;
+		}
+		setSelectedIds([]);
+		setBulkMode(true);
+	};
+
+	const handleToggleSelectPost = (post: Post) => {
+		if (!canManagePost(post, userId, userRole, userGuild)) return;
+		triggerHaptic();
+		setSelectedIds((prev) =>
+			toggleSelectionId(
+				pruneSelectionIds(prev, manageablePostIds),
+				post.id,
+			),
+		);
+	};
+
+	const handleSelectAll = () => {
+		triggerHaptic();
+		setSelectedIds(selectAllIds(manageablePostIds));
+	};
+
+	const handleClearSelection = () => {
+		triggerHaptic();
+		setSelectedIds([]);
+	};
+
 	const handleConfirmDelete = async () => {
 		if (!deletingPost) return;
-		await deletePostMutation.mutateAsync(deletingPost.id);
-		setDeletingPost(null);
+		triggerHaptic();
+		try {
+			await deletePostMutation.mutateAsync(deletingPost.id);
+			toast.success("Post permanently deleted.", "Post deleted");
+			setDeletingPost(null);
+		} catch (deleteError) {
+			toast.error(
+				getErrorMessage(deleteError, "Failed to delete post."),
+				"Delete failed",
+			);
+		}
 	};
+
+	const handleConfirmBulkDelete = async () => {
+		if (selectedPosts.length === 0) return;
+		triggerHaptic();
+		try {
+			const result = await bulkDeletePostsMutation.mutateAsync({
+				posts: selectedPosts.map((post) => ({
+					id: post.id,
+					author_id: post.author_id,
+					guild: post.guild,
+				})),
+				moderatorNote: bulkNote.trim() || undefined,
+			});
+			toast.success(
+				`Permanently deleted ${result.deletedCount} post${
+					result.deletedCount === 1 ? "" : "s"
+				}.`,
+				"Bulk delete complete",
+			);
+			setBulkConfirmOpen(false);
+			setBulkNote("");
+			setSelectedIds([]);
+			setBulkMode(false);
+		} catch (bulkError) {
+			toast.error(
+				getErrorMessage(bulkError, "Failed to delete selected posts."),
+				"Bulk delete failed",
+			);
+		}
+	};
+
+	const isRefreshing = isFetching && !isFetchingNextPage;
 
 	return (
 		<View className="gap-4">
+			{/* Guild Scoping Notification for House Mods */}
+			{isHouseMod && userGuild ? (
+				<View className="bg-card shadow-neo-xs">
+					<View className="flex-row items-center gap-2 overflow-hidden border-2 border-border bg-neo-yellow/20 p-3">
+						<Shield size={16} color="#000000" strokeWidth={2.4} />
+						<Text className="flex-1 font-bold text-xs text-foreground uppercase">
+							SCOPED TO HOUSE{" "}
+							{userGuild.replace(/_/g, " ").toUpperCase()}{" "}
+							DISPATCHES &amp; POSTS
+						</Text>
+					</View>
+				</View>
+			) : null}
+
 			<NeoInput
 				value={search}
 				onChangeText={setSearch}
 				placeholder="Search posts by title, author, or #tag..."
+				returnKeyType="search"
+				autoCapitalize="none"
+				autoCorrect={false}
 				startContent={
 					<Search size={15} color="#000000" strokeWidth={2.5} />
+				}
+				endContent={
+					search.length > 0 ? (
+						<Pressable
+							onPress={() => {
+								triggerHaptic();
+								setSearch("");
+							}}
+							hitSlop={8}
+							accessibilityRole="button"
+							accessibilityLabel="Clear search query">
+							<X size={15} color="#000000" strokeWidth={2.5} />
+						</Pressable>
+					) : undefined
 				}
 			/>
 
@@ -72,39 +371,123 @@ export function AdminPostDirectory() {
 					showsHorizontalScrollIndicator={false}
 					contentContainerStyle={{ gap: 6 }}
 					className="flex-1">
-					{(
-						[
-							{ key: "all", label: "All Posts" },
-							{ key: "public", label: "Public" },
-							{ key: "house", label: "House-Only" },
-						] as const
-					).map((tab) => {
+					{VISIBILITY_TABS.map((tab) => {
 						const isActive = visibilityFilter === tab.key;
 						return (
 							<NeoButton
 								key={tab.key}
 								size="sm"
 								variant={isActive ? "primary" : "outline"}
-								onPress={() => setVisibilityFilter(tab.key)}>
+								onPress={() => {
+									triggerHaptic();
+									setVisibilityFilter(tab.key);
+								}}>
 								{tab.label}
 							</NeoButton>
 						);
 					})}
 				</ScrollView>
 
-				<NeoButton
-					size="sm"
-					variant="outline"
-					className="size-9 px-0"
-					accessibilityLabel="Refresh posts list"
-					onPress={() => void refetch()}>
-					<RefreshCw
-						size={14}
-						color={isFetching ? "#ff2a00" : "#000000"}
-						className={isFetching ? "animate-spin" : ""}
+				<View className="flex-row items-center gap-1.5">
+					<NeoButton
+						size="sm"
+						variant={bulkMode ? "primary" : "outline"}
+						onPress={handleToggleBulkMode}
+						accessibilityLabel={
+							bulkMode
+								? "Exit bulk post mode"
+								: "Enable bulk post mode"
+						}
+						accessibilityState={{ selected: bulkMode }}
+						startContent={
+							<CheckSquare
+								size={14}
+								color={bulkMode ? "#faf9f5" : "#000000"}
+								strokeWidth={2.5}
+							/>
+						}>
+						Bulk
+					</NeoButton>
+
+					<NeoButton
+						size="sm"
+						variant="outline"
+						className="size-9 px-0"
+						accessibilityLabel="Refresh posts list"
+						loading={isRefreshing}
+						onPress={() => {
+							triggerHaptic();
+							void refetch();
+						}}
+						startContent={
+							<RefreshCw
+								size={14}
+								color="#000000"
+								strokeWidth={2.5}
+							/>
+						}
 					/>
-				</NeoButton>
+				</View>
 			</View>
+
+			{/* House & Sort Filter Chips */}
+			<View className="bg-card shadow-neo">
+				<View className="overflow-hidden border-2 border-border bg-card">
+					{!isHouseMod ? (
+						<FilterChipRow
+							label="House"
+							options={HOUSE_OPTIONS}
+							value={houseFilter}
+							onSelect={setHouseFilter}
+							isFirst
+						/>
+					) : null}
+					<FilterChipRow
+						label="Sort"
+						options={SORT_OPTIONS}
+						value={sortBy}
+						onSelect={setSortBy}
+						isFirst={isHouseMod}
+					/>
+				</View>
+			</View>
+
+			{/* Bulk Action Bar */}
+			{bulkMode ? (
+				<AdminBulkBar
+					title="BULK POST MODE"
+					summaryText={`${effectiveSelectedIds.length} SELECTED · ${manageablePosts.length} MANAGEABLE`}
+					selectedCount={effectiveSelectedIds.length}
+					selectableCount={manageablePosts.length}
+					isBusy={bulkDeletePostsMutation.isPending}
+					onSelectAll={handleSelectAll}
+					onClear={handleClearSelection}
+					actions={
+						<NeoButton
+							size="sm"
+							variant="destructive"
+							className="flex-1"
+							disabled={
+								effectiveSelectedIds.length === 0 ||
+								bulkDeletePostsMutation.isPending
+							}
+							textClassName="text-primary-foreground font-bold"
+							startContent={
+								<Trash2
+									size={14}
+									color="#ffffff"
+									strokeWidth={2.4}
+								/>
+							}
+							onPress={() => {
+								triggerHaptic();
+								setBulkConfirmOpen(true);
+							}}>
+							{`DELETE SELECTED (${effectiveSelectedIds.length})`}
+						</NeoButton>
+					}
+				/>
+			) : null}
 
 			{isLoading ? (
 				<View className="gap-3">
@@ -115,14 +498,49 @@ export function AdminPostDirectory() {
 						/>
 					))}
 				</View>
-			) : !posts || posts.length === 0 ? (
+			) : isError ? (
+				<View className="bg-card shadow-neo">
+					<View className="items-center gap-3 overflow-hidden border-2 border-destructive bg-card p-6">
+						<AlertTriangle
+							size={30}
+							color="#ff2a00"
+							strokeWidth={2.4}
+						/>
+						<Text className="font-display text-base text-foreground uppercase">
+							POSTS LOAD FAILED
+						</Text>
+						<Text className="text-center font-mono text-xs text-muted-foreground">
+							{getErrorMessage(
+								error,
+								"Could not load admin posts.",
+							)}
+						</Text>
+						<NeoButton
+							size="sm"
+							variant="outline"
+							startContent={
+								<RefreshCw
+									size={13}
+									color="#000000"
+									strokeWidth={2.5}
+								/>
+							}
+							onPress={() => {
+								triggerHaptic();
+								void refetch();
+							}}>
+							RETRY
+						</NeoButton>
+					</View>
+				</View>
+			) : posts.length === 0 ? (
 				<NeoCard className="items-center justify-center border-dashed border-border bg-card py-12 text-center">
 					<FileText size={32} color="#000000" strokeWidth={2.5} />
 					<Text className="mt-3 font-display text-base tracking-tight text-foreground uppercase">
 						No Posts Found
 					</Text>
 					<Text className="mt-1 text-center font-mono text-xs text-muted-foreground">
-						Try adjusting your search keywords or visibility
+						Try adjusting your search keywords, house, or visibility
 						filters.
 					</Text>
 				</NeoCard>
@@ -138,63 +556,121 @@ export function AdminPostDirectory() {
 							post.author?.display_name ||
 							post.author?.username ||
 							"Student";
+						const canManage = canManagePost(
+							post,
+							userId,
+							userRole,
+							userGuild,
+						);
+						const isSelectableInBulk = bulkMode && canManage;
+						const isSelected =
+							isSelectableInBulk && selectedIdSet.has(post.id);
 
 						return (
 							<NeoCard
 								key={post.id}
-								className="gap-3 border-border bg-card p-4">
+								className={`gap-3 p-4 ${
+									isSelected
+										? "border-2 border-border bg-neo-yellow/15 shadow-neo"
+										: "border-border bg-card"
+								}`}>
 								<View className="flex-row items-center justify-between gap-2">
-									<Pressable
-										onPress={() => {
-											if (post.author?.username) {
-												router.push(
-													`/u/${post.author.username}` as any,
-												);
-											}
-										}}
-										className="min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-75">
-										<View className="size-9 items-center justify-center overflow-hidden rounded-none border-2 border-border bg-muted">
-											{post.author?.avatar_url &&
-											post.author.avatar_url.startsWith(
-												"http",
-											) ? (
-												<ExpoImage
-													source={{
-														uri: post.author
-															.avatar_url,
-													}}
-													style={{
-														width: "100%",
-														height: "100%",
-													}}
-													contentFit="cover"
-												/>
-											) : (
-												<Text className="font-bold text-xs text-foreground">
-													{authorName
-														.slice(0, 2)
-														.toUpperCase()}
-												</Text>
-											)}
-										</View>
-										<View className="min-w-0 flex-1">
-											<Text
-												numberOfLines={1}
-												className="font-bold text-xs text-foreground">
-												{authorName}
-											</Text>
-											<Text className="font-mono text-[11px] text-muted-foreground">
-												@
-												{post.author?.username ||
-													"student"}{" "}
-												•{" "}
-												{formatRelativeTime(
-													post.created_at,
+									<View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+										{isSelectableInBulk ? (
+											<Pressable
+												onPress={() =>
+													handleToggleSelectPost(post)
+												}
+												disabled={
+													bulkDeletePostsMutation.isPending
+												}
+												hitSlop={8}
+												accessibilityRole="checkbox"
+												accessibilityState={{
+													checked: isSelected,
+												}}
+												accessibilityLabel={
+													isSelected
+														? `Deselect post ${post.title}`
+														: `Select post ${post.title}`
+												}
+												className="items-center justify-center active:opacity-75">
+												{isSelected ? (
+													<CheckSquare
+														size={20}
+														color="#000000"
+														strokeWidth={2.5}
+													/>
+												) : (
+													<Square
+														size={20}
+														color="#000000"
+														strokeWidth={2.5}
+													/>
 												)}
-												{edited ? " • (edited)" : ""}
-											</Text>
-										</View>
-									</Pressable>
+											</Pressable>
+										) : null}
+
+										<Pressable
+											onPress={() => {
+												if (isSelectableInBulk) {
+													handleToggleSelectPost(
+														post,
+													);
+													return;
+												}
+												if (post.author?.username) {
+													router.push(
+														`/u/${post.author.username}` as any,
+													);
+												}
+											}}
+											className="min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-75">
+											<View className="size-9 items-center justify-center overflow-hidden rounded-none border-2 border-border bg-muted">
+												{post.author?.avatar_url &&
+												post.author.avatar_url.startsWith(
+													"http",
+												) ? (
+													<ExpoImage
+														source={{
+															uri: post.author
+																.avatar_url,
+														}}
+														style={{
+															width: "100%",
+															height: "100%",
+														}}
+														contentFit="cover"
+													/>
+												) : (
+													<Text className="font-bold text-xs text-foreground">
+														{authorName
+															.slice(0, 2)
+															.toUpperCase()}
+													</Text>
+												)}
+											</View>
+											<View className="min-w-0 flex-1">
+												<Text
+													numberOfLines={1}
+													className="font-bold text-xs text-foreground">
+													{authorName}
+												</Text>
+												<Text className="font-mono text-[11px] text-muted-foreground">
+													@
+													{post.author?.username ||
+														"student"}{" "}
+													•{" "}
+													{formatRelativeTime(
+														post.created_at,
+													)}
+													{edited
+														? " • (edited)"
+														: ""}
+												</Text>
+											</View>
+										</Pressable>
+									</View>
 
 									<View className="flex-row items-center gap-1.5">
 										{post.visibility === "house" ? (
@@ -236,9 +712,13 @@ export function AdminPostDirectory() {
 								</View>
 
 								<Pressable
-									onPress={() =>
-										router.push(`/post/${post.id}` as any)
-									}
+									onPress={() => {
+										if (isSelectableInBulk) {
+											handleToggleSelectPost(post);
+											return;
+										}
+										router.push(`/post/${post.id}` as any);
+									}}
 									className="active:opacity-80">
 									<Text
 										numberOfLines={1}
@@ -294,6 +774,7 @@ export function AdminPostDirectory() {
 										<NeoButton
 											size="sm"
 											variant="outline"
+											accessibilityLabel="Open post"
 											startContent={
 												<ArrowUpRight
 													size={12}
@@ -305,39 +786,63 @@ export function AdminPostDirectory() {
 												router.push(
 													`/post/${post.id}` as any,
 												)
-											}></NeoButton>
-										<NeoButton
-											size="sm"
-											variant="outline"
-											startContent={
-												<PenSquare
-													size={12}
-													color="#000000"
-													strokeWidth={2.4}
-												/>
 											}
-											onPress={() =>
-												setEditingPost(post)
-											}></NeoButton>
-										<NeoButton
-											size="sm"
-											variant="destructive"
-											startContent={
-												<Trash2
-													size={12}
-													color="#ffffff"
-													strokeWidth={2.4}
+										/>
+										{canManage ? (
+											<>
+												<NeoButton
+													size="sm"
+													variant="outline"
+													accessibilityLabel="Edit post"
+													startContent={
+														<PenSquare
+															size={12}
+															color="#000000"
+															strokeWidth={2.4}
+														/>
+													}
+													onPress={() =>
+														setEditingPost(post)
+													}
 												/>
-											}
-											textClassName="text-primary-foreground font-bold"
-											onPress={() =>
-												setDeletingPost(post)
-											}></NeoButton>
+												<NeoButton
+													size="sm"
+													variant="destructive"
+													accessibilityLabel="Delete post"
+													startContent={
+														<Trash2
+															size={12}
+															color="#ffffff"
+															strokeWidth={2.4}
+														/>
+													}
+													textClassName="text-primary-foreground font-bold"
+													onPress={() =>
+														setDeletingPost(post)
+													}
+												/>
+											</>
+										) : null}
 									</View>
 								</View>
 							</NeoCard>
 						);
 					})}
+
+					{hasNextPage ? (
+						<NeoButton
+							size="md"
+							variant="outline"
+							className="w-full"
+							loading={isFetchingNextPage}
+							disabled={isFetchingNextPage}
+							onPress={() => {
+								triggerHaptic();
+								void fetchNextPage();
+							}}>
+							LOAD MORE
+						</NeoButton>
+					) : null}
 				</View>
 			)}
 
@@ -358,7 +863,9 @@ export function AdminPostDirectory() {
 			<MobileAlertSheet
 				open={Boolean(deletingPost)}
 				onOpenChange={(open) => {
-					if (!open) setDeletingPost(null);
+					if (!open && !deletePostMutation.isPending) {
+						setDeletingPost(null);
+					}
 				}}
 				title="Delete Post"
 				type="error"
@@ -377,6 +884,127 @@ export function AdminPostDirectory() {
 					},
 				]}
 			/>
+
+			{/* Bulk Delete Confirmation Sheet */}
+			<MobileSheet
+				open={bulkConfirmOpen}
+				onOpenChange={(open) => {
+					if (!open && !bulkDeletePostsMutation.isPending) {
+						setBulkConfirmOpen(false);
+					}
+				}}
+				size="full"
+				title="BULK DELETE POSTS"
+				subtitle={`${selectedPosts.length} POST${
+					selectedPosts.length === 1 ? "" : "S"
+				} SELECTED`}>
+				<KeyboardAvoidingView
+					behavior={Platform.OS === "ios" ? "padding" : undefined}
+					className="flex-1">
+					<MobileSheet.Body
+						keyboardShouldPersistTaps="handled"
+						automaticallyAdjustKeyboardInsets
+						contentContainerStyle={{ paddingBottom: 16 }}>
+						<View className="gap-4 pt-1">
+							<View className="bg-card shadow-neo-xs">
+								<View className="gap-1.5 overflow-hidden border-2 border-destructive bg-destructive/10 p-3">
+									<Text className="font-bold text-xs tracking-wider text-destructive uppercase">
+										PERMANENT DELETION WARNING
+									</Text>
+									<Text className="font-mono text-xs leading-relaxed text-foreground">
+										This will permanently delete{" "}
+										{selectedPosts.length} selected post
+										{selectedPosts.length === 1
+											? ""
+											: "s"}{" "}
+										and record each removal in the
+										moderation audit log. This action cannot
+										be undone.
+									</Text>
+								</View>
+							</View>
+
+							{/* Internal Audit Note — Staff Only */}
+							<View className="bg-card shadow-neo-sm">
+								<View className="overflow-hidden border-2 border-border bg-card p-3">
+									<View className="mb-2 flex-row items-center justify-between gap-2">
+										<View className="flex-1 flex-row items-center gap-1.5">
+											<Lock
+												size={14}
+												color="#000000"
+												strokeWidth={2.5}
+											/>
+											<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+												INTERNAL MOD NOTE — STAFF ONLY
+											</Text>
+										</View>
+										<View className="border border-border bg-neo-yellow px-1.5 py-0.5">
+											<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+												PRIVATE
+											</Text>
+										</View>
+									</View>
+
+									<TextInput
+										value={bulkNote}
+										onChangeText={setBulkNote}
+										placeholder="Add internal audit context for this bulk deletion (optional)..."
+										placeholderTextColor="rgba(0, 0, 0, 0.45)"
+										multiline
+										maxLength={1000}
+										editable={
+											!bulkDeletePostsMutation.isPending
+										}
+										accessibilityLabel="Internal moderator note, staff only"
+										style={{
+											minHeight: 84,
+											textAlignVertical: "top",
+										}}
+										className="border-2 border-border bg-surface p-3 font-mono text-xs leading-relaxed text-foreground"
+									/>
+
+									<Text className="mt-1.5 font-mono text-2xs text-muted-foreground">
+										Never sent to post authors. Visible only
+										to moderation staff in the audit log.
+									</Text>
+								</View>
+							</View>
+						</View>
+					</MobileSheet.Body>
+
+					<MobileSheet.Footer className="pt-3 pb-2">
+						<View className="flex-row gap-2">
+							<NeoButton
+								variant="outline"
+								disabled={bulkDeletePostsMutation.isPending}
+								onPress={() => setBulkConfirmOpen(false)}>
+								CANCEL
+							</NeoButton>
+							<NeoButton
+								variant="destructive"
+								className="flex-1"
+								loading={bulkDeletePostsMutation.isPending}
+								disabled={
+									bulkDeletePostsMutation.isPending ||
+									selectedPosts.length === 0
+								}
+								textClassName="text-primary-foreground font-bold"
+								startContent={
+									<Trash2
+										size={15}
+										color="#ffffff"
+										strokeWidth={2.5}
+									/>
+								}
+								onPress={() => void handleConfirmBulkDelete()}>
+								{`DELETE ${selectedPosts.length} POST${
+									selectedPosts.length === 1 ? "" : "S"
+								}`}
+							</NeoButton>
+						</View>
+					</MobileSheet.Footer>
+				</KeyboardAvoidingView>
+			</MobileSheet>
 		</View>
 	);
 }

@@ -135,3 +135,63 @@ export function buildReportedUserOutcomeNotification(params: {
 			};
 	}
 }
+
+/**
+ * Pure builder for moderation appeal decision notifications.
+ */
+export function buildAppealOutcomeNotification(params: {
+	decision: "approved" | "rejected";
+	reviewNote?: string | null;
+	restrictionLifted?: boolean;
+}): OutcomeNotificationPayload {
+	const trimmedNote = params.reviewNote?.trim() || "";
+	const restrictionLifted =
+		params.decision === "approved" && Boolean(params.restrictionLifted);
+
+	const data: Record<string, unknown> = {
+		kind: "moderation_appeal_outcome",
+		decision: params.decision,
+		restriction_lifted: restrictionLifted,
+	};
+
+	if (params.decision === "approved") {
+		const baseBody = restrictionLifted
+			? "Your moderation appeal was approved and your account restriction has been lifted. You can post and comment again."
+			: "Your moderation appeal was reviewed and approved by our moderation team.";
+
+		return {
+			title: "Moderation Appeal Approved",
+			body: trimmedNote
+				? `${baseBody} Review note: ${trimmedNote}`
+				: baseBody,
+			data,
+		};
+	}
+
+	const baseBody = "Your moderation appeal was reviewed and denied.";
+	return {
+		title: "Moderation Appeal Denied",
+		body: trimmedNote
+			? `${baseBody} Review note: ${trimmedNote}`
+			: baseBody,
+		data,
+	};
+}
+
+/**
+ * Pure builder for early restriction-lifted notifications.
+ * Intentionally never embeds internal moderator notes.
+ */
+export function buildRestrictionLiftedNotification(
+	params: { moderatorNote?: string | null } = {},
+): OutcomeNotificationPayload {
+	void params;
+	return {
+		title: "Posting Restriction Lifted",
+		body: "Your temporary account restriction has been lifted by moderators. You can now post and comment again.",
+		data: {
+			kind: "moderation_restriction_lifted",
+			action: "lift_restriction",
+		},
+	};
+}

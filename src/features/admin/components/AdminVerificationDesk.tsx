@@ -1,29 +1,118 @@
+import * as Haptics from "expo-haptics";
 import {
 	AlertCircle,
 	CheckCircle2,
+	CheckSquare,
 	Clock,
 	Eye,
 	RefreshCw,
 	Search,
+	Shield,
+	Square,
+	Trash2,
 	User,
 	XCircle,
 } from "lucide-react-native";
-import { useState } from "react";
-import { ScrollView, Text, View } from "react-native";
-
-import { NeoBadge, NeoButton, NeoCard, NeoInput } from "@/components/ui";
+import { useMemo, useState } from "react";
+import {
+	Platform,
+	Pressable,
+	ScrollView,
+	Text,
+	TextInput,
+	View,
+} from "react-native";
 
 import {
-	useAdminVerifications,
+	MobileAlertSheet,
+	MobileSheet,
+	NeoBadge,
+	NeoButton,
+	NeoCard,
+	NeoInput,
+} from "@/components/ui";
+import { toast } from "@/lib/toast";
+
+import {
+	useAdminBulkDeleteUsers,
+	useAdminDeleteUser,
 	useApproveVerification,
+	useBulkApproveVerifications,
+	useBulkRejectVerifications,
+	useInfiniteAdminVerifications,
+	usePlatformSettings,
 	useRejectVerification,
+	useUpdateVerificationIntakeMode,
 } from "../hooks/useAdmin";
-import type { AdminVerificationItem, VerificationFilter } from "../types";
+import type {
+	AdminVerificationItem,
+	VerificationFilter,
+	VerificationIntakeMode,
+} from "../types";
+import {
+	pruneSelectionIds,
+	selectAllIds,
+	toggleSelectionId,
+} from "../utils/bulk-selection";
+import { AdminBulkBar } from "./AdminBulkBar";
 import { DocumentInspectorModal } from "./DocumentInspectorModal";
 
 interface AdminVerificationDeskProps {
 	adminId: string;
 	pendingCount?: number;
+}
+
+const DEFAULT_AUTO_REJECT_REASON =
+	"New student verifications are currently paused. Please try again later.";
+
+const REJECTION_PRESETS = [
+	"Photo is too blurry, unreadable, or obscured.",
+	"Student ID has expired or graduation year passed.",
+	"Name on student ID does not match account credentials.",
+	"Document is not an official GCT student identification card.",
+	"ID card edges are cropped; full document must be visible.",
+];
+
+const INTAKE_MODES: readonly {
+	mode: VerificationIntakeMode;
+	label: string;
+	confirmTitle: string;
+	confirmDescription: string;
+}[] = [
+	{
+		mode: "manual",
+		label: "MANUAL",
+		confirmTitle: "Switch to Manual Review?",
+		confirmDescription:
+			"New student ID submissions will enter the pending queue and require manual admin approval.",
+	},
+	{
+		mode: "auto_approve",
+		label: "AUTO-APPROVE",
+		confirmTitle: "Enable Auto-Approve Intake?",
+		confirmDescription:
+			"All new student ID submissions will be approved automatically without manual review.",
+	},
+	{
+		mode: "auto_reject",
+		label: "AUTO-REJECT",
+		confirmTitle: "Enable Auto-Reject Intake?",
+		confirmDescription:
+			"All new student ID submissions will be rejected automatically with the reason below.",
+	},
+];
+
+const triggerHaptic = () => {
+	if (Platform.OS !== "web") {
+		Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+	}
+};
+
+function getErrorMessage(error: unknown, fallback: string): string {
+	if (error instanceof Error && error.message.trim()) {
+		return error.message.trim();
+	}
+	return fallback;
 }
 
 export function AdminVerificationDesk({
@@ -36,15 +125,186 @@ export function AdminVerificationDesk({
 		useState<AdminVerificationItem | null>(null);
 	const [isInspectorOpen, setIsInspectorOpen] = useState(false);
 
+	// Intake mode confirmation sheet state
+	const [pendingIntakeMode, setPendingIntakeMode] =
+		useState<VerificationIntakeMode | null>(null);
+	const [autoRejectReasonInput, setAutoRejectReasonInput] = useState("");
+	const [autoRejectReasonError, setAutoRejectReasonError] = useState<
+		string | null
+	>(null);
+
+	// Bulk selection & sheets state
+	const [bulkMode, setBulkMode] = useState(false);
+	const [selectedIds, setSelectedIds] = useState<string[]>([]);
+	const [bulkApproveOpen, setBulkApproveOpen] = useState(false);
+	const [bulkRejectOpen, setBulkRejectOpen] = useState(false);
+	const [bulkRejectReason, setBulkRejectReason] = useState("");
+	const [bulkRejectError, setBulkRejectError] = useState<string | null>(null);
+	const [bulkRejectDeleteAccounts, setBulkRejectDeleteAccounts] =
+		useState(false);
+	const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+
+	// Single-item delete account confirmation state
+	const [deleteTargetItem, setDeleteTargetItem] =
+		useState<AdminVerificationItem | null>(null);
+
+	const platformSettingsQuery = usePlatformSettings();
+	const updateIntakeMutation = useUpdateVerificationIntakeMode();
+
 	const {
-		data: verifications,
+		data,
 		isLoading,
 		refetch,
 		isFetching,
-	} = useAdminVerifications(filter, search);
+		hasNextPage,
+		fetchNextPage,
+		isFetchingNextPage,
+	} = useInfiniteAdminVerifications(filter, search);
 
 	const approveMutation = useApproveVerification();
 	const rejectMutation = useRejectVerification();
+	const bulkApproveMutation = useBulkApproveVerifications();
+	const bulkRejectMutation = useBulkRejectVerifications();
+	const deleteUserMutation = useAdminDeleteUser();
+	const bulkDeleteUsersMutation = useAdminBulkDeleteUsers();
+
+	const verifications = useMemo(
+		() => data?.pages.flat() ?? [],
+		[data?.pages],
+	);
+
+	const currentIntakeMode: VerificationIntakeMode =
+		platformSettingsQuery.data?.verification_intake_mode ?? "manual";
+
+	const isBulkSupportedTab = filter === "pending" || filter === "rejected";
+
+	const selectableItems = useMemo(
+		() =>
+			verifications.filter((item) =>
+				filter === "pending"
+					? item.status === "pending"
+					: filter === "rejected"
+						? item.status === "rejected"
+						: false,
+			),
+		[verifications, filter],
+	);
+
+	const selectableIds = useMemo(
+		() => selectableItems.map((item) => item.id),
+		[selectableItems],
+	);
+
+	const effectiveSelectedIds = useMemo(
+		() =>
+			isLoading
+				? selectedIds
+				: pruneSelectionIds(selectedIds, selectableIds),
+		[isLoading, selectedIds, selectableIds],
+	);
+
+	const selectedIdSet = useMemo(
+		() => new Set(effectiveSelectedIds),
+		[effectiveSelectedIds],
+	);
+
+	const selectedItems = useMemo(
+		() => selectableItems.filter((item) => selectedIdSet.has(item.id)),
+		[selectableItems, selectedIdSet],
+	);
+
+	const isBulkBusy =
+		bulkApproveMutation.isPending ||
+		bulkRejectMutation.isPending ||
+		bulkDeleteUsersMutation.isPending;
+
+	const handleFilterChange = (next: VerificationFilter) => {
+		triggerHaptic();
+		setFilter(next);
+		setSelectedIds([]);
+		if (next !== "pending" && next !== "rejected") {
+			setBulkMode(false);
+		}
+	};
+
+	const handleToggleBulkMode = () => {
+		if (!isBulkSupportedTab) return;
+		triggerHaptic();
+		setBulkMode((prev) => {
+			if (prev) {
+				setSelectedIds([]);
+			}
+			return !prev;
+		});
+	};
+
+	const handleToggleSelectItem = (item: AdminVerificationItem) => {
+		triggerHaptic();
+		setSelectedIds((prev) =>
+			toggleSelectionId(pruneSelectionIds(prev, selectableIds), item.id),
+		);
+	};
+
+	const handleSelectAll = () => {
+		triggerHaptic();
+		setSelectedIds(selectAllIds(selectableIds));
+	};
+
+	const handleClearSelection = () => {
+		triggerHaptic();
+		setSelectedIds([]);
+	};
+
+	const handleRequestIntakeSwitch = (mode: VerificationIntakeMode) => {
+		if (mode === currentIntakeMode || updateIntakeMutation.isPending) {
+			return;
+		}
+		triggerHaptic();
+		setAutoRejectReasonError(null);
+		if (mode === "auto_reject") {
+			setAutoRejectReasonInput(
+				platformSettingsQuery.data?.auto_reject_reason ||
+					DEFAULT_AUTO_REJECT_REASON,
+			);
+		}
+		setPendingIntakeMode(mode);
+	};
+
+	const handleConfirmIntakeSwitch = async () => {
+		if (!pendingIntakeMode) return;
+		const trimmedReason = autoRejectReasonInput.trim();
+		if (pendingIntakeMode === "auto_reject" && !trimmedReason) {
+			setAutoRejectReasonError(
+				"Please provide an auto-reject reason to show applicants.",
+			);
+			return;
+		}
+
+		triggerHaptic();
+		try {
+			await updateIntakeMutation.mutateAsync({
+				mode: pendingIntakeMode,
+				autoRejectReason:
+					pendingIntakeMode === "auto_reject"
+						? trimmedReason
+						: undefined,
+			});
+			const label =
+				INTAKE_MODES.find((m) => m.mode === pendingIntakeMode)?.label ??
+				pendingIntakeMode;
+			toast.success(
+				`New account intake switched to ${label}.`,
+				"Intake mode updated",
+			);
+			setPendingIntakeMode(null);
+			setAutoRejectReasonError(null);
+		} catch (error) {
+			toast.error(
+				getErrorMessage(error, "Failed to update intake mode."),
+				"Update failed",
+			);
+		}
+	};
 
 	const handleOpenInspector = (item: AdminVerificationItem) => {
 		setSelectedItem(item);
@@ -52,22 +312,388 @@ export function AdminVerificationDesk({
 	};
 
 	const handleApprove = async (verificationId: string) => {
-		await approveMutation.mutateAsync({
-			verificationId,
-			adminId,
-		});
+		triggerHaptic();
+		try {
+			await approveMutation.mutateAsync({
+				verificationId,
+				adminId,
+			});
+			toast.success(
+				"Student ID approved and notification sent.",
+				"Verification approved",
+			);
+		} catch (error) {
+			toast.error(
+				getErrorMessage(error, "Failed to approve verification."),
+				"Approval failed",
+			);
+			throw error;
+		}
 	};
 
-	const handleReject = async (verificationId: string, reason: string) => {
-		await rejectMutation.mutateAsync({
-			verificationId,
-			adminId,
-			reason,
-		});
+	const handleReject = async (
+		verificationId: string,
+		reason: string,
+		options?: { deleteAccount?: boolean },
+	) => {
+		triggerHaptic();
+		try {
+			await rejectMutation.mutateAsync({
+				verificationId,
+				adminId,
+				reason,
+			});
+		} catch (error) {
+			toast.error(
+				getErrorMessage(error, "Failed to reject verification."),
+				"Rejection failed",
+			);
+			throw error;
+		}
+
+		if (options?.deleteAccount) {
+			const target =
+				verifications.find((item) => item.id === verificationId) ??
+				selectedItem;
+			if (target?.user_id) {
+				try {
+					await deleteUserMutation.mutateAsync({
+						targetUserId: target.user_id,
+						onlyUnverified: true,
+					});
+					toast.success(
+						"Verification rejected and user account permanently deleted.",
+						"Rejected & deleted",
+					);
+				} catch (error) {
+					toast.error(
+						`Verification rejected, but failed to delete account: ${getErrorMessage(
+							error,
+							"Unknown error.",
+						)}`,
+						"Account delete failed",
+					);
+				}
+				return;
+			}
+		}
+
+		toast.success(
+			"Verification rejected and applicant notified.",
+			"Verification rejected",
+		);
 	};
+
+	const handleConfirmBulkApprove = async () => {
+		if (effectiveSelectedIds.length === 0) return;
+		triggerHaptic();
+		try {
+			const result = await bulkApproveMutation.mutateAsync({
+				verificationIds: effectiveSelectedIds,
+				adminId,
+			});
+			toast.success(
+				`Approved ${result.approvedCount} verification${
+					result.approvedCount === 1 ? "" : "s"
+				}.`,
+				"Bulk approve complete",
+			);
+			setBulkApproveOpen(false);
+			setSelectedIds([]);
+			setBulkMode(false);
+		} catch (error) {
+			toast.error(
+				getErrorMessage(
+					error,
+					"Failed to approve selected verifications.",
+				),
+				"Bulk approve failed",
+			);
+		}
+	};
+
+	const handleOpenBulkReject = () => {
+		if (effectiveSelectedIds.length === 0) return;
+		triggerHaptic();
+		setBulkRejectReason("");
+		setBulkRejectError(null);
+		setBulkRejectDeleteAccounts(false);
+		setBulkRejectOpen(true);
+	};
+
+	const handleConfirmBulkReject = async () => {
+		if (selectedItems.length === 0) return;
+		const trimmed = bulkRejectReason.trim();
+		if (!trimmed) {
+			setBulkRejectError(
+				"Please select a preset or enter a rejection reason.",
+			);
+			return;
+		}
+
+		triggerHaptic();
+		setBulkRejectError(null);
+		try {
+			const result = await bulkRejectMutation.mutateAsync({
+				verificationIds: selectedItems.map((item) => item.id),
+				userIds: selectedItems.map((item) => item.user_id),
+				adminId,
+				reason: trimmed,
+				deleteAccounts: bulkRejectDeleteAccounts,
+			});
+
+			const deletedCount = result.deletedResult?.deletedIds.length ?? 0;
+			const skippedCount = result.deletedResult?.skippedIds.length ?? 0;
+			const failedCount = result.deletedResult?.failed.length ?? 0;
+			const r2WarningCount =
+				result.deletedResult?.r2Warnings?.length ?? 0;
+			const summaryParts = [
+				`Rejected ${result.rejectedCount} verification${
+					result.rejectedCount === 1 ? "" : "s"
+				}`,
+			];
+			if (bulkRejectDeleteAccounts) {
+				summaryParts.push(
+					`deleted ${deletedCount} account${
+						deletedCount === 1 ? "" : "s"
+					}`,
+				);
+				if (skippedCount > 0) {
+					summaryParts.push(`skipped ${skippedCount}`);
+				}
+				if (failedCount > 0) {
+					summaryParts.push(`${failedCount} failed`);
+				}
+				if (r2WarningCount > 0) {
+					summaryParts.push(
+						`${r2WarningCount} storage warning${
+							r2WarningCount === 1 ? "" : "s"
+						}`,
+					);
+				}
+			}
+
+			if (
+				bulkRejectDeleteAccounts &&
+				deletedCount === 0 &&
+				failedCount > 0
+			) {
+				toast.error(
+					`${summaryParts.join(", ")}.`,
+					"Account deletion failed",
+				);
+			} else if (bulkRejectDeleteAccounts && failedCount > 0) {
+				toast.error(
+					`${summaryParts.join(", ")}.`,
+					"Bulk reject completed with errors",
+				);
+			} else {
+				toast.success(
+					`${summaryParts.join(", ")}.`,
+					"Bulk reject complete",
+				);
+			}
+			setBulkRejectOpen(false);
+			setBulkRejectReason("");
+			setBulkRejectDeleteAccounts(false);
+			setSelectedIds([]);
+			setBulkMode(false);
+		} catch (error) {
+			toast.error(
+				getErrorMessage(
+					error,
+					"Failed to reject selected verifications.",
+				),
+				"Bulk reject failed",
+			);
+		}
+	};
+
+	const handleConfirmBulkDeleteAccounts = async () => {
+		if (selectedItems.length === 0) return;
+		triggerHaptic();
+		try {
+			const result = await bulkDeleteUsersMutation.mutateAsync({
+				targetUserIds: selectedItems.map((item) => item.user_id),
+				onlyUnverified: true,
+			});
+
+			const deletedCount = result.deletedIds.length;
+			const skippedCount = result.skippedIds.length;
+			const failedCount = result.failed.length;
+			const r2WarningCount = result.r2Warnings?.length ?? 0;
+
+			const parts = [
+				`Deleted ${deletedCount} rejected account${
+					deletedCount === 1 ? "" : "s"
+				}`,
+			];
+			if (skippedCount > 0) {
+				parts.push(`skipped ${skippedCount}`);
+			}
+			if (failedCount > 0) {
+				parts.push(`${failedCount} failed`);
+			}
+			if (r2WarningCount > 0) {
+				parts.push(
+					`${r2WarningCount} storage warning${
+						r2WarningCount === 1 ? "" : "s"
+					}`,
+				);
+			}
+
+			if (deletedCount === 0 && failedCount > 0) {
+				toast.error(`${parts.join(", ")}.`, "Account purge failed");
+			} else if (failedCount > 0) {
+				toast.error(
+					`${parts.join(", ")}.`,
+					"Account purge completed with errors",
+				);
+			} else {
+				toast.success(`${parts.join(", ")}.`, "Account purge complete");
+			}
+			setBulkDeleteOpen(false);
+			setSelectedIds([]);
+			setBulkMode(false);
+		} catch (error) {
+			toast.error(
+				getErrorMessage(error, "Failed to delete selected accounts."),
+				"Bulk delete failed",
+			);
+		}
+	};
+
+	const handleConfirmSingleDeleteAccount = async () => {
+		if (!deleteTargetItem) return;
+		triggerHaptic();
+		try {
+			await deleteUserMutation.mutateAsync({
+				targetUserId: deleteTargetItem.user_id,
+				onlyUnverified: true,
+			});
+			toast.success(
+				`Permanently deleted account for ${
+					deleteTargetItem.profile?.username || "rejected applicant"
+				}.`,
+				"Account deleted",
+			);
+			setDeleteTargetItem(null);
+		} catch (error) {
+			toast.error(
+				getErrorMessage(error, "Failed to delete user account."),
+				"Delete failed",
+			);
+		}
+	};
+
+	const pendingIntakeMeta = pendingIntakeMode
+		? INTAKE_MODES.find((m) => m.mode === pendingIntakeMode)
+		: null;
+
+	const intakeTintClass =
+		currentIntakeMode === "auto_approve"
+			? "bg-neo-green/20"
+			: currentIntakeMode === "auto_reject"
+				? "bg-destructive/15"
+				: "bg-card";
 
 	return (
 		<View className="gap-4">
+			{/* New Account Intake Mode Card */}
+			<View className="bg-card shadow-neo-sm">
+				<View
+					className={`gap-2.5 overflow-hidden border-2 border-border p-3.5 ${intakeTintClass}`}>
+					<View className="flex-row items-center justify-between gap-2">
+						<View className="flex-row items-center gap-1.5">
+							<Shield
+								size={15}
+								color={
+									currentIntakeMode === "auto_reject"
+										? "#ff2a00"
+										: "#000000"
+								}
+								strokeWidth={2.5}
+							/>
+							<Text className="font-display text-xs tracking-wider text-foreground uppercase">
+								NEW ACCOUNT INTAKE MODE
+							</Text>
+						</View>
+						<NeoBadge
+							size="sm"
+							variant={
+								currentIntakeMode === "auto_reject"
+									? "outline"
+									: "primary"
+							}
+							textClassName={
+								currentIntakeMode === "auto_reject"
+									? "text-destructive"
+									: undefined
+							}>
+							{INTAKE_MODES.find(
+								(m) => m.mode === currentIntakeMode,
+							)?.label ?? "MANUAL"}
+						</NeoBadge>
+					</View>
+
+					<Text className="font-mono text-[11px] text-muted-foreground">
+						{currentIntakeMode === "auto_approve"
+							? "Incoming student IDs are automatically approved upon submission."
+							: currentIntakeMode === "auto_reject"
+								? `Incoming student IDs are auto-rejected: "${
+										platformSettingsQuery.data
+											?.auto_reject_reason ||
+										DEFAULT_AUTO_REJECT_REASON
+									}"`
+								: "Incoming student IDs wait in the pending queue for manual admin review."}
+					</Text>
+
+					<View className="flex-row gap-1.5">
+						{INTAKE_MODES.map((option) => {
+							const isActive = currentIntakeMode === option.mode;
+							const activeBgClass =
+								option.mode === "auto_approve"
+									? "bg-neo-green"
+									: option.mode === "auto_reject"
+										? "bg-destructive"
+										: "bg-primary";
+							const activeTextClass =
+								option.mode === "auto_approve"
+									? "text-foreground"
+									: "text-primary-foreground";
+
+							return (
+								<Pressable
+									key={option.mode}
+									disabled={
+										platformSettingsQuery.isLoading ||
+										updateIntakeMutation.isPending
+									}
+									onPress={() =>
+										handleRequestIntakeSwitch(option.mode)
+									}
+									accessibilityRole="button"
+									accessibilityState={{ selected: isActive }}
+									className={`flex-1 items-center justify-center border-2 border-border px-2 py-2 ${
+										isActive
+											? activeBgClass
+											: "bg-card active:bg-secondary"
+									}`}>
+									<Text
+										className={`font-bold text-[10px] tracking-wider uppercase ${
+											isActive
+												? activeTextClass
+												: "text-foreground"
+										}`}>
+										{option.label}
+									</Text>
+								</Pressable>
+							);
+						})}
+					</View>
+				</View>
+			</View>
+
 			<NeoInput
 				value={search}
 				onChangeText={setSearch}
@@ -101,7 +727,7 @@ export function AdminVerificationDesk({
 								key={tab.key}
 								size="sm"
 								variant={isActive ? "primary" : "outline"}
-								onPress={() => setFilter(tab.key)}
+								onPress={() => handleFilterChange(tab.key)}
 								endContent={
 									"count" in tab && tab.count > 0 ? (
 										<View
@@ -127,19 +753,105 @@ export function AdminVerificationDesk({
 					})}
 				</ScrollView>
 
-				<NeoButton
-					size="sm"
-					variant="outline"
-					className="size-9 px-0"
-					accessibilityLabel="Refresh verifications"
-					onPress={() => void refetch()}>
-					<RefreshCw
-						size={14}
-						color={isFetching ? "#ff2a00" : "#000000"}
-						className={isFetching ? "animate-spin" : ""}
-					/>
-				</NeoButton>
+				<View className="flex-row items-center gap-1.5">
+					<NeoButton
+						size="sm"
+						variant={bulkMode ? "primary" : "outline"}
+						disabled={!isBulkSupportedTab}
+						onPress={handleToggleBulkMode}
+						accessibilityLabel={
+							bulkMode ? "Exit bulk mode" : "Enable bulk mode"
+						}
+						accessibilityState={{ selected: bulkMode }}
+						startContent={
+							<CheckSquare
+								size={14}
+								color={bulkMode ? "#faf9f5" : "#000000"}
+								strokeWidth={2.5}
+							/>
+						}>
+						Bulk
+					</NeoButton>
+
+					<NeoButton
+						size="sm"
+						variant="outline"
+						className="size-9 px-0"
+						accessibilityLabel="Refresh verifications"
+						onPress={() => {
+							triggerHaptic();
+							void refetch();
+						}}>
+						<RefreshCw
+							size={14}
+							color={isFetching ? "#ff2a00" : "#000000"}
+							className={isFetching ? "animate-spin" : ""}
+						/>
+					</NeoButton>
+				</View>
 			</View>
+
+			{/* Bulk Action Bar (pending & rejected tabs only) */}
+			{bulkMode && isBulkSupportedTab ? (
+				<AdminBulkBar
+					title={
+						filter === "pending"
+							? "BULK VERIFICATION MODE"
+							: "BULK ACCOUNT PURGE MODE"
+					}
+					summaryText={`${effectiveSelectedIds.length} / ${selectableIds.length} SELECTED`}
+					selectedCount={effectiveSelectedIds.length}
+					selectableCount={selectableIds.length}
+					isBusy={isBulkBusy}
+					onSelectAll={handleSelectAll}
+					onClear={handleClearSelection}
+					actions={
+						filter === "pending" ? (
+							<>
+								<NeoButton
+									size="sm"
+									variant="primary"
+									disabled={
+										effectiveSelectedIds.length === 0 ||
+										isBulkBusy
+									}
+									onPress={() => {
+										triggerHaptic();
+										setBulkApproveOpen(true);
+									}}>
+									{`APPROVE (${effectiveSelectedIds.length})`}
+								</NeoButton>
+								<NeoButton
+									size="sm"
+									variant="destructive"
+									disabled={
+										effectiveSelectedIds.length === 0 ||
+										isBulkBusy
+									}
+									textClassName="text-primary-foreground font-bold"
+									onPress={handleOpenBulkReject}>
+									{`REJECT (${effectiveSelectedIds.length})`}
+								</NeoButton>
+							</>
+						) : (
+							<NeoButton
+								size="sm"
+								variant="destructive"
+								disabled={
+									effectiveSelectedIds.length === 0 ||
+									isBulkBusy
+								}
+								textClassName="text-primary-foreground font-bold"
+								onPress={() => {
+									triggerHaptic();
+									setBulkDeleteOpen(true);
+								}}>
+								{`DELETE ACCOUNTS (${effectiveSelectedIds.length})`}
+							</NeoButton>
+						)
+					}
+				/>
+			) : null}
 
 			{isLoading ? (
 				<View className="gap-3">
@@ -150,7 +862,7 @@ export function AdminVerificationDesk({
 						/>
 					))}
 				</View>
-			) : !verifications || verifications.length === 0 ? (
+			) : verifications.length === 0 ? (
 				<NeoCard className="items-center justify-center border-solid border-border bg-card py-12 text-center">
 					<CheckCircle2 size={36} color="#000000" strokeWidth={2.5} />
 					<Text className="mt-3 font-display text-base tracking-tight text-foreground uppercase">
@@ -170,6 +882,13 @@ export function AdminVerificationDesk({
 						const isPending = item.status === "pending";
 						const isApproved = item.status === "approved";
 						const isRejected = item.status === "rejected";
+						const isSelectableInBulk =
+							bulkMode &&
+							isBulkSupportedTab &&
+							((filter === "pending" && isPending) ||
+								(filter === "rejected" && isRejected));
+						const isSelected =
+							isSelectableInBulk && selectedIdSet.has(item.id);
 						const applicantName =
 							item.profile?.username || "Student Applicant";
 						const applicantEmail =
@@ -179,11 +898,44 @@ export function AdminVerificationDesk({
 							<NeoCard
 								key={item.id}
 								className={`gap-3 p-4 ${
-									isPending
-										? "border-2 border-border bg-card shadow-neo-sm"
-										: "border-border bg-card"
+									isSelected
+										? "border-2 border-border bg-neo-yellow/15 shadow-neo"
+										: isPending
+											? "border-2 border-border bg-card shadow-neo-sm"
+											: "border-border bg-card"
 								}`}>
-								<View className="flex-row items-center gap-3">
+								<Pressable
+									disabled={!isSelectableInBulk}
+									onPress={() => handleToggleSelectItem(item)}
+									accessibilityRole={
+										isSelectableInBulk
+											? "checkbox"
+											: undefined
+									}
+									accessibilityState={
+										isSelectableInBulk
+											? { checked: isSelected }
+											: undefined
+									}
+									className="flex-row items-center gap-3">
+									{isSelectableInBulk ? (
+										<View className="items-center justify-center">
+											{isSelected ? (
+												<CheckSquare
+													size={20}
+													color="#000000"
+													strokeWidth={2.5}
+												/>
+											) : (
+												<Square
+													size={20}
+													color="#000000"
+													strokeWidth={2.5}
+												/>
+											)}
+										</View>
+									) : null}
+
 									<View className="size-11 items-center justify-center rounded-none border-2 border-border bg-muted">
 										<User
 											size={18}
@@ -192,8 +944,10 @@ export function AdminVerificationDesk({
 										/>
 									</View>
 									<View className="flex-1">
-										<View className="flex-row items-center justify-between">
-											<Text className="font-bold text-sm text-foreground">
+										<View className="flex-row items-center justify-between gap-2">
+											<Text
+												numberOfLines={1}
+												className="flex-1 font-bold text-sm text-foreground">
 												{applicantName}
 											</Text>
 											{isApproved && (
@@ -242,7 +996,9 @@ export function AdminVerificationDesk({
 												</NeoBadge>
 											)}
 										</View>
-										<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
+										<Text
+											numberOfLines={1}
+											className="mt-0.5 font-mono text-xs text-muted-foreground">
 											{applicantEmail}
 										</Text>
 										<Text className="mt-1 font-mono text-[10px] text-muted-foreground/80 tabular-nums">
@@ -251,8 +1007,15 @@ export function AdminVerificationDesk({
 												item.created_at,
 											).toLocaleString()}
 										</Text>
+										{isRejected && item.rejection_reason ? (
+											<Text
+												numberOfLines={2}
+												className="mt-1 font-mono text-[11px] text-destructive">
+												Reason: {item.rejection_reason}
+											</Text>
+										) : null}
 									</View>
-								</View>
+								</Pressable>
 
 								<View className="flex-row items-center gap-2 border-t border-border/40 pt-2.5">
 									<NeoButton
@@ -313,10 +1076,48 @@ export function AdminVerificationDesk({
 											</NeoButton>
 										</>
 									)}
+									{filter === "rejected" && isRejected && (
+										<NeoButton
+											size="sm"
+											variant="destructive"
+											className="flex-1"
+											disabled={
+												deleteUserMutation.isPending
+											}
+											startContent={
+												<Trash2
+													size={13}
+													color="#ffffff"
+													strokeWidth={2.5}
+												/>
+											}
+											textClassName="text-primary-foreground font-bold"
+											onPress={() => {
+												triggerHaptic();
+												setDeleteTargetItem(item);
+											}}>
+											Delete Account
+										</NeoButton>
+									)}
 								</View>
 							</NeoCard>
 						);
 					})}
+
+					{hasNextPage ? (
+						<NeoButton
+							size="md"
+							variant="outline"
+							className="w-full"
+							loading={isFetchingNextPage}
+							disabled={isFetchingNextPage}
+							onPress={() => {
+								triggerHaptic();
+								void fetchNextPage();
+							}}>
+							LOAD MORE
+						</NeoButton>
+					) : null}
 				</View>
 			)}
 
@@ -327,8 +1128,314 @@ export function AdminVerificationDesk({
 				onApprove={handleApprove}
 				onReject={handleReject}
 				isProcessing={
-					approveMutation.isPending || rejectMutation.isPending
+					approveMutation.isPending ||
+					rejectMutation.isPending ||
+					deleteUserMutation.isPending
 				}
+			/>
+
+			{/* Intake Mode Switch Confirmation */}
+			<MobileAlertSheet
+				open={Boolean(pendingIntakeMode)}
+				onOpenChange={(nextOpen) => {
+					if (!nextOpen && !updateIntakeMutation.isPending) {
+						setPendingIntakeMode(null);
+						setAutoRejectReasonError(null);
+					}
+				}}
+				type={
+					pendingIntakeMode === "auto_reject"
+						? "error"
+						: pendingIntakeMode === "auto_approve"
+							? "warning"
+							: "info"
+				}
+				title={pendingIntakeMeta?.confirmTitle ?? "Switch Intake Mode?"}
+				description={pendingIntakeMeta?.confirmDescription}
+				actions={[
+					{
+						label: `Confirm ${pendingIntakeMeta?.label ?? ""}`.trim(),
+						variant:
+							pendingIntakeMode === "auto_reject"
+								? "destructive"
+								: "primary",
+						loading: updateIntakeMutation.isPending,
+						onPress: () => void handleConfirmIntakeSwitch(),
+					},
+					{
+						label: "Cancel",
+						variant: "outline",
+						onPress: () => {
+							if (!updateIntakeMutation.isPending) {
+								setPendingIntakeMode(null);
+								setAutoRejectReasonError(null);
+							}
+						},
+					},
+				]}>
+				{pendingIntakeMode === "auto_reject" ? (
+					<View className="gap-1.5">
+						<Text className="font-bold text-[11px] tracking-wider text-foreground uppercase">
+							Auto-Reject Reason
+						</Text>
+						<TextInput
+							value={autoRejectReasonInput}
+							onChangeText={(text) => {
+								setAutoRejectReasonInput(text);
+								if (autoRejectReasonError) {
+									setAutoRejectReasonError(null);
+								}
+							}}
+							placeholder="Explain why new verifications are paused..."
+							placeholderTextColor="#767676"
+							multiline
+							numberOfLines={3}
+							className="min-h-20 rounded-none border-2 border-border bg-card p-3 font-mono text-xs text-foreground"
+						/>
+						{autoRejectReasonError ? (
+							<Text className="font-mono text-xs text-destructive">
+								{autoRejectReasonError}
+							</Text>
+						) : null}
+					</View>
+				) : null}
+			</MobileAlertSheet>
+
+			{/* Bulk Approve Confirmation */}
+			<MobileAlertSheet
+				open={bulkApproveOpen}
+				onOpenChange={(nextOpen) => {
+					if (!nextOpen && !bulkApproveMutation.isPending) {
+						setBulkApproveOpen(false);
+					}
+				}}
+				type="success"
+				title={`Approve ${effectiveSelectedIds.length} Submission${
+					effectiveSelectedIds.length === 1 ? "" : "s"
+				}?`}
+				description="Each selected student will be granted verified access and notified by email."
+				actions={[
+					{
+						label: `Approve (${effectiveSelectedIds.length})`,
+						variant: "primary",
+						loading: bulkApproveMutation.isPending,
+						onPress: () => void handleConfirmBulkApprove(),
+					},
+					{
+						label: "Cancel",
+						variant: "outline",
+						onPress: () => {
+							if (!bulkApproveMutation.isPending) {
+								setBulkApproveOpen(false);
+							}
+						},
+					},
+				]}
+			/>
+
+			{/* Bulk Reject Sheet */}
+			<MobileSheet
+				open={bulkRejectOpen}
+				onOpenChange={(nextOpen) => {
+					if (!nextOpen && !bulkRejectMutation.isPending) {
+						setBulkRejectOpen(false);
+						setBulkRejectError(null);
+						setBulkRejectDeleteAccounts(false);
+					}
+				}}
+				title={`REJECT ${effectiveSelectedIds.length} SUBMISSION${
+					effectiveSelectedIds.length === 1 ? "" : "S"
+				}`}
+				subtitle="Select a preset or write custom feedback sent to each applicant.">
+				<ScrollView
+					showsVerticalScrollIndicator={false}
+					keyboardShouldPersistTaps="handled"
+					className="max-h-115">
+					<View className="gap-3 pb-4">
+						<View className="gap-1.5">
+							{REJECTION_PRESETS.map((preset) => (
+								<Pressable
+									key={preset}
+									onPress={() => {
+										triggerHaptic();
+										setBulkRejectReason(preset);
+										if (bulkRejectError) {
+											setBulkRejectError(null);
+										}
+									}}
+									className="rounded-none border-2 border-border bg-card p-2.5 active:translate-x-px active:translate-y-px">
+									<Text className="font-mono text-[11px] text-foreground">
+										{preset}
+									</Text>
+								</Pressable>
+							))}
+						</View>
+
+						<TextInput
+							value={bulkRejectReason}
+							onChangeText={(text) => {
+								setBulkRejectReason(text);
+								if (bulkRejectError) {
+									setBulkRejectError(null);
+								}
+							}}
+							placeholder="Explain why these documents were rejected..."
+							placeholderTextColor="#767676"
+							multiline
+							numberOfLines={3}
+							className="min-h-20 rounded-none border-2 border-border bg-card p-3 font-mono text-xs text-foreground"
+						/>
+
+						{bulkRejectError ? (
+							<Text className="font-mono text-xs text-destructive">
+								{bulkRejectError}
+							</Text>
+						) : null}
+
+						<Pressable
+							onPress={() => {
+								triggerHaptic();
+								setBulkRejectDeleteAccounts((prev) => !prev);
+							}}
+							accessibilityRole="checkbox"
+							accessibilityState={{
+								checked: bulkRejectDeleteAccounts,
+							}}
+							className={`flex-row items-start gap-2.5 rounded-none border-2 p-3 ${
+								bulkRejectDeleteAccounts
+									? "border-destructive bg-destructive/15"
+									: "border-border bg-card"
+							}`}>
+							<View className="mt-0.5">
+								{bulkRejectDeleteAccounts ? (
+									<CheckSquare
+										size={16}
+										color="#ff2a00"
+										strokeWidth={2.5}
+									/>
+								) : (
+									<Square
+										size={16}
+										color="#000000"
+										strokeWidth={2.5}
+									/>
+								)}
+							</View>
+							<View className="flex-1">
+								<Text
+									className={`font-bold text-xs ${
+										bulkRejectDeleteAccounts
+											? "text-destructive"
+											: "text-foreground"
+									}`}>
+									Also permanently delete user accounts
+								</Text>
+								{bulkRejectDeleteAccounts ? (
+									<Text className="mt-1 font-mono text-[11px] leading-relaxed text-destructive">
+										WARNING: Sends rejection emails first,
+										then permanently deletes each unverified
+										user account, profile, and stored ID
+										photo. Cannot be undone.
+									</Text>
+								) : null}
+							</View>
+						</Pressable>
+
+						<View className="mt-1 flex-row gap-2">
+							<NeoButton
+								size="md"
+								variant="outline"
+								className="flex-1"
+								disabled={bulkRejectMutation.isPending}
+								onPress={() => {
+									setBulkRejectOpen(false);
+									setBulkRejectError(null);
+									setBulkRejectDeleteAccounts(false);
+								}}>
+								Cancel
+							</NeoButton>
+							<NeoButton
+								size="md"
+								variant="destructive"
+								className="flex-1"
+								loading={bulkRejectMutation.isPending}
+								textClassName="text-primary-foreground font-bold"
+								onPress={() => void handleConfirmBulkReject()}>
+								{bulkRejectDeleteAccounts
+									? `Reject & Delete (${effectiveSelectedIds.length})`
+									: `Reject (${effectiveSelectedIds.length})`}
+							</NeoButton>
+						</View>
+					</View>
+				</ScrollView>
+			</MobileSheet>
+
+			{/* Bulk Delete Rejected Accounts Confirmation */}
+			<MobileAlertSheet
+				open={bulkDeleteOpen}
+				onOpenChange={(nextOpen) => {
+					if (!nextOpen && !bulkDeleteUsersMutation.isPending) {
+						setBulkDeleteOpen(false);
+					}
+				}}
+				type="error"
+				title={`Delete ${effectiveSelectedIds.length} Rejected Account${
+					effectiveSelectedIds.length === 1 ? "" : "s"
+				}?`}
+				description="Permanently deletes auth accounts, profiles, and uploaded ID photos for the selected unverified users. Verified or staff accounts are safely skipped. This cannot be undone."
+				actions={[
+					{
+						label: `Delete Accounts (${effectiveSelectedIds.length})`,
+						variant: "destructive",
+						loading: bulkDeleteUsersMutation.isPending,
+						onPress: () => void handleConfirmBulkDeleteAccounts(),
+					},
+					{
+						label: "Cancel",
+						variant: "outline",
+						onPress: () => {
+							if (!bulkDeleteUsersMutation.isPending) {
+								setBulkDeleteOpen(false);
+							}
+						},
+					},
+				]}
+			/>
+
+			{/* Single-Item Delete Account Confirmation */}
+			<MobileAlertSheet
+				open={Boolean(deleteTargetItem)}
+				onOpenChange={(nextOpen) => {
+					if (!nextOpen && !deleteUserMutation.isPending) {
+						setDeleteTargetItem(null);
+					}
+				}}
+				type="error"
+				title="Delete Rejected Account?"
+				description={`Permanently delete ${
+					deleteTargetItem?.profile?.username || "this user"
+				} (${
+					deleteTargetItem?.profile?.email ||
+					deleteTargetItem?.user_id ||
+					""
+				}) and their stored ID photo? This cannot be undone.`}
+				actions={[
+					{
+						label: "Delete Permanently",
+						variant: "destructive",
+						loading: deleteUserMutation.isPending,
+						onPress: () => void handleConfirmSingleDeleteAccount(),
+					},
+					{
+						label: "Cancel",
+						variant: "outline",
+						onPress: () => {
+							if (!deleteUserMutation.isPending) {
+								setDeleteTargetItem(null);
+							}
+						},
+					},
+				]}
 			/>
 		</View>
 	);

@@ -13,6 +13,8 @@ export type NeoBadgeVariant =
 	| "primary"
 	| "accent"
 	| "outline"
+	| "destructive"
+	| "warning"
 	| "green"
 	| "magenta"
 	| "cyan";
@@ -35,6 +37,8 @@ const variantContainerClasses: Record<NeoBadgeVariant, string> = {
 	primary: "bg-primary border-border",
 	accent: "bg-accent border-border",
 	outline: "bg-transparent border-border",
+	destructive: "bg-destructive border-border",
+	warning: "bg-neo-yellow border-border",
 	green: "bg-neo-green border-border",
 	magenta: "bg-neo-magenta border-border",
 	cyan: "bg-neo-cyan border-border",
@@ -45,6 +49,8 @@ const variantTextClasses: Record<NeoBadgeVariant, string> = {
 	primary: "text-primary-foreground",
 	accent: "text-accent-foreground",
 	outline: "text-foreground",
+	destructive: "text-destructive-foreground",
+	warning: "text-foreground",
 	green: "text-foreground",
 	magenta: "text-primary-foreground",
 	cyan: "text-foreground",

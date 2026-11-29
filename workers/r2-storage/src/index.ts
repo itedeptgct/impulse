@@ -97,6 +97,19 @@ async function deletePrefixFromBucket(
 	return deletedCount;
 }
 
+async function deleteUserObjectsFromBuckets(
+	env: Env,
+	userId: string,
+): Promise<number> {
+	const prefix = `${userId}/`;
+	const counts = await Promise.all([
+		deletePrefixFromBucket(env.AVATARS_BUCKET, prefix),
+		deletePrefixFromBucket(env.POST_MEDIA_BUCKET, prefix),
+		deletePrefixFromBucket(env.ID_DOCUMENTS_BUCKET, prefix),
+	]);
+	return counts.reduce((sum, n) => sum + n, 0);
+}
+
 export function createWorkerHandler(deps: WorkerDeps = {}) {
 	const fetchImpl = deps.fetchImpl ?? fetch;
 
@@ -420,15 +433,102 @@ export function createWorkerHandler(deps: WorkerDeps = {}) {
 						return jsonResponse({ error: "Unauthorized" }, 401);
 					}
 
-					const prefix = `${user.id}/`;
-					const counts = await Promise.all([
-						deletePrefixFromBucket(env.AVATARS_BUCKET, prefix),
-						deletePrefixFromBucket(env.POST_MEDIA_BUCKET, prefix),
-						deletePrefixFromBucket(env.ID_DOCUMENTS_BUCKET, prefix),
-					]);
-
-					const deletedCount = counts.reduce((sum, n) => sum + n, 0);
+					const deletedCount = await deleteUserObjectsFromBuckets(
+						env,
+						user.id,
+					);
 					return jsonResponse({ deletedCount });
+				}
+
+				// DELETE /admin/user-objects
+				if (
+					request.method === "DELETE" &&
+					pathname === "/admin/user-objects"
+				) {
+					const authHeader = request.headers.get("Authorization");
+					const user = await verifySupabaseUser(
+						authHeader,
+						env,
+						fetchImpl,
+					);
+					if (!user || !authHeader) {
+						return jsonResponse({ error: "Unauthorized" }, 401);
+					}
+
+					const admin = await isUserAdmin(
+						user.id,
+						authHeader,
+						env,
+						fetchImpl,
+					);
+					if (!admin) {
+						return jsonResponse({ error: "Forbidden" }, 403);
+					}
+
+					let body: { targetUserIds?: unknown };
+					try {
+						body = (await request.json()) as {
+							targetUserIds?: unknown;
+						};
+					} catch {
+						return jsonResponse(
+							{ error: "Invalid JSON body" },
+							400,
+						);
+					}
+
+					if (!body || !Array.isArray(body.targetUserIds)) {
+						return jsonResponse(
+							{ error: "Missing targetUserIds" },
+							400,
+						);
+					}
+
+					const seen = new Set<string>();
+					for (const raw of body.targetUserIds) {
+						if (typeof raw !== "string") continue;
+						const trimmed = raw.trim();
+						if (trimmed.length === 0) continue;
+						if (
+							trimmed.includes("/") ||
+							trimmed.includes("..") ||
+							trimmed.includes("\\") ||
+							trimmed.includes("\0")
+						) {
+							return jsonResponse(
+								{ error: "Invalid user ID" },
+								400,
+							);
+						}
+						seen.add(trimmed);
+					}
+
+					const uniqueUserIds = [...seen];
+					if (
+						uniqueUserIds.length === 0 ||
+						uniqueUserIds.length > 50
+					) {
+						return jsonResponse(
+							{
+								error: "targetUserIds must contain between 1 and 50 user IDs",
+							},
+							400,
+						);
+					}
+
+					const perUser: Record<string, number> = {};
+					let deletedCount = 0;
+
+					for (const userId of uniqueUserIds) {
+						const count = await deleteUserObjectsFromBuckets(
+							env,
+							userId,
+						);
+						perUser[userId] = count;
+						deletedCount += count;
+					}
+
+					return jsonResponse({ deletedCount, perUser });
 				}
 
 				return jsonResponse({ error: "Not Found" }, 404);

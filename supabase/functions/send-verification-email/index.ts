@@ -1,5 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+import { normalizeVerificationIds } from "./batch.ts";
+
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY =
 	Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -73,7 +75,7 @@ function buildVerificationEmail(params: {
 			You can now open the Impulse app and sign in with your account credentials.
 		</p>
 		<div style="margin-top:24px;padding-top:16px;border-top:2px solid #000000;font-size:12px;color:#4c4546;">
-			IMPULSE CAMPUS NETWORK
+			impulse.rocks
 		</div>
 	</div>
 </body>
@@ -124,7 +126,7 @@ function buildVerificationEmail(params: {
 			If you believe this was a mistake, please reach out to an Impulse administrator.
 		</p>
 		<div style="margin-top:24px;padding-top:16px;border-top:2px solid #000000;font-size:12px;color:#4c4546;">
-			IMPULSE CAMPUS NETWORK
+			impulse.rocks
 		</div>
 	</div>
 </body>
@@ -187,18 +189,26 @@ export async function handleSendVerificationEmail(
 		return jsonResponse({ error: "Invalid JSON payload" }, 400);
 	}
 
-	const verificationId =
-		typeof body.verificationId === "string"
-			? body.verificationId.trim()
-			: "";
+	let verificationIds: string[];
+	try {
+		verificationIds = normalizeVerificationIds(body, 50);
+	} catch (error) {
+		const message =
+			error instanceof Error ? error.message : "Invalid verificationIds";
+		return jsonResponse({ error: message }, 400);
+	}
+
 	const status = body.status;
 	const rejectionReason =
 		typeof body.rejectionReason === "string"
 			? body.rejectionReason.trim()
 			: null;
 
-	if (!verificationId) {
-		return jsonResponse({ error: "verificationId is required" }, 400);
+	if (verificationIds.length === 0) {
+		return jsonResponse(
+			{ error: "verificationId or verificationIds is required" },
+			400,
+		);
 	}
 
 	if (status !== "approved" && status !== "rejected") {
@@ -215,84 +225,217 @@ export async function handleSendVerificationEmail(
 		);
 	}
 
-	const { data: verification, error: verifErr } = await adminClient
+	const { data: verificationsData, error: verifErr } = await adminClient
 		.from("id_verifications")
 		.select("id, user_id, status, rejection_reason")
-		.eq("id", verificationId)
-		.maybeSingle();
+		.in("id", verificationIds);
 
-	if (verifErr || !verification) {
+	if (verifErr) {
+		return jsonResponse({ error: verifErr.message }, 500);
+	}
+
+	const foundVerifications = (verificationsData ?? []) as Array<{
+		id: string;
+		user_id: string;
+		status: string;
+		rejection_reason: string | null;
+	}>;
+
+	if (foundVerifications.length === 0) {
 		return jsonResponse({ error: "Verification record not found" }, 404);
 	}
 
-	const [authUserRes, profileRes, privateProfileRes] = await Promise.all([
-		adminClient.auth.admin.getUserById(verification.user_id),
-		adminClient
-			.from("profiles")
-			.select("display_name, username")
-			.eq("id", verification.user_id)
-			.maybeSingle(),
-		adminClient
-			.from("private_profiles")
-			.select("email")
-			.eq("user_id", verification.user_id)
-			.maybeSingle(),
-	]);
+	const verificationById = new Map(
+		foundVerifications.map((row) => [row.id, row]),
+	);
 
-	const recipientEmail =
-		authUserRes.data?.user?.email || privateProfileRes.data?.email || "";
-	if (!recipientEmail) {
-		return jsonResponse(
-			{ error: "No email address found for target user" },
-			400,
-		);
-	}
+	const uniqueUserIds = Array.from(
+		new Set(foundVerifications.map((row) => row.user_id)),
+	);
 
-	const recipientName =
-		profileRes.data?.display_name ||
-		profileRes.data?.username ||
-		recipientEmail.split("@")[0] ||
-		"Student";
+	const [profilesRes, privateProfilesRes, authUsersEntries] =
+		await Promise.all([
+			adminClient
+				.from("profiles")
+				.select("id, display_name, username")
+				.in("id", uniqueUserIds),
+			adminClient
+				.from("private_profiles")
+				.select("user_id, email")
+				.in("user_id", uniqueUserIds),
+			Promise.all(
+				uniqueUserIds.map(async (userId) => {
+					const res =
+						await adminClient.auth.admin.getUserById(userId);
+					return [userId, res.data?.user?.email ?? ""] as const;
+				}),
+			),
+		]);
 
-	const emailPayload = buildVerificationEmail({
-		recipientName,
-		status,
-		rejectionReason: rejectionReason ?? verification.rejection_reason,
-	});
+	const profileById = new Map(
+		(
+			(profilesRes.data ?? []) as Array<{
+				id: string;
+				display_name: string | null;
+				username: string | null;
+			}>
+		).map((p) => [p.id, p]),
+	);
 
-	const resendResponse = await fetch("https://api.resend.com/emails", {
-		method: "POST",
-		headers: {
-			Authorization: `Bearer ${RESEND_API_KEY}`,
-			"Content-Type": "application/json",
-		},
-		body: JSON.stringify({
+	const privateEmailByUserId = new Map(
+		(
+			(privateProfilesRes.data ?? []) as Array<{
+				user_id: string;
+				email: string | null;
+			}>
+		).map((p) => [p.user_id, p.email ?? ""]),
+	);
+
+	const authEmailByUserId = new Map(authUsersEntries);
+
+	const isSingleRequest = verificationIds.length === 1;
+	let failedCount = 0;
+
+	const emailsToSend: Array<{
+		from: string;
+		to: [string];
+		subject: string;
+		html: string;
+		text: string;
+	}> = [];
+
+	for (const verificationId of verificationIds) {
+		const verification = verificationById.get(verificationId);
+		if (!verification) {
+			failedCount += 1;
+			continue;
+		}
+
+		const recipientEmail =
+			authEmailByUserId.get(verification.user_id) ||
+			privateEmailByUserId.get(verification.user_id) ||
+			"";
+
+		if (!recipientEmail) {
+			if (isSingleRequest) {
+				return jsonResponse(
+					{ error: "No email address found for target user" },
+					400,
+				);
+			}
+			failedCount += 1;
+			continue;
+		}
+
+		const profile = profileById.get(verification.user_id);
+		const recipientName =
+			profile?.display_name ||
+			profile?.username ||
+			recipientEmail.split("@")[0] ||
+			"Student";
+
+		const emailPayload = buildVerificationEmail({
+			recipientName,
+			status,
+			rejectionReason: rejectionReason ?? verification.rejection_reason,
+		});
+
+		emailsToSend.push({
 			from: VERIFICATION_EMAIL_FROM,
 			to: [recipientEmail],
 			subject: emailPayload.subject,
 			html: emailPayload.html,
 			text: emailPayload.text,
-		}),
-	});
+		});
+	}
 
-	const resendData = await resendResponse.json().catch(() => ({}));
-	if (!resendResponse.ok) {
-		const errorMessage =
-			typeof (resendData as { message?: unknown }).message === "string"
-				? (resendData as { message: string }).message
-				: "Failed to send verification email";
+	if (emailsToSend.length === 0) {
 		return jsonResponse(
-			{ error: errorMessage },
-			resendResponse.status >= 400 && resendResponse.status < 600
-				? resendResponse.status
-				: 502,
+			{
+				success: true,
+				sentCount: 0,
+				failedCount,
+			},
+			200,
 		);
+	}
+
+	if (emailsToSend.length === 1) {
+		const resendResponse = await fetch("https://api.resend.com/emails", {
+			method: "POST",
+			headers: {
+				Authorization: `Bearer ${RESEND_API_KEY}`,
+				"Content-Type": "application/json",
+			},
+			body: JSON.stringify(emailsToSend[0]),
+		});
+
+		const resendData = await resendResponse.json().catch(() => ({}));
+		if (!resendResponse.ok) {
+			const errorMessage =
+				typeof (resendData as { message?: unknown }).message ===
+				"string"
+					? (resendData as { message: string }).message
+					: "Failed to send verification email";
+			return jsonResponse(
+				{ error: errorMessage },
+				resendResponse.status >= 400 && resendResponse.status < 600
+					? resendResponse.status
+					: 502,
+			);
+		}
+
+		return jsonResponse(
+			{
+				success: true,
+				sentCount: 1,
+				failedCount,
+				emailId: (resendData as { id?: string }).id ?? null,
+			},
+			200,
+		);
+	}
+
+	const RESEND_BATCH_CHUNK_SIZE = 50;
+	let sentCount = 0;
+
+	for (let i = 0; i < emailsToSend.length; i += RESEND_BATCH_CHUNK_SIZE) {
+		const chunk = emailsToSend.slice(i, i + RESEND_BATCH_CHUNK_SIZE);
+		const resendResponse = await fetch(
+			"https://api.resend.com/emails/batch",
+			{
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${RESEND_API_KEY}`,
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify(chunk),
+			},
+		);
+
+		const resendData = await resendResponse.json().catch(() => ({}));
+		if (!resendResponse.ok) {
+			const errorMessage =
+				typeof (resendData as { message?: unknown }).message ===
+				"string"
+					? (resendData as { message: string }).message
+					: "Failed to send batch verification emails";
+			return jsonResponse(
+				{ error: errorMessage },
+				resendResponse.status >= 400 && resendResponse.status < 600
+					? resendResponse.status
+					: 502,
+			);
+		}
+
+		sentCount += chunk.length;
 	}
 
 	return jsonResponse(
 		{
 			success: true,
-			emailId: (resendData as { id?: string }).id ?? null,
+			sentCount,
+			failedCount,
 		},
 		200,
 	);

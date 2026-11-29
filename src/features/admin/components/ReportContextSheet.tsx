@@ -29,7 +29,7 @@ import { useReportContext } from "@/features/moderation/hooks/useModeration";
 import type {
 	GroupedModerationReport,
 	ModerationActionRecord,
-	ModerationActionType,
+	ModerationAuditActionType,
 	ReportContextAuthor,
 	ReportContextComment,
 	ReportContextData,
@@ -50,7 +50,7 @@ const triggerHaptic = () => {
 };
 
 const ACTION_META: Record<
-	ModerationActionType,
+	ModerationAuditActionType,
 	{ label: string; containerClass: string; textClass: string }
 > = {
 	dismiss: {
@@ -77,6 +77,11 @@ const ACTION_META: Record<
 		label: "PURGED",
 		containerClass: "bg-destructive",
 		textClass: "text-primary-foreground",
+	},
+	lift_restriction: {
+		label: "RESTRICTION LIFTED",
+		containerClass: "bg-neo-green",
+		textClass: "text-foreground",
 	},
 };
 

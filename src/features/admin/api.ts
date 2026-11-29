@@ -2,19 +2,147 @@ import type { IdVerification, Profile, UserRole } from "@auth/types";
 import { getR2SignedDocumentUrl } from "@lib/r2-storage";
 import { supabase } from "@lib/supabase";
 
+import type { GuildId } from "@/features/guilds/types";
+import type {
+	AdminModerationAppeal,
+	ModerationActionRecord,
+	ModerationAppealStatus,
+	ModerationAuditActionType,
+	ReportReporter,
+	ReportTargetType,
+} from "@/features/moderation/types";
+import {
+	buildAppealOutcomeNotification,
+	buildRestrictionLiftedNotification,
+} from "@/features/moderation/utils/outcomes";
 import { fetchFeedPosts, normalizePostTags } from "@/features/posts/api";
-import type { Post } from "@/features/posts/types";
+import type { Post, PostAuthor } from "@/features/posts/types";
+import { buildPostSearchOrFilter } from "@/features/posts/utils/search-filter";
 
 import type {
+	AdminPostSortBy,
 	AdminPostVisibilityFilter,
 	AdminStats,
 	AdminUpdateUserPayload,
 	AdminUserItem,
+	AdminUserStatusFilter,
 	AdminVerificationItem,
+	BulkDeleteUsersResult,
+	PlatformSettings,
 	VerificationFilter,
+	VerificationIntakeMode,
 } from "./types";
+import {
+	canRestrictTarget,
+	filterAndSortAdminPosts,
+	isProfileRestricted,
+} from "./utils/filters";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const BATCH_CHUNK_SIZE = 50;
+const DEFAULT_AUTO_REJECT_REASON =
+	"New student verifications are currently paused. Please try again later.";
+
+const VERIFICATION_PROJECTION =
+	"id, user_id, document_url, status, rejection_reason, reviewed_by, reviewed_at, created_at, updated_at";
+const PROFILE_PROJECTION =
+	"id, username, display_name, avatar_url, role, guild, karma, restricted_until, created_at, updated_at";
+const ADMIN_POST_PROJECTION =
+	"id, author_id, title, content, visibility, guild, code_snippet, code_language, image_url, tags, post_type, event_date, event_location, upvotes_count, downvotes_count, comments_count, is_edited, created_at, updated_at, author:author_id(id, username, display_name, avatar_url, role, guild)";
+const LEGACY_ADMIN_POST_PROJECTION =
+	"id, author_id, title, content, visibility, guild, code_snippet, code_language, image_url, tags, upvotes_count, downvotes_count, comments_count, is_edited, created_at, updated_at, author:author_id(id, username, display_name, avatar_url, role, guild)";
 
 const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
+const UUID_REGEX =
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function sanitizePostgrestSearch(query: string): string {
+	return query
+		.trim()
+		.replace(/[,()"'{}]/g, " ")
+		.trim();
+}
+
+async function findMatchingProfileIds(
+	safeSearch: string,
+	includeEmail = false,
+): Promise<string[]> {
+	const [profilesRes, emailsRes] = await Promise.all([
+		supabase
+			.from("profiles")
+			.select("id")
+			.or(
+				`username.ilike.%${safeSearch}%,display_name.ilike.%${safeSearch}%`,
+			)
+			.limit(200),
+		includeEmail
+			? supabase
+					.from("private_profiles")
+					.select("user_id")
+					.ilike("email", `%${safeSearch}%`)
+					.limit(200)
+			: Promise.resolve({ data: [] as Array<{ user_id: string }> }),
+	]);
+
+	const ids = new Set<string>();
+	for (const row of (profilesRes.data || []) as Array<{ id: string }>) {
+		if (row.id) ids.add(row.id);
+	}
+	for (const row of (emailsRes.data || []) as Array<{ user_id: string }>) {
+		if (row.user_id) ids.add(row.user_id);
+	}
+	return Array.from(ids);
+}
+
+function unwrapSingle<T>(value: T | T[] | null | undefined): T | null {
+	if (Array.isArray(value)) {
+		return value[0] ?? null;
+	}
+	return value ?? null;
+}
+
+function chunkArray<T>(items: T[], size: number): T[][] {
+	const chunks: T[][] = [];
+	for (let i = 0; i < items.length; i += size) {
+		chunks.push(items.slice(i, i + size));
+	}
+	return chunks;
+}
+
+async function getCallerProfile(): Promise<{
+	id: string;
+	role: string | null;
+	guild: GuildId | null;
+}> {
+	const {
+		data: { user },
+	} = await supabase.auth.getUser();
+
+	if (!user) {
+		throw new Error("Authentication required.");
+	}
+
+	const { data: profile, error } = await supabase
+		.from("profiles")
+		.select("id, role, guild")
+		.eq("id", user.id)
+		.maybeSingle();
+
+	if (error) throw error;
+
+	const row = profile as {
+		id: string;
+		role?: string | null;
+		guild?: GuildId | null;
+	} | null;
+
+	return {
+		id: user.id,
+		role: row?.role ?? null,
+		guild: row?.guild ?? null,
+	};
+}
 
 export async function getDocumentPreviewUrl(filePath: string): Promise<string> {
 	if (!filePath) return "";
@@ -42,6 +170,69 @@ export async function getDocumentPreviewUrl(filePath: string): Promise<string> {
 	return "";
 }
 
+export async function fetchPlatformSettings(): Promise<PlatformSettings> {
+	const { data, error } = await supabase
+		.from("platform_settings")
+		.select(
+			"id, verification_intake_mode, auto_reject_reason, updated_by, updated_at",
+		)
+		.eq("id", 1)
+		.maybeSingle();
+
+	if (error) throw error;
+
+	if (!data) {
+		return {
+			id: 1,
+			verification_intake_mode: "manual",
+			auto_reject_reason: DEFAULT_AUTO_REJECT_REASON,
+			updated_by: null,
+			updated_at: new Date().toISOString(),
+		};
+	}
+
+	return data as PlatformSettings;
+}
+
+export async function updateVerificationIntakeMode(
+	mode: VerificationIntakeMode,
+	autoRejectReason?: string,
+): Promise<PlatformSettings> {
+	const {
+		data: { user },
+	} = await supabase.auth.getUser();
+
+	const updatePayload: {
+		verification_intake_mode: VerificationIntakeMode;
+		updated_by: string | null;
+		updated_at: string;
+		auto_reject_reason?: string;
+	} = {
+		verification_intake_mode: mode,
+		updated_by: user?.id ?? null,
+		updated_at: new Date().toISOString(),
+	};
+
+	if (autoRejectReason !== undefined) {
+		const trimmed = autoRejectReason.trim();
+		if (trimmed) {
+			updatePayload.auto_reject_reason = trimmed;
+		}
+	}
+
+	const { data, error } = await supabase
+		.from("platform_settings")
+		.update(updatePayload)
+		.eq("id", 1)
+		.select(
+			"id, verification_intake_mode, auto_reject_reason, updated_by, updated_at",
+		)
+		.single();
+
+	if (error) throw error;
+	return data as PlatformSettings;
+}
+
 export async function fetchAdminStats(): Promise<AdminStats> {
 	const { count: totalUsersCount, error: usersErr } = await supabase
 		.from("profiles")
@@ -49,7 +240,17 @@ export async function fetchAdminStats(): Promise<AdminStats> {
 
 	if (usersErr) throw usersErr;
 
-	const [pendingRes, approvedRes, rejectedRes, postsRes] = await Promise.all([
+	const nowIso = new Date().toISOString();
+
+	const [
+		pendingRes,
+		approvedRes,
+		rejectedRes,
+		postsRes,
+		openReportsRes,
+		pendingAppealsRes,
+		activeRestrictionsRes,
+	] = await Promise.all([
 		supabase
 			.from("id_verifications")
 			.select("*", { count: "exact", head: true })
@@ -63,6 +264,18 @@ export async function fetchAdminStats(): Promise<AdminStats> {
 			.select("*", { count: "exact", head: true })
 			.eq("status", "rejected"),
 		supabase.from("posts").select("*", { count: "exact", head: true }),
+		supabase
+			.from("reports")
+			.select("*", { count: "exact", head: true })
+			.eq("status", "open"),
+		supabase
+			.from("moderation_appeals")
+			.select("*", { count: "exact", head: true })
+			.eq("status", "pending"),
+		supabase
+			.from("profiles")
+			.select("*", { count: "exact", head: true })
+			.gt("restricted_until", nowIso),
 	]);
 
 	return {
@@ -71,13 +284,11 @@ export async function fetchAdminStats(): Promise<AdminStats> {
 		pendingVerifications: pendingRes.count || 0,
 		approvedVerifications: approvedRes.count || 0,
 		rejectedVerifications: rejectedRes.count || 0,
+		openReports: openReportsRes.count || 0,
+		pendingAppeals: pendingAppealsRes.count || 0,
+		activeRestrictions: activeRestrictionsRes.count || 0,
 	};
 }
-
-const VERIFICATION_PROJECTION =
-	"id, user_id, document_url, status, rejection_reason, reviewed_by, reviewed_at, created_at, updated_at";
-const PROFILE_PROJECTION =
-	"id, username, display_name, avatar_url, role, guild, karma, created_at, updated_at";
 
 export async function fetchAdminVerifications(
 	filter: VerificationFilter = "all",
@@ -85,20 +296,56 @@ export async function fetchAdminVerifications(
 	limit = 50,
 	offset = 0,
 ): Promise<AdminVerificationItem[]> {
-	let query = supabase
-		.from("id_verifications")
-		.select(VERIFICATION_PROJECTION)
-		.order("created_at", { ascending: false });
+	const trimmedSearch = search.trim();
+	const useLatestRpc = filter === "pending" || filter === "rejected";
 
-	if (filter !== "all") {
-		query = query.eq("status", filter);
+	let verifications: IdVerification[] = [];
+
+	if (useLatestRpc) {
+		const { data, error } = await supabase.rpc("get_latest_verifications", {
+			p_status: filter,
+			p_search: trimmedSearch,
+			p_limit: limit,
+			p_offset: offset,
+		});
+		if (error) throw error;
+		verifications = (data || []) as IdVerification[];
+	} else {
+		let query = supabase
+			.from("id_verifications")
+			.select(VERIFICATION_PROJECTION)
+			.order("created_at", { ascending: false });
+
+		if (filter !== "all") {
+			query = query.eq("status", filter);
+		}
+
+		if (trimmedSearch) {
+			const safeSearch = sanitizePostgrestSearch(trimmedSearch);
+			if (!safeSearch) return [];
+
+			const matchedUserIds = await findMatchingProfileIds(
+				safeSearch,
+				true,
+			);
+			if (UUID_REGEX.test(trimmedSearch)) {
+				matchedUserIds.push(trimmedSearch);
+			}
+
+			const uniqueMatchedUserIds = Array.from(new Set(matchedUserIds));
+			if (uniqueMatchedUserIds.length === 0) return [];
+
+			query = query.in("user_id", uniqueMatchedUserIds);
+		}
+
+		query = query.range(offset, offset + limit - 1);
+
+		const { data, error } = await query;
+		if (error) throw error;
+		verifications = (data || []) as IdVerification[];
 	}
 
-	query = query.range(offset, offset + limit - 1);
-
-	const { data: verifications, error } = await query;
-	if (error) throw error;
-	if (!verifications || verifications.length === 0) return [];
+	if (verifications.length === 0) return [];
 
 	const userIds = Array.from(new Set(verifications.map((v) => v.user_id)));
 	const [{ data: profiles, error: profErr }, { data: privateProfiles }] =
@@ -132,23 +379,11 @@ export async function fetchAdminVerifications(
 		]),
 	);
 
-	let items: AdminVerificationItem[] = verifications.map((v) => ({
+	return verifications.map((v) => ({
 		...v,
 		profile: profileMap.get(v.user_id) || null,
 		documentSignedUrl: null,
 	}));
-
-	if (search.trim()) {
-		const s = search.trim().toLowerCase();
-		items = items.filter((item) => {
-			const uname = item.profile?.username?.toLowerCase() || "";
-			const email = item.profile?.email?.toLowerCase() || "";
-			const uid = item.user_id.toLowerCase();
-			return uname.includes(s) || email.includes(s) || uid.includes(s);
-		});
-	}
-
-	return items;
 }
 
 async function notifyVerificationDecisionByEmail(
@@ -175,6 +410,41 @@ async function notifyVerificationDecisionByEmail(
 		}
 	} catch (err) {
 		console.warn(`Failed to send verification ${status} email:`, err);
+	}
+}
+
+async function notifyVerificationDecisionsByEmail(
+	verificationIds: string[],
+	status: "approved" | "rejected",
+	rejectionReason?: string,
+): Promise<void> {
+	const uniqueIds = Array.from(new Set(verificationIds.filter(Boolean)));
+	if (uniqueIds.length === 0) return;
+
+	for (const chunk of chunkArray(uniqueIds, BATCH_CHUNK_SIZE)) {
+		try {
+			const { error } = await supabase.functions.invoke(
+				"send-verification-email",
+				{
+					body: {
+						verificationIds: chunk,
+						status,
+						...(rejectionReason ? { rejectionReason } : {}),
+					},
+				},
+			);
+			if (error) {
+				console.warn(
+					`Failed to send batch verification ${status} emails:`,
+					error.message,
+				);
+			}
+		} catch (err) {
+			console.warn(
+				`Failed to send batch verification ${status} emails:`,
+				err,
+			);
+		}
 	}
 }
 
@@ -224,11 +494,101 @@ export async function rejectVerification(
 	);
 }
 
+export async function bulkApproveVerifications(
+	verificationIds: string[],
+	adminId: string,
+): Promise<{ approvedCount: number }> {
+	const uniqueIds = Array.from(new Set(verificationIds.filter(Boolean)));
+	if (uniqueIds.length === 0) {
+		return { approvedCount: 0 };
+	}
+
+	const now = new Date().toISOString();
+	const { data, error } = await supabase
+		.from("id_verifications")
+		.update({
+			status: "approved",
+			reviewed_by: adminId,
+			reviewed_at: now,
+			rejection_reason: null,
+			updated_at: now,
+		})
+		.in("id", uniqueIds)
+		.select("id");
+
+	if (error) throw error;
+
+	const approvedIds = (data || []).map((row: { id: string }) => row.id);
+	await notifyVerificationDecisionsByEmail(approvedIds, "approved");
+
+	return { approvedCount: approvedIds.length };
+}
+
+export async function bulkRejectVerifications(params: {
+	verificationIds: string[];
+	userIds: string[];
+	adminId: string;
+	reason: string;
+	deleteAccounts?: boolean;
+}): Promise<{ rejectedCount: number; deletedResult?: BulkDeleteUsersResult }> {
+	const uniqueVerificationIds = Array.from(
+		new Set(params.verificationIds.filter(Boolean)),
+	);
+	if (uniqueVerificationIds.length === 0) {
+		return { rejectedCount: 0 };
+	}
+
+	const now = new Date().toISOString();
+	const trimmedReason = params.reason.trim();
+
+	const { data, error } = await supabase
+		.from("id_verifications")
+		.update({
+			status: "rejected",
+			reviewed_by: params.adminId,
+			reviewed_at: now,
+			rejection_reason: trimmedReason,
+			updated_at: now,
+		})
+		.in("id", uniqueVerificationIds)
+		.select("id");
+
+	if (error) throw error;
+
+	const rejectedIds = (data || []).map((row: { id: string }) => row.id);
+
+	// Send batch rejection emails BEFORE any account deletion while email records still exist
+	await notifyVerificationDecisionsByEmail(
+		rejectedIds,
+		"rejected",
+		trimmedReason,
+	);
+
+	if (params.deleteAccounts) {
+		const uniqueUserIds = Array.from(
+			new Set(params.userIds.filter(Boolean)),
+		);
+		if (uniqueUserIds.length > 0) {
+			const deletedResult = await adminBulkDeleteUsers(
+				uniqueUserIds,
+				true,
+			);
+			return {
+				rejectedCount: rejectedIds.length,
+				deletedResult,
+			};
+		}
+	}
+
+	return { rejectedCount: rejectedIds.length };
+}
+
 export async function fetchAdminUsers(
 	search = "",
 	roleFilter?: string,
 	limit = 50,
 	offset = 0,
+	statusFilter: AdminUserStatusFilter = "all",
 ): Promise<AdminUserItem[]> {
 	let query = supabase
 		.from("profiles")
@@ -237,6 +597,10 @@ export async function fetchAdminUsers(
 
 	if (roleFilter && roleFilter !== "all") {
 		query = query.eq("role", roleFilter);
+	}
+
+	if (statusFilter === "restricted") {
+		query = query.gt("restricted_until", new Date().toISOString());
 	}
 
 	if (search.trim()) {
@@ -332,6 +696,188 @@ export async function updateUserRole(
 	if (error) throw error;
 }
 
+export async function restrictUserAccount(params: {
+	targetUserId: string;
+	duration: "24h" | "7d";
+	reason: string;
+	guild?: GuildId | null;
+}): Promise<void> {
+	const targetUserId = params.targetUserId?.trim();
+	const trimmedReason = params.reason?.trim();
+	if (!targetUserId) {
+		throw new Error("Target user ID is required.");
+	}
+	if (!trimmedReason) {
+		throw new Error("A reason is required to restrict a user.");
+	}
+
+	const caller = await getCallerProfile();
+
+	const { data: targetRow, error: targetErr } = await supabase
+		.from("profiles")
+		.select("id, username, role, guild")
+		.eq("id", targetUserId)
+		.maybeSingle();
+
+	if (targetErr) throw targetErr;
+	if (!targetRow) {
+		throw new Error("Target user not found.");
+	}
+
+	const target = targetRow as {
+		id: string;
+		username?: string | null;
+		role?: string | null;
+		guild?: GuildId | null;
+	};
+
+	if (!canRestrictTarget(caller, target)) {
+		throw new Error("You do not have permission to restrict this user.");
+	}
+
+	const now = new Date();
+	const durationMs = params.duration === "24h" ? DAY_MS : 7 * DAY_MS;
+	const restrictedUntil = new Date(now.getTime() + durationMs).toISOString();
+	const actionType =
+		params.duration === "24h"
+			? ("restrict_24h" as const)
+			: ("restrict_7d" as const);
+
+	const { error: updateErr } = await supabase
+		.from("profiles")
+		.update({
+			restricted_until: restrictedUntil,
+			updated_at: now.toISOString(),
+		})
+		.eq("id", targetUserId);
+
+	if (updateErr) throw updateErr;
+
+	const { data: actionRow, error: auditErr } = await supabase
+		.from("moderation_actions")
+		.insert({
+			actor_id: caller.id,
+			target_user_id: targetUserId,
+			target_type: "user",
+			target_id: targetUserId,
+			guild: params.guild ?? target.guild ?? null,
+			action: actionType,
+			moderator_note: trimmedReason,
+			public_explanation: trimmedReason,
+			report_ids: [],
+		})
+		.select("id")
+		.single();
+
+	if (auditErr) throw auditErr;
+
+	const actionId = (actionRow as { id: string }).id;
+	const durationLabel = params.duration === "24h" ? "24 hours" : "7 days";
+	try {
+		await supabase.rpc("notify_moderation_outcome", {
+			p_recipient_id: targetUserId,
+			p_title:
+				params.duration === "24h"
+					? "Posting Restricted (24 Hours)"
+					: "Posting Restricted (7 Days)",
+			p_body: `Your account has been restricted from posting and commenting for ${durationLabel}: ${trimmedReason}`,
+			p_post_id: null,
+			p_comment_id: null,
+			p_data: {
+				kind: "moderation_subject_outcome",
+				targetType: "user",
+				action: actionType,
+				actionId,
+				canAppeal: true,
+			},
+		});
+	} catch {
+		// Best-effort notification delivery
+	}
+}
+
+export async function liftUserRestriction(params: {
+	targetUserId: string;
+	note?: string;
+	guild?: GuildId | null;
+}): Promise<void> {
+	const targetUserId = params.targetUserId?.trim();
+	if (!targetUserId) {
+		throw new Error("Target user ID is required.");
+	}
+
+	const caller = await getCallerProfile();
+
+	const { data: targetRow, error: targetErr } = await supabase
+		.from("profiles")
+		.select("id, username, role, guild")
+		.eq("id", targetUserId)
+		.maybeSingle();
+
+	if (targetErr) throw targetErr;
+	if (!targetRow) {
+		throw new Error("Target user not found.");
+	}
+
+	const target = targetRow as {
+		id: string;
+		username?: string | null;
+		role?: string | null;
+		guild?: GuildId | null;
+	};
+
+	if (!canRestrictTarget(caller, target)) {
+		throw new Error(
+			"You do not have permission to lift this user's restriction.",
+		);
+	}
+
+	const nowIso = new Date().toISOString();
+	const trimmedNote = params.note?.trim() || null;
+
+	const { error: clearErr } = await supabase
+		.from("profiles")
+		.update({
+			restricted_until: null,
+			updated_at: nowIso,
+		})
+		.eq("id", targetUserId);
+
+	if (clearErr) throw clearErr;
+
+	const { error: auditErr } = await supabase
+		.from("moderation_actions")
+		.insert({
+			actor_id: caller.id,
+			target_user_id: targetUserId,
+			target_type: "user",
+			target_id: targetUserId,
+			guild: params.guild ?? target.guild ?? null,
+			action: "lift_restriction",
+			moderator_note: trimmedNote,
+			public_explanation: null,
+			report_ids: [],
+		});
+
+	if (auditErr) throw auditErr;
+
+	const notif = buildRestrictionLiftedNotification({
+		moderatorNote: trimmedNote,
+	});
+	try {
+		await supabase.rpc("notify_moderation_outcome", {
+			p_recipient_id: targetUserId,
+			p_title: notif.title,
+			p_body: notif.body,
+			p_post_id: null,
+			p_comment_id: null,
+			p_data: notif.data,
+		});
+	} catch {
+		// Best-effort notification delivery
+	}
+}
+
 export async function fetchAdminPosts(
 	search = "",
 	visibilityFilter: AdminPostVisibilityFilter = "all",
@@ -377,6 +923,516 @@ export async function fetchAdminPosts(
 	return posts;
 }
 
+export async function fetchAdminPostsPage(params: {
+	search?: string;
+	visibilityFilter?: AdminPostVisibilityFilter;
+	houseFilter?: GuildId | "all";
+	sortBy?: AdminPostSortBy;
+	limit?: number;
+	offset?: number;
+	callerRole?: string | null;
+	callerGuild?: GuildId | null;
+}): Promise<Post[]> {
+	const {
+		search = "",
+		visibilityFilter = "all",
+		houseFilter = "all",
+		sortBy = "newest",
+		limit = 25,
+		offset = 0,
+		callerRole = null,
+		callerGuild = null,
+	} = params;
+
+	if (callerRole === "house_mod" && !callerGuild) {
+		return [];
+	}
+
+	const effectiveHouseFilter: GuildId | "all" =
+		callerRole === "house_mod" ? (callerGuild as GuildId) : houseFilter;
+
+	const trimmedSearch = search.trim();
+	let searchOrFilter: string | null = null;
+	if (trimmedSearch) {
+		const baseFilter = buildPostSearchOrFilter(trimmedSearch);
+		const safeSearch = sanitizePostgrestSearch(trimmedSearch);
+		const matchedProfileIds = safeSearch
+			? await findMatchingProfileIds(safeSearch, false)
+			: [];
+		searchOrFilter =
+			matchedProfileIds.length > 0
+				? `${baseFilter},author_id.in.(${matchedProfileIds.join(",")})`
+				: baseFilter;
+	}
+
+	const buildQuery = (projection: string) => {
+		let query = supabase.from("posts").select(projection);
+
+		if (visibilityFilter !== "all") {
+			query = query.eq("visibility", visibilityFilter);
+		}
+
+		if (effectiveHouseFilter !== "all") {
+			query = query.eq("guild", effectiveHouseFilter);
+		}
+
+		if (searchOrFilter) {
+			query = query.or(searchOrFilter);
+		}
+
+		switch (sortBy) {
+			case "oldest":
+				query = query.order("created_at", { ascending: true });
+				break;
+			case "most_upvoted":
+				query = query
+					.order("upvotes_count", { ascending: false })
+					.order("created_at", { ascending: false });
+				break;
+			case "most_discussed":
+				query = query
+					.order("comments_count", { ascending: false })
+					.order("created_at", { ascending: false });
+				break;
+			default:
+				query = query.order("created_at", { ascending: false });
+				break;
+		}
+
+		return query.range(offset, offset + limit - 1);
+	};
+
+	let { data, error } = await buildQuery(ADMIN_POST_PROJECTION);
+
+	if (
+		error &&
+		(error.code === "42703" || error.message?.includes("post_type"))
+	) {
+		const retry = await buildQuery(LEGACY_ADMIN_POST_PROJECTION);
+		data = retry.data;
+		error = retry.error;
+	}
+
+	if (error) throw error;
+	if (!data || data.length === 0) return [];
+
+	const mappedPosts: Post[] = (
+		data as unknown as Array<
+			Omit<Post, "author" | "tags"> & {
+				tags?: string[] | string | null;
+				author?: PostAuthor | PostAuthor[] | null;
+			}
+		>
+	).map((item) => {
+		const authorObj = unwrapSingle(item.author);
+		return {
+			...item,
+			tags: normalizePostTags(item.tags),
+			author: authorObj || {
+				id: item.author_id,
+				username: "User",
+				display_name: "User",
+			},
+		} as Post;
+	});
+
+	return filterAndSortAdminPosts(mappedPosts, {
+		houseFilter: effectiveHouseFilter,
+		sortBy,
+		userRole: callerRole,
+		userGuild: callerGuild,
+	});
+}
+
+export async function bulkDeleteAdminPosts(
+	posts: Array<{ id: string; author_id: string; guild?: GuildId | null }>,
+	moderatorNote?: string,
+): Promise<{ deletedCount: number }> {
+	const seen = new Set<string>();
+	const uniquePosts: Array<{
+		id: string;
+		author_id: string;
+		guild?: GuildId | null;
+	}> = [];
+	for (const post of posts) {
+		if (!post?.id || seen.has(post.id)) continue;
+		seen.add(post.id);
+		uniquePosts.push(post);
+	}
+
+	if (uniquePosts.length === 0) {
+		return { deletedCount: 0 };
+	}
+
+	const {
+		data: { user },
+	} = await supabase.auth.getUser();
+	if (!user) {
+		throw new Error("Authentication required.");
+	}
+
+	const trimmedNote = moderatorNote?.trim() || null;
+	const auditRows = uniquePosts.map((post) => ({
+		actor_id: user.id,
+		target_user_id: post.author_id || null,
+		target_type: "post" as const,
+		target_id: post.id,
+		guild: post.guild ?? null,
+		action: "remove_content" as const,
+		moderator_note: trimmedNote,
+		public_explanation: null,
+		report_ids: [] as string[],
+	}));
+
+	// Insert audit rows BEFORE deleting posts so audit trail is never missing
+	const { error: auditError } = await supabase
+		.from("moderation_actions")
+		.insert(auditRows);
+
+	if (auditError) throw auditError;
+
+	const postIds = uniquePosts.map((p) => p.id);
+	const { data: deletedRows, error: deleteError } = await supabase
+		.from("posts")
+		.delete()
+		.in("id", postIds)
+		.select("id");
+
+	if (deleteError) throw deleteError;
+
+	return { deletedCount: deletedRows?.length ?? postIds.length };
+}
+
+export async function fetchAdminAppeals(
+	params: {
+		status?: ModerationAppealStatus | "all";
+		search?: string;
+		limit?: number;
+		offset?: number;
+	} = {},
+): Promise<AdminModerationAppeal[]> {
+	const { status = "all", search = "", limit = 25, offset = 0 } = params;
+
+	let query = supabase
+		.from("moderation_appeals")
+		.select(
+			"*, appellant:profiles!appellant_id(id, username, display_name, avatar_url, guild, role, restricted_until), reviewer:profiles!reviewed_by(id, username, display_name, avatar_url), action:moderation_actions!action_id(*, actor:profiles!actor_id(id, username, display_name, avatar_url), target_user:profiles!target_user_id(id, username, display_name, avatar_url))",
+		)
+		.order("created_at", { ascending: false });
+
+	if (status && status !== "all") {
+		query = query.eq("status", status);
+	}
+
+	const trimmedSearch = search.trim();
+	if (trimmedSearch) {
+		const safeSearch = sanitizePostgrestSearch(trimmedSearch);
+		if (!safeSearch) return [];
+
+		const [matchedProfileIds, matchedActionsRes] = await Promise.all([
+			findMatchingProfileIds(safeSearch, false),
+			supabase
+				.from("moderation_actions")
+				.select("id")
+				.or(
+					`action.ilike.%${safeSearch}%,moderator_note.ilike.%${safeSearch}%,public_explanation.ilike.%${safeSearch}%`,
+				)
+				.limit(200),
+		]);
+
+		const matchedActionIds = (
+			(matchedActionsRes.data || []) as Array<{ id: string }>
+		)
+			.map((row) => row.id)
+			.filter(Boolean);
+
+		const orClauses = [
+			`reason.ilike.%${safeSearch}%`,
+			`review_note.ilike.%${safeSearch}%`,
+		];
+		if (matchedProfileIds.length > 0) {
+			orClauses.push(`appellant_id.in.(${matchedProfileIds.join(",")})`);
+		}
+		if (matchedActionIds.length > 0) {
+			orClauses.push(`action_id.in.(${matchedActionIds.join(",")})`);
+		}
+		query = query.or(orClauses.join(","));
+	}
+
+	query = query.range(offset, offset + limit - 1);
+
+	const { data, error } = await query;
+	if (error) throw error;
+	if (!data || data.length === 0) return [];
+
+	type RawAction = ModerationActionRecord & {
+		actor?: ReportReporter | ReportReporter[] | null;
+		target_user?: ReportReporter | ReportReporter[] | null;
+	};
+	type RawAppeal = Omit<
+		AdminModerationAppeal,
+		"appellant" | "reviewer" | "action"
+	> & {
+		appellant?:
+			| AdminModerationAppeal["appellant"]
+			| NonNullable<AdminModerationAppeal["appellant"]>[]
+			| null;
+		reviewer?: ReportReporter | ReportReporter[] | null;
+		action?: RawAction | RawAction[] | null;
+	};
+
+	return (data as RawAppeal[]).map((row) => {
+		const rawAction = unwrapSingle(row.action);
+		const normalizedAction: ModerationActionRecord | null = rawAction
+			? {
+					...rawAction,
+					actor: unwrapSingle(rawAction.actor),
+					target_user: unwrapSingle(rawAction.target_user),
+				}
+			: null;
+
+		return {
+			...row,
+			appellant: unwrapSingle(row.appellant),
+			reviewer: unwrapSingle(row.reviewer),
+			action: normalizedAction,
+		};
+	});
+}
+
+export async function fetchPendingAppealsCount(): Promise<number> {
+	const { count, error } = await supabase
+		.from("moderation_appeals")
+		.select("*", { count: "exact", head: true })
+		.eq("status", "pending");
+
+	if (error) throw error;
+	return count || 0;
+}
+
+export async function reviewModerationAppeal(params: {
+	appealId: string;
+	decision: "approved" | "rejected";
+	reviewNote?: string;
+}): Promise<{ restrictionLifted: boolean }> {
+	const appealId = params.appealId?.trim();
+	if (!appealId) {
+		throw new Error("Appeal ID is required.");
+	}
+
+	const {
+		data: { user },
+	} = await supabase.auth.getUser();
+	if (!user) {
+		throw new Error("Authentication required.");
+	}
+
+	const { data: appealData, error: fetchError } = await supabase
+		.from("moderation_appeals")
+		.select(
+			"id, action_id, appellant_id, status, action:moderation_actions!action_id(id, action, target_user_id, guild)",
+		)
+		.eq("id", appealId)
+		.single();
+
+	if (fetchError || !appealData) {
+		throw fetchError || new Error("Appeal not found.");
+	}
+
+	type LinkedAction = {
+		id: string;
+		action: ModerationAuditActionType;
+		target_user_id: string | null;
+		guild?: GuildId | null;
+	};
+	const appealRow = appealData as {
+		id: string;
+		action_id: string;
+		appellant_id: string;
+		status: ModerationAppealStatus;
+		action?: LinkedAction | LinkedAction[] | null;
+	};
+
+	if (appealRow.status !== "pending") {
+		throw new Error("This appeal has already been reviewed.");
+	}
+
+	const trimmedNote = params.reviewNote?.trim() || null;
+	const nowIso = new Date().toISOString();
+
+	const { data: updatedRows, error: updateError } = await supabase
+		.from("moderation_appeals")
+		.update({
+			status: params.decision,
+			reviewed_by: user.id,
+			review_note: trimmedNote,
+			reviewed_at: nowIso,
+		})
+		.eq("id", appealId)
+		.eq("status", "pending")
+		.select("id");
+
+	if (updateError) throw updateError;
+	if (!updatedRows || updatedRows.length === 0) {
+		throw new Error("This appeal has already been reviewed.");
+	}
+
+	const linkedAction = unwrapSingle(appealRow.action);
+	let restrictionLifted = false;
+
+	if (
+		params.decision === "approved" &&
+		linkedAction &&
+		(linkedAction.action === "restrict_24h" ||
+			linkedAction.action === "restrict_7d")
+	) {
+		const targetUserId =
+			linkedAction.target_user_id || appealRow.appellant_id;
+
+		const { data: appellantProfile, error: appellantProfileError } =
+			await supabase
+				.from("profiles")
+				.select("restricted_until")
+				.eq("id", targetUserId)
+				.maybeSingle();
+
+		if (appellantProfileError) throw appellantProfileError;
+
+		const currentRestrictedUntil = (
+			appellantProfile as { restricted_until?: string | null } | null
+		)?.restricted_until;
+
+		if (isProfileRestricted(currentRestrictedUntil)) {
+			const { error: clearErr } = await supabase
+				.from("profiles")
+				.update({
+					restricted_until: null,
+					updated_at: nowIso,
+				})
+				.eq("id", targetUserId);
+
+			if (clearErr) throw clearErr;
+
+			const { error: auditErr } = await supabase
+				.from("moderation_actions")
+				.insert({
+					actor_id: user.id,
+					target_user_id: targetUserId,
+					target_type: "user",
+					target_id: targetUserId,
+					guild: linkedAction.guild ?? null,
+					action: "lift_restriction",
+					moderator_note: trimmedNote
+						? `Appeal approved: ${trimmedNote}`
+						: "Restriction lifted via approved moderation appeal.",
+					public_explanation: null,
+					report_ids: [],
+				});
+
+			if (auditErr) throw auditErr;
+			restrictionLifted = true;
+		}
+	}
+
+	const notif = buildAppealOutcomeNotification({
+		decision: params.decision,
+		reviewNote: trimmedNote,
+		restrictionLifted,
+	});
+
+	try {
+		await supabase.rpc("notify_moderation_outcome", {
+			p_recipient_id: appealRow.appellant_id,
+			p_title: notif.title,
+			p_body: notif.body,
+			p_post_id: null,
+			p_comment_id: null,
+			p_data: notif.data,
+		});
+	} catch {
+		// Best-effort notification delivery
+	}
+
+	return { restrictionLifted };
+}
+
+export async function fetchAdminAuditLog(
+	params: {
+		action?: ModerationAuditActionType | "all";
+		targetType?: ReportTargetType | "user" | "all";
+		search?: string;
+		limit?: number;
+		offset?: number;
+	} = {},
+): Promise<ModerationActionRecord[]> {
+	const {
+		action = "all",
+		targetType = "all",
+		search = "",
+		limit = 25,
+		offset = 0,
+	} = params;
+
+	let query = supabase
+		.from("moderation_actions")
+		.select(
+			"*, actor:profiles!actor_id(id, username, display_name, avatar_url), target_user:profiles!target_user_id(id, username, display_name, avatar_url)",
+		)
+		.order("created_at", { ascending: false });
+
+	if (action && action !== "all") {
+		query = query.eq("action", action);
+	}
+
+	if (targetType && targetType !== "all") {
+		query = query.eq("target_type", targetType);
+	}
+
+	const trimmedSearch = search.trim();
+	if (trimmedSearch) {
+		const safeSearch = sanitizePostgrestSearch(trimmedSearch);
+		if (!safeSearch) return [];
+
+		const matchedProfileIds = await findMatchingProfileIds(
+			safeSearch,
+			false,
+		);
+		const orClauses = [
+			`action.ilike.%${safeSearch}%`,
+			`moderator_note.ilike.%${safeSearch}%`,
+			`public_explanation.ilike.%${safeSearch}%`,
+		];
+		if (UUID_REGEX.test(trimmedSearch)) {
+			orClauses.push(`target_id.eq.${trimmedSearch}`);
+		}
+		if (matchedProfileIds.length > 0) {
+			const idList = matchedProfileIds.join(",");
+			orClauses.push(`actor_id.in.(${idList})`);
+			orClauses.push(`target_user_id.in.(${idList})`);
+		}
+		query = query.or(orClauses.join(","));
+	}
+
+	query = query.range(offset, offset + limit - 1);
+
+	const { data, error } = await query;
+	if (error) throw error;
+	if (!data || data.length === 0) return [];
+
+	return (
+		data as Array<
+			Omit<ModerationActionRecord, "actor" | "target_user"> & {
+				actor?: ReportReporter | ReportReporter[] | null;
+				target_user?: ReportReporter | ReportReporter[] | null;
+			}
+		>
+	).map((row) => ({
+		...row,
+		actor: unwrapSingle(row.actor),
+		target_user: unwrapSingle(row.target_user),
+	}));
+}
+
 async function extractFunctionErrorMessage(
 	error: unknown,
 	fallback: string,
@@ -403,7 +1459,10 @@ async function extractFunctionErrorMessage(
 	return fallback;
 }
 
-export async function adminDeleteUser(targetUserId: string): Promise<void> {
+export async function adminDeleteUser(
+	targetUserId: string,
+	options?: { onlyUnverified?: boolean },
+): Promise<void> {
 	if (!targetUserId) {
 		throw new Error("Target user ID is required");
 	}
@@ -414,6 +1473,7 @@ export async function adminDeleteUser(targetUserId: string): Promise<void> {
 			body: {
 				action: "delete_user",
 				targetUserId,
+				...(options?.onlyUnverified ? { onlyUnverified: true } : {}),
 			},
 		},
 	);
@@ -429,6 +1489,80 @@ export async function adminDeleteUser(targetUserId: string): Promise<void> {
 	if (!data?.success) {
 		throw new Error(data?.error || "Failed to delete user");
 	}
+}
+
+export async function adminBulkDeleteUsers(
+	targetUserIds: string[],
+	onlyUnverified = false,
+): Promise<BulkDeleteUsersResult> {
+	const uniqueIds = Array.from(
+		new Set(
+			targetUserIds
+				.map((id) => (typeof id === "string" ? id.trim() : ""))
+				.filter(Boolean),
+		),
+	);
+
+	if (uniqueIds.length === 0) {
+		return {
+			success: true,
+			deletedIds: [],
+			skippedIds: [],
+			failed: [],
+			r2Warnings: [],
+		};
+	}
+
+	const deletedIds: string[] = [];
+	const skippedIds: string[] = [];
+	const failed: Array<{ userId: string; error: string }> = [];
+	const r2Warnings: string[] = [];
+
+	for (const chunk of chunkArray(uniqueIds, BATCH_CHUNK_SIZE)) {
+		const { data, error } = await supabase.functions.invoke(
+			"admin-user-actions",
+			{
+				body: {
+					action: "bulk_delete_users",
+					targetUserIds: chunk,
+					onlyUnverified,
+				},
+			},
+		);
+
+		if (error) {
+			const message = await extractFunctionErrorMessage(
+				error,
+				"Failed to bulk delete users",
+			);
+			throw new Error(message);
+		}
+
+		if (!data?.success) {
+			throw new Error(data?.error || "Failed to bulk delete users");
+		}
+
+		if (Array.isArray(data.deletedIds)) {
+			deletedIds.push(...data.deletedIds);
+		}
+		if (Array.isArray(data.skippedIds)) {
+			skippedIds.push(...data.skippedIds);
+		}
+		if (Array.isArray(data.failed)) {
+			failed.push(...data.failed);
+		}
+		if (Array.isArray(data.r2Warnings)) {
+			r2Warnings.push(...data.r2Warnings);
+		}
+	}
+
+	return {
+		success: true,
+		deletedIds,
+		skippedIds,
+		failed,
+		r2Warnings,
+	};
 }
 
 export async function adminUpdateUserAccount(

@@ -1,8 +1,11 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+import { partitionBulkDeleteTargets, purgeUsersFromR2 } from "./bulk-guards.ts";
+
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY =
 	Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const R2_WORKER_URL = Deno.env.get("R2_WORKER_URL") ?? "";
 
 const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
@@ -85,6 +88,7 @@ export async function handleAdminUserActions(
 	}
 
 	const action = body.action;
+	const normalizedAuthHeader = `Bearer ${jwt}`;
 
 	if (action === "delete_user") {
 		const targetUserId = body.targetUserId;
@@ -100,6 +104,57 @@ export async function handleAdminUserActions(
 			);
 		}
 
+		const { data: targetProfile, error: targetProfileError } =
+			await adminClient
+				.from("profiles")
+				.select("username, role")
+				.eq("id", trimmedTargetId)
+				.maybeSingle();
+
+		if (targetProfileError) {
+			return jsonResponse({ error: targetProfileError.message }, 500);
+		}
+
+		if (
+			targetProfile?.username?.trim().toLowerCase() === "hausmaster" ||
+			targetProfile?.role === "admin"
+		) {
+			return jsonResponse(
+				{ error: "Cannot delete protected administrator accounts" },
+				403,
+			);
+		}
+
+		const onlyUnverified = body.onlyUnverified === true;
+		if (onlyUnverified) {
+			const { data: approvedRows, error: approvedError } =
+				await adminClient
+					.from("id_verifications")
+					.select("id")
+					.eq("user_id", trimmedTargetId)
+					.eq("status", "approved")
+					.limit(1);
+
+			if (approvedError) {
+				return jsonResponse({ error: approvedError.message }, 500);
+			}
+
+			if (approvedRows && approvedRows.length > 0) {
+				return jsonResponse(
+					{
+						error: "Cannot delete an account with an approved verification",
+					},
+					409,
+				);
+			}
+		}
+
+		const r2Result = await purgeUsersFromR2({
+			targetUserIds: [trimmedTargetId],
+			authHeader: normalizedAuthHeader,
+			r2WorkerUrl: R2_WORKER_URL,
+		});
+
 		const { error: deleteError } =
 			await adminClient.auth.admin.deleteUser(trimmedTargetId);
 		if (deleteError) {
@@ -110,7 +165,121 @@ export async function handleAdminUserActions(
 			);
 		}
 
-		return jsonResponse({ success: true }, 200);
+		return jsonResponse(
+			{
+				success: true,
+				...(r2Result.warning ? { r2Warning: r2Result.warning } : {}),
+			},
+			200,
+		);
+	}
+
+	if (action === "bulk_delete_users") {
+		const rawTargetUserIds = body.targetUserIds;
+		if (!Array.isArray(rawTargetUserIds)) {
+			return jsonResponse(
+				{ error: "targetUserIds must be an array" },
+				400,
+			);
+		}
+
+		const seenIds = new Set<string>();
+		const requestedIds: string[] = [];
+		for (const rawId of rawTargetUserIds) {
+			if (typeof rawId !== "string") continue;
+			const trimmed = rawId.trim();
+			if (!trimmed || seenIds.has(trimmed)) continue;
+			seenIds.add(trimmed);
+			requestedIds.push(trimmed);
+		}
+
+		if (requestedIds.length === 0 || requestedIds.length > 50) {
+			return jsonResponse(
+				{
+					error: "targetUserIds must contain between 1 and 50 user IDs",
+				},
+				400,
+			);
+		}
+
+		const onlyUnverified = body.onlyUnverified === true;
+
+		const { data: profilesData, error: profilesError } = await adminClient
+			.from("profiles")
+			.select("id, username, role")
+			.in("id", requestedIds);
+
+		if (profilesError) {
+			return jsonResponse({ error: profilesError.message }, 500);
+		}
+
+		let approvedUserIds = new Set<string>();
+		if (onlyUnverified) {
+			const { data: approvedRows, error: approvedError } =
+				await adminClient
+					.from("id_verifications")
+					.select("user_id")
+					.in("user_id", requestedIds)
+					.eq("status", "approved");
+
+			if (approvedError) {
+				return jsonResponse({ error: approvedError.message }, 500);
+			}
+
+			approvedUserIds = new Set(
+				(approvedRows ?? []).map(
+					(row: { user_id: string }) => row.user_id,
+				),
+			);
+		}
+
+		const { eligibleIds, skippedIds } = partitionBulkDeleteTargets({
+			callerId,
+			requestedIds,
+			profiles: (profilesData ?? []) as Array<{
+				id: string;
+				username?: string | null;
+				role?: string | null;
+			}>,
+			approvedUserIds,
+			onlyUnverified,
+		});
+
+		const r2Warnings: string[] = [];
+		if (eligibleIds.length > 0) {
+			const r2Result = await purgeUsersFromR2({
+				targetUserIds: eligibleIds,
+				authHeader: normalizedAuthHeader,
+				r2WorkerUrl: R2_WORKER_URL,
+			});
+			if (r2Result.warning) {
+				r2Warnings.push(r2Result.warning);
+			}
+		}
+
+		const deletedIds: string[] = [];
+		const failed: Array<{ userId: string; error: string }> = [];
+
+		for (const userId of eligibleIds) {
+			const { error: deleteError } =
+				await adminClient.auth.admin.deleteUser(userId);
+			if (deleteError) {
+				failed.push({ userId, error: deleteError.message });
+			} else {
+				deletedIds.push(userId);
+			}
+		}
+
+		return jsonResponse(
+			{
+				success: true,
+				deletedIds,
+				skippedIds,
+				failed,
+				r2Warnings,
+			},
+			200,
+		);
 	}
 
 	if (action === "update_user" || action === "update_user_account") {

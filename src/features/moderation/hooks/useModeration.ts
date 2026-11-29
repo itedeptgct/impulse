@@ -67,6 +67,12 @@ export function useResolveReport() {
 				queryKey: ["admin", "posts"],
 			});
 			void queryClient.invalidateQueries({
+				queryKey: ["admin", "audit"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "stats"],
+			});
+			void queryClient.invalidateQueries({
 				queryKey: ["posts"],
 			});
 			void queryClient.invalidateQueries({
@@ -112,6 +118,12 @@ export function useBulkDismissReports() {
 			});
 			void queryClient.invalidateQueries({
 				queryKey: ["moderation", "context"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "audit"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "stats"],
 			});
 			void queryClient.invalidateQueries({
 				queryKey: ["notifications"],

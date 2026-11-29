@@ -1,9 +1,12 @@
+import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import {
 	AlertCircle,
 	CheckCircle2,
+	CheckSquare,
 	ExternalLink,
 	RotateCw,
+	Square,
 	User,
 	X,
 	XCircle,
@@ -33,7 +36,11 @@ export interface DocumentInspectorModalProps {
 	open: boolean;
 	onClose: () => void;
 	onApprove: (id: string) => Promise<void>;
-	onReject: (id: string, reason: string) => Promise<void>;
+	onReject: (
+		id: string,
+		reason: string,
+		options?: { deleteAccount?: boolean },
+	) => Promise<void>;
 	isProcessing: boolean;
 }
 
@@ -57,6 +64,7 @@ export function DocumentInspectorModal({
 	const [isRejecting, setIsRejecting] = useState(false);
 	const [rejectReason, setRejectReason] = useState("");
 	const [rejectError, setRejectError] = useState<string | null>(null);
+	const [deleteAccount, setDeleteAccount] = useState(false);
 	const [fetchedUrl, setFetchedUrl] = useState<string | null>(null);
 	const [hasLoadedUrl, setHasLoadedUrl] = useState(false);
 
@@ -72,6 +80,7 @@ export function DocumentInspectorModal({
 			setIsRejecting(false);
 			setRejectReason("");
 			setRejectError(null);
+			setDeleteAccount(false);
 			setFetchedUrl(null);
 			setHasLoadedUrl(false);
 		}
@@ -110,7 +119,10 @@ export function DocumentInspectorModal({
 		}
 	};
 
+	const isPending = item.status === "pending";
+
 	const handleConfirmReject = async () => {
+		if (!isPending) return;
 		if (!rejectReason.trim()) {
 			setRejectError(
 				"Please provide a reason for rejecting this document.",
@@ -118,9 +130,10 @@ export function DocumentInspectorModal({
 			return;
 		}
 		setRejectError(null);
-		await onReject(item.id, rejectReason.trim());
+		await onReject(item.id, rejectReason.trim(), { deleteAccount });
 		setIsRejecting(false);
 		setRejectReason("");
+		setDeleteAccount(false);
 		onClose();
 	};
 
@@ -133,6 +146,7 @@ export function DocumentInspectorModal({
 		setIsRejecting(false);
 		setRejectReason("");
 		setRejectError(null);
+		setDeleteAccount(false);
 		onClose();
 	};
 
@@ -312,7 +326,7 @@ export function DocumentInspectorModal({
 								</View>
 							)}
 
-						{isRejecting && (
+						{isRejecting && isPending && (
 							<NeoCard className="mt-4 border-destructive bg-card p-4">
 								<Text className="font-display text-sm tracking-tight text-foreground uppercase">
 									Reason for Rejection
@@ -351,11 +365,71 @@ export function DocumentInspectorModal({
 										{rejectError}
 									</Text>
 								)}
+
+								<Pressable
+									onPress={() => {
+										if (Platform.OS !== "web") {
+											Haptics.impactAsync(
+												Haptics.ImpactFeedbackStyle
+													.Light,
+											).catch(() => {});
+										}
+										setDeleteAccount((prev) => !prev);
+									}}
+									accessibilityRole="checkbox"
+									accessibilityState={{
+										checked: deleteAccount,
+									}}
+									className={`mt-3 flex-row items-start gap-2.5 rounded-none border-2 p-3 ${
+										deleteAccount
+											? "border-destructive bg-destructive/15"
+											: "border-border bg-background"
+									}`}>
+									<View className="mt-0.5">
+										{deleteAccount ? (
+											<CheckSquare
+												size={16}
+												color="#ff2a00"
+												strokeWidth={2.5}
+											/>
+										) : (
+											<Square
+												size={16}
+												color="#000000"
+												strokeWidth={2.5}
+											/>
+										)}
+									</View>
+									<View className="flex-1">
+										<Text
+											className={`font-bold text-xs ${
+												deleteAccount
+													? "text-destructive"
+													: "text-foreground"
+											}`}>
+											Also permanently delete user account
+											&amp; ID photo
+										</Text>
+										{deleteAccount && (
+											<Text className="mt-1 font-mono text-[11px] leading-relaxed text-destructive">
+												WARNING: Sends the rejection
+												email, then permanently deletes
+												this account, profile, and
+												uploaded ID image. This cannot
+												be undone.
+											</Text>
+										)}
+									</View>
+								</Pressable>
+
 								<View className="mt-3 flex-row justify-end gap-2">
 									<NeoButton
 										size="sm"
 										variant="outline"
-										onPress={() => setIsRejecting(false)}>
+										onPress={() => {
+											setIsRejecting(false);
+											setDeleteAccount(false);
+										}}>
 										Cancel
 									</NeoButton>
 									<NeoButton
@@ -364,7 +438,9 @@ export function DocumentInspectorModal({
 										loading={isProcessing}
 										textClassName="text-primary-foreground font-bold"
 										onPress={handleConfirmReject}>
-										Confirm Rejection
+										{deleteAccount
+											? "Reject & Delete"
+											: "Confirm Rejection"}
 									</NeoButton>
 								</View>
 							</NeoCard>
@@ -378,10 +454,7 @@ export function DocumentInspectorModal({
 									size="lg"
 									variant="destructive"
 									className="flex-1"
-									disabled={
-										isProcessing ||
-										item.status === "approved"
-									}
+									disabled={isProcessing || !isPending}
 									startContent={
 										<XCircle
 											size={16}
@@ -420,7 +493,10 @@ export function DocumentInspectorModal({
 								size="md"
 								variant="outline"
 								className="w-full"
-								onPress={() => setIsRejecting(false)}>
+								onPress={() => {
+									setIsRejecting(false);
+									setDeleteAccount(false);
+								}}>
 								Back to Inspection
 							</NeoButton>
 						)}

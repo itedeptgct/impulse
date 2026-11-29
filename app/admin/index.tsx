@@ -5,6 +5,8 @@ import {
 	FileCheck,
 	FileText,
 	Flag,
+	Scale,
+	ScrollText,
 	Users,
 } from "lucide-react-native";
 import { useState } from "react";
@@ -12,17 +14,24 @@ import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NeoButton } from "@/components/ui";
+import { AdminAppealsQueue } from "@/features/admin/components/AdminAppealsQueue";
+import { AdminAuditLog } from "@/features/admin/components/AdminAuditLog";
 import { AdminHeader } from "@/features/admin/components/AdminHeader";
 import { AdminPostDirectory } from "@/features/admin/components/AdminPostDirectory";
 import { AdminReportsQueue } from "@/features/admin/components/AdminReportsQueue";
 import { AdminSkeleton } from "@/features/admin/components/AdminSkeleton";
-import { AdminStatsGrid } from "@/features/admin/components/AdminStatsGrid";
+import {
+	type AdminSection,
+	AdminStatsGrid,
+} from "@/features/admin/components/AdminStatsGrid";
 import { AdminUserDirectory } from "@/features/admin/components/AdminUserDirectory";
 import { AdminVerificationDesk } from "@/features/admin/components/AdminVerificationDesk";
-import { useAdminStats } from "@/features/admin/hooks/useAdmin";
+import {
+	useAdminStats,
+	usePendingAppealsCount,
+} from "@/features/admin/hooks/useAdmin";
+import type { AdminUserStatusFilter } from "@/features/admin/types";
 import { useModerationReports } from "@/features/moderation/hooks/useModeration";
-
-type AdminSection = "queue" | "reports" | "posts" | "stats" | "directory";
 
 export default function AdminScreen() {
 	const insets = useSafeAreaInsets();
@@ -33,8 +42,10 @@ export default function AdminScreen() {
 	const isAdmin = role === "admin";
 
 	const [activeSection, setActiveSection] = useState<AdminSection>(
-		isHouseMod ? "reports" : "queue",
+		isAdmin ? "queue" : "reports",
 	);
+	const [userDirectoryStatusFilter, setUserDirectoryStatusFilter] =
+		useState<AdminUserStatusFilter>("all");
 
 	const {
 		data: stats,
@@ -49,15 +60,42 @@ export default function AdminScreen() {
 		isFetching: isReportsFetching,
 	} = useModerationReports("open");
 
+	const {
+		data: pendingAppealsCount = 0,
+		refetch: refetchAppealsCount,
+		isFetching: isAppealsFetching,
+	} = usePendingAppealsCount();
+
 	const pendingReportsCount = (openReports || []).filter((r) =>
 		isHouseMod && profile?.guild ? r.guild === profile.guild : true,
 	).length;
 
 	const handleRefresh = async () => {
-		await Promise.all([refetchStats(), refetchReports()]);
+		await Promise.all([
+			refetchStats(),
+			refetchReports(),
+			refetchAppealsCount(),
+		]);
 	};
 
-	const isRefreshing = isStatsFetching || isReportsFetching;
+	const handleNavigateFromStats = (
+		section: AdminSection,
+		options?: { userStatusFilter?: AdminUserStatusFilter },
+	) => {
+		if (section === "queue" && !isAdmin) return;
+		if ((section === "stats" || section === "directory") && isHouseMod) {
+			return;
+		}
+		if (section === "directory") {
+			setUserDirectoryStatusFilter(
+				options?.userStatusFilter ?? "restricted",
+			);
+		}
+		setActiveSection(section);
+	};
+
+	const isRefreshing =
+		isStatsFetching || isReportsFetching || isAppealsFetching;
 
 	if (isStatsLoading && !stats && !isHouseMod) {
 		return <AdminSkeleton />;
@@ -184,6 +222,47 @@ export default function AdminScreen() {
 						<NeoButton
 							size="sm"
 							variant={
+								activeSection === "appeals"
+									? "primary"
+									: "outline"
+							}
+							onPress={() => setActiveSection("appeals")}
+							startContent={
+								<Scale
+									size={14}
+									color={
+										activeSection === "appeals"
+											? "#faf9f5"
+											: "#000000"
+									}
+									strokeWidth={2.5}
+								/>
+							}
+							endContent={
+								pendingAppealsCount > 0 ? (
+									<View
+										className={`rounded-none border border-border px-1.5 py-0.5 ${
+											activeSection === "appeals"
+												? "bg-destructive"
+												: "bg-secondary"
+										}`}>
+										<Text
+											className={`font-bold text-[10px] tabular-nums ${
+												activeSection === "appeals"
+													? "text-primary-foreground"
+													: "text-foreground"
+											}`}>
+											{pendingAppealsCount}
+										</Text>
+									</View>
+								) : undefined
+							}>
+							APPEALS
+						</NeoButton>
+
+						<NeoButton
+							size="sm"
+							variant={
 								activeSection === "posts"
 									? "primary"
 									: "outline"
@@ -201,6 +280,28 @@ export default function AdminScreen() {
 								/>
 							}>
 							POSTS
+						</NeoButton>
+
+						<NeoButton
+							size="sm"
+							variant={
+								activeSection === "audit"
+									? "primary"
+									: "outline"
+							}
+							onPress={() => setActiveSection("audit")}
+							startContent={
+								<ScrollText
+									size={14}
+									color={
+										activeSection === "audit"
+											? "#faf9f5"
+											: "#000000"
+									}
+									strokeWidth={2.5}
+								/>
+							}>
+							AUDIT LOG
 						</NeoButton>
 
 						{!isHouseMod && (
@@ -235,7 +336,10 @@ export default function AdminScreen() {
 										? "primary"
 										: "outline"
 								}
-								onPress={() => setActiveSection("directory")}
+								onPress={() => {
+									setUserDirectoryStatusFilter("all");
+									setActiveSection("directory");
+								}}
 								startContent={
 									<Users
 										size={14}
@@ -265,6 +369,22 @@ export default function AdminScreen() {
 								</Text>
 							</View>
 							<AdminReportsQueue />
+						</View>
+					)}
+
+					{activeSection === "appeals" && (
+						<View className="mt-2 gap-4">
+							<View>
+								<Text className="font-display text-lg tracking-tight text-foreground uppercase">
+									Moderation Appeals
+								</Text>
+								<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
+									{isHouseMod
+										? "Review student appeals for moderation actions within your house."
+										: "Review student appeals, uphold decisions, or lift active restrictions."}
+								</Text>
+							</View>
+							<AdminAppealsQueue />
 						</View>
 					)}
 
@@ -302,6 +422,22 @@ export default function AdminScreen() {
 						</View>
 					)}
 
+					{activeSection === "audit" && (
+						<View className="mt-2 gap-4">
+							<View>
+								<Text className="font-display text-lg tracking-tight text-foreground uppercase">
+									Moderation Audit Log
+								</Text>
+								<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
+									{isHouseMod
+										? "Immutable history of moderation actions recorded in your house."
+										: "Immutable history of warnings, content removals, restrictions, and appeal decisions."}
+								</Text>
+							</View>
+							<AdminAuditLog />
+						</View>
+					)}
+
 					{activeSection === "stats" && !isHouseMod && (
 						<View className="mt-2 gap-4">
 							<View>
@@ -313,7 +449,10 @@ export default function AdminScreen() {
 									verifications and campus network accounts.
 								</Text>
 							</View>
-							<AdminStatsGrid stats={stats} />
+							<AdminStatsGrid
+								stats={stats}
+								onNavigateSection={handleNavigateFromStats}
+							/>
 						</View>
 					)}
 
@@ -324,11 +463,15 @@ export default function AdminScreen() {
 									User Directory
 								</Text>
 								<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
-									Search registered student profiles and
-									adjust administrator access privileges.
+									{isAdmin
+										? "Search registered student profiles, manage restrictions, and adjust administrator access privileges."
+										: "Search registered student profiles and manage temporary posting restrictions."}
 								</Text>
 							</View>
-							<AdminUserDirectory />
+							<AdminUserDirectory
+								key={userDirectoryStatusFilter}
+								initialStatusFilter={userDirectoryStatusFilter}
+							/>
 						</View>
 					)}
 				</View>

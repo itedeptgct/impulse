@@ -3,7 +3,6 @@ import * as Haptics from "expo-haptics";
 import {
 	AlertTriangle,
 	Check,
-	CheckSquare,
 	Lock,
 	RefreshCw,
 	Shield,
@@ -48,6 +47,12 @@ import {
 } from "@/features/moderation/utils/queue";
 import { toast } from "@/lib/toast";
 
+import {
+	pruneSelectionIds,
+	selectAllIds,
+	toggleSelectionId,
+} from "../utils/bulk-selection";
+import { AdminBulkBar } from "./AdminBulkBar";
 import { GroupedReportCard } from "./GroupedReportCard";
 import {
 	type ModerationDecisionPayload,
@@ -192,9 +197,22 @@ export function AdminReportsQueue() {
 		[sortedGroups],
 	);
 
+	const openSelectableKeys = useMemo(
+		() => openSelectableGroups.map((group) => group.key),
+		[openSelectableGroups],
+	);
+
+	const effectiveSelectedKeys = useMemo(
+		() =>
+			reportsQuery.isLoading
+				? selectedGroupKeys
+				: pruneSelectionIds(selectedGroupKeys, openSelectableKeys),
+		[reportsQuery.isLoading, selectedGroupKeys, openSelectableKeys],
+	);
+
 	const selectedKeySet = useMemo(
-		() => new Set(selectedGroupKeys),
-		[selectedGroupKeys],
+		() => new Set(effectiveSelectedKeys),
+		[effectiveSelectedKeys],
 	);
 
 	const selectedGroups = useMemo(
@@ -221,10 +239,6 @@ export function AdminReportsQueue() {
 		(filters.targetType && filters.targetType !== "all") ||
 		(filters.assignee && filters.assignee !== "all"),
 	);
-
-	const allOpenSelected =
-		openSelectableGroups.length > 0 &&
-		selectedGroups.length === openSelectableGroups.length;
 
 	const handleFiltersChange = (next: ModerationQueueFilters) => {
 		setFilters(next);
@@ -259,15 +273,16 @@ export function AdminReportsQueue() {
 	const handleToggleSelectGroup = (group: GroupedModerationReport) => {
 		if (group.status !== "open") return;
 		setSelectedGroupKeys((prev) =>
-			prev.includes(group.key)
-				? prev.filter((key) => key !== group.key)
-				: [...prev, group.key],
+			toggleSelectionId(
+				pruneSelectionIds(prev, openSelectableKeys),
+				group.key,
+			),
 		);
 	};
 
 	const handleSelectAllOpen = () => {
 		triggerHaptic();
-		setSelectedGroupKeys(openSelectableGroups.map((group) => group.key));
+		setSelectedGroupKeys(selectAllIds(openSelectableKeys));
 	};
 
 	const handleClearSelection = () => {
@@ -431,75 +446,42 @@ export function AdminReportsQueue() {
 
 			{/* Bulk Triage Bar (only on open reports) */}
 			{bulkMode && statusFilter === "open" ? (
-				<View className="bg-card shadow-neo-sm">
-					<View className="gap-3 overflow-hidden border-2 border-border bg-neo-yellow/20 p-3">
-						<View className="flex-row flex-wrap items-center justify-between gap-2">
-							<View className="flex-row items-center gap-1.5">
-								<CheckSquare
-									size={15}
-									color="#000000"
-									strokeWidth={2.5}
+				<AdminBulkBar
+					title="BULK TRIAGE MODE"
+					summaryText={`${selectedGroups.length} TARGET${
+						selectedGroups.length === 1 ? "" : "S"
+					} · ${selectedReportIds.length} REPORT${
+						selectedReportIds.length === 1 ? "" : "S"
+					}`}
+					selectedCount={selectedGroups.length}
+					selectableCount={openSelectableGroups.length}
+					isBusy={bulkDismissMutation.isPending}
+					onSelectAll={handleSelectAllOpen}
+					onClear={handleClearSelection}
+					actions={
+						<NeoButton
+							size="sm"
+							variant="primary"
+							className="flex-1"
+							disabled={
+								selectedReportIds.length === 0 ||
+								bulkDismissMutation.isPending
+							}
+							startContent={
+								<XCircle
+									size={14}
+									color="#faf9f5"
+									strokeWidth={2.4}
 								/>
-								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-									BULK TRIAGE MODE
-								</Text>
-							</View>
-							<Text className="font-mono text-xs text-foreground uppercase tabular-nums">
-								{selectedGroups.length} TARGET
-								{selectedGroups.length === 1 ? "" : "S"} ·{" "}
-								{selectedReportIds.length} REPORT
-								{selectedReportIds.length === 1 ? "" : "S"}
-							</Text>
-						</View>
-
-						<View className="flex-row flex-wrap items-center gap-2">
-							<NeoButton
-								size="sm"
-								variant="outline"
-								disabled={
-									openSelectableGroups.length === 0 ||
-									allOpenSelected ||
-									bulkDismissMutation.isPending
-								}
-								onPress={handleSelectAllOpen}>
-								SELECT ALL
-							</NeoButton>
-
-							<NeoButton
-								size="sm"
-								variant="outline"
-								disabled={
-									selectedGroups.length === 0 ||
-									bulkDismissMutation.isPending
-								}
-								onPress={handleClearSelection}>
-								CLEAR
-							</NeoButton>
-
-							<NeoButton
-								size="sm"
-								variant="primary"
-								className="flex-1"
-								disabled={
-									selectedReportIds.length === 0 ||
-									bulkDismissMutation.isPending
-								}
-								startContent={
-									<XCircle
-										size={14}
-										color="#faf9f5"
-										strokeWidth={2.4}
-									/>
-								}
-								onPress={() => {
-									triggerHaptic();
-									setBulkConfirmOpen(true);
-								}}>
-								DISMISS SELECTED ({selectedReportIds.length})
-							</NeoButton>
-						</View>
-					</View>
-				</View>
+							}
+							onPress={() => {
+								triggerHaptic();
+								setBulkConfirmOpen(true);
+							}}>
+							DISMISS SELECTED ({selectedReportIds.length})
+						</NeoButton>
+					}
+				/>
 			) : null}
 
 			{/* Queue List Content */}

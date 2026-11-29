@@ -18,6 +18,10 @@ export type ModerationActionType =
 	| "restrict_7d"
 	| "remove_content";
 
+export type ModerationAuditActionType =
+	| ModerationActionType
+	| "lift_restriction";
+
 export type ReportSortBy = "newest" | "oldest" | "most_reported";
 
 export type ReportAssigneeFilter = "all" | "unassigned" | "mine";
@@ -121,12 +125,13 @@ export interface ModerationActionRecord {
 	target_type: ReportTargetType | "user";
 	target_id: string;
 	guild?: GuildId | null;
-	action: ModerationActionType;
+	action: ModerationAuditActionType;
 	moderator_note?: string | null;
 	public_explanation?: string | null;
 	report_ids: string[];
 	created_at: string;
 	actor?: ReportReporter | null;
+	target_user?: ReportReporter | null;
 }
 
 export type ModerationAppealStatus = "pending" | "approved" | "rejected";
@@ -141,6 +146,26 @@ export interface ModerationAppeal {
 	review_note?: string | null;
 	reviewed_at?: string | null;
 	created_at: string;
+}
+
+export interface AdminModerationAppeal extends ModerationAppeal {
+	appellant?:
+		| (ReportReporter & {
+				guild?: GuildId | null;
+				role?: string | null;
+				restricted_until?: string | null;
+		  })
+		| null;
+	reviewer?: ReportReporter | null;
+	action?: ModerationActionRecord | null;
+}
+
+export interface ModerationAuditFilters {
+	action?: ModerationAuditActionType | "all";
+	targetType?: ReportTargetType | "user" | "all";
+	search?: string;
+	limit?: number;
+	offset?: number;
 }
 
 export interface StaffModerator {
