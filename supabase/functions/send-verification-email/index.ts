@@ -1,5 +1,9 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+import {
+	validateSelfAutoDecisionEmail,
+	type VerificationEmailRecord,
+} from "./auth.ts";
 import { normalizeVerificationIds } from "./batch.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -174,13 +178,8 @@ export async function handleSendVerificationEmail(
 		.maybeSingle();
 
 	const isReviewer =
-		callerProfile?.role === "admin" || callerProfile?.role === "mod";
-	if (profileQueryError || !isReviewer) {
-		return jsonResponse(
-			{ error: "Forbidden: Admin or moderator privileges required" },
-			403,
-		);
-	}
+		!profileQueryError &&
+		(callerProfile?.role === "admin" || callerProfile?.role === "mod");
 
 	let body: Record<string, unknown>;
 	try {
@@ -198,12 +197,6 @@ export async function handleSendVerificationEmail(
 		return jsonResponse({ error: message }, 400);
 	}
 
-	const status = body.status;
-	const rejectionReason =
-		typeof body.rejectionReason === "string"
-			? body.rejectionReason.trim()
-			: null;
-
 	if (verificationIds.length === 0) {
 		return jsonResponse(
 			{ error: "verificationId or verificationIds is required" },
@@ -211,7 +204,24 @@ export async function handleSendVerificationEmail(
 		);
 	}
 
-	if (status !== "approved" && status !== "rejected") {
+	if (!isReviewer && verificationIds.length !== 1) {
+		return jsonResponse(
+			{ error: "Forbidden: Admin or moderator privileges required" },
+			403,
+		);
+	}
+
+	const requestedStatus = body.status;
+	const requestedRejectionReason =
+		typeof body.rejectionReason === "string"
+			? body.rejectionReason.trim()
+			: null;
+
+	if (
+		isReviewer &&
+		requestedStatus !== "approved" &&
+		requestedStatus !== "rejected"
+	) {
 		return jsonResponse(
 			{ error: "status must be 'approved' or 'rejected'" },
 			400,
@@ -227,22 +237,38 @@ export async function handleSendVerificationEmail(
 
 	const { data: verificationsData, error: verifErr } = await adminClient
 		.from("id_verifications")
-		.select("id, user_id, status, rejection_reason")
+		.select(
+			"id, user_id, status, rejection_reason, reviewed_by, reviewed_at",
+		)
 		.in("id", verificationIds);
 
 	if (verifErr) {
 		return jsonResponse({ error: verifErr.message }, 500);
 	}
 
-	const foundVerifications = (verificationsData ?? []) as Array<{
-		id: string;
-		user_id: string;
-		status: string;
-		rejection_reason: string | null;
-	}>;
+	const foundVerifications = (verificationsData ??
+		[]) as VerificationEmailRecord[];
 
 	if (foundVerifications.length === 0) {
 		return jsonResponse({ error: "Verification record not found" }, 404);
+	}
+
+	let effectiveStatus: "approved" | "rejected";
+	let effectiveRejectionReason: string | null = requestedRejectionReason;
+
+	if (isReviewer) {
+		effectiveStatus = requestedStatus as "approved" | "rejected";
+	} else {
+		const selfValidation = validateSelfAutoDecisionEmail({
+			callerUserId: userData.user.id,
+			verificationIds,
+			verification: foundVerifications[0],
+		});
+		if (!selfValidation.allowed) {
+			return jsonResponse({ error: selfValidation.error }, 403);
+		}
+		effectiveStatus = selfValidation.status;
+		effectiveRejectionReason = selfValidation.rejectionReason;
 	}
 
 	const verificationById = new Map(
@@ -336,8 +362,9 @@ export async function handleSendVerificationEmail(
 
 		const emailPayload = buildVerificationEmail({
 			recipientName,
-			status,
-			rejectionReason: rejectionReason ?? verification.rejection_reason,
+			status: effectiveStatus,
+			rejectionReason:
+				effectiveRejectionReason ?? verification.rejection_reason,
 		});
 
 		emailsToSend.push({

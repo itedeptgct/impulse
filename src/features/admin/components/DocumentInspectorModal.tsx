@@ -119,6 +119,8 @@ export function DocumentInspectorModal({
 	};
 
 	const isPending = item.status === "pending";
+	const isAlreadyDecided =
+		item.status === "approved" || item.status === "rejected";
 
 	const handleConfirmReject = async () => {
 		if (!isPending) return;
@@ -137,6 +139,7 @@ export function DocumentInspectorModal({
 	};
 
 	const handleConfirmApprove = async () => {
+		if (!isPending) return;
 		await onApprove(item.id);
 		onClose();
 	};
@@ -521,6 +524,9 @@ export function DocumentInspectorModal({
 												size="md"
 												variant="destructive"
 												className="flex-1"
+												disabled={
+													isProcessing || !isPending
+												}
 												loading={isProcessing}
 												onPress={handleConfirmReject}>
 												{deleteAccount
@@ -534,62 +540,80 @@ export function DocumentInspectorModal({
 						</ScrollView>
 
 						<View className="border-t-2 border-border bg-background px-4 py-3">
-							<View className="mx-auto w-full max-w-xl flex-row items-center gap-3">
-								{!isRejecting ? (
-									<>
-										<NeoButton
-											size="lg"
-											variant="destructive"
-											className="flex-1"
-											disabled={
-												isProcessing || !isPending
-											}
-											startContent={
-												<XCircle
-													size={16}
-													color="#faf9f5"
-													strokeWidth={2.5}
-												/>
-											}
-											onPress={() =>
-												setIsRejecting(true)
-											}>
-											Reject
-										</NeoButton>
-										<NeoButton
-											size="lg"
-											variant="primary"
-											className="flex-1"
-											disabled={
-												isProcessing ||
-												item.status === "rejected"
-											}
-											loading={isProcessing}
-											startContent={
-												!isProcessing ? (
-													<CheckCircle2
+							<View className="mx-auto w-full max-w-xl gap-2">
+								{isAlreadyDecided ? (
+									<Text className="text-center font-mono text-2xs tracking-wider text-muted-foreground uppercase">
+										{item.status === "approved"
+											? "ALREADY APPROVED — REVIEW ACTIONS LOCKED"
+											: "ALREADY REJECTED — AWAITING RESUBMISSION"}
+									</Text>
+								) : null}
+								<View className="flex-row items-center gap-3">
+									{!isRejecting || !isPending ? (
+										<>
+											<NeoButton
+												size="lg"
+												variant="destructive"
+												className="flex-1"
+												disabled={
+													isProcessing || !isPending
+												}
+												accessibilityLabel={
+													isAlreadyDecided
+														? `Reject disabled, verification already ${item.status}`
+														: "Reject verification"
+												}
+												startContent={
+													<XCircle
 														size={16}
 														color="#faf9f5"
 														strokeWidth={2.5}
 													/>
-												) : undefined
-											}
-											onPress={handleConfirmApprove}>
-											Approve
+												}
+												onPress={() =>
+													setIsRejecting(true)
+												}>
+												Reject
+											</NeoButton>
+											<NeoButton
+												size="lg"
+												variant="primary"
+												className="flex-1"
+												disabled={
+													isProcessing || !isPending
+												}
+												accessibilityLabel={
+													isAlreadyDecided
+														? `Approve disabled, verification already ${item.status}`
+														: "Approve verification"
+												}
+												loading={isProcessing}
+												startContent={
+													!isProcessing ? (
+														<CheckCircle2
+															size={16}
+															color="#faf9f5"
+															strokeWidth={2.5}
+														/>
+													) : undefined
+												}
+												onPress={handleConfirmApprove}>
+												Approve
+											</NeoButton>
+										</>
+									) : (
+										<NeoButton
+											size="md"
+											variant="outline"
+											className="w-full bg-surface"
+											onPress={() => {
+												setIsRejecting(false);
+												setDeleteAccount(false);
+											}}>
+											Back to Inspection
 										</NeoButton>
-									</>
-								) : (
-									<NeoButton
-										size="md"
-										variant="outline"
-										className="w-full bg-surface"
-										onPress={() => {
-											setIsRejecting(false);
-											setDeleteAccount(false);
-										}}>
-										Back to Inspection
-									</NeoButton>
-								)}
+									)}
+								</View>
 							</View>
 						</View>
 					</KeyboardAvoidingView>

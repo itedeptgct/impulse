@@ -269,6 +269,42 @@ export async function uploadAvatar(
 	return publicUrl;
 }
 
+async function notifyAutoVerificationDecisionByEmail(
+	verification: IdVerification,
+): Promise<void> {
+	if (
+		verification.status !== "approved" &&
+		verification.status !== "rejected"
+	) {
+		return;
+	}
+
+	try {
+		const { error } = await supabase.functions.invoke(
+			"send-verification-email",
+			{
+				body: {
+					verificationId: verification.id,
+					status: verification.status,
+					rejectionReason: verification.rejection_reason ?? undefined,
+				},
+			},
+		);
+
+		if (error) {
+			console.warn(
+				`Failed to send auto-verification ${verification.status} email:`,
+				error,
+			);
+		}
+	} catch (err) {
+		console.warn(
+			`Failed to send auto-verification ${verification.status} email:`,
+			err,
+		);
+	}
+}
+
 export async function createIdVerification(
 	userId: string,
 	documentUrl: string,
@@ -284,7 +320,16 @@ export async function createIdVerification(
 		.single();
 
 	if (error) throw error;
-	return data as IdVerification;
+	const verification = data as IdVerification;
+
+	if (
+		verification.status === "approved" ||
+		verification.status === "rejected"
+	) {
+		await notifyAutoVerificationDecisionByEmail(verification);
+	}
+
+	return verification;
 }
 
 export async function fetchUserProfile(

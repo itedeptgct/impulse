@@ -2,6 +2,9 @@ import { createIdVerification, signOut, uploadIdDocument } from "@auth/api";
 import { useSignUp } from "@auth/hooks/useSignUp";
 import { idDocumentSchema, signUpCredentialsSchema } from "@auth/schemas";
 import { useAuthStore } from "@auth/store";
+import type { IdVerification } from "@auth/types";
+import { supabase } from "@lib/supabase";
+import type { Session } from "@supabase/supabase-js";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
@@ -251,6 +254,7 @@ export default function SignUpScreen() {
 
 		try {
 			let currentUserId = registeredUserId;
+			let activeSession: Session | null = null;
 
 			if (!currentUserId || registeredEmail !== trimmedEmail) {
 				const signUpData = await signUpMutation.mutateAsync({
@@ -280,6 +284,7 @@ export default function SignUpScreen() {
 				}
 
 				currentUserId = signUpData?.user?.id ?? null;
+				activeSession = signUpData?.session ?? null;
 				if (!currentUserId) {
 					throw new Error(
 						"Unable to create account. Please try again.",
@@ -290,13 +295,37 @@ export default function SignUpScreen() {
 				setRegisteredEmail(trimmedEmail);
 			}
 
+			let createdVerification: IdVerification | null = null;
 			if (currentUserId && idAsset) {
 				const documentPath = await uploadIdDocument(
 					currentUserId,
 					idAsset.uri,
 					idAsset.fileName,
 				);
-				await createIdVerification(currentUserId, documentPath);
+				createdVerification = await createIdVerification(
+					currentUserId,
+					documentPath,
+				);
+			}
+
+			const isAutoDecided =
+				createdVerification?.status === "approved" ||
+				createdVerification?.status === "rejected";
+
+			if (isAutoDecided && currentUserId && createdVerification) {
+				const authStore = useAuthStore.getState();
+				const resolvedSession =
+					activeSession ??
+					authStore.session ??
+					(await supabase.auth.getSession()).data.session;
+
+				if (resolvedSession) {
+					authStore.setSession(resolvedSession);
+					authStore.setVerification(createdVerification);
+					await authStore.syncUserData(currentUserId, true);
+					router.replace("/(tabs)");
+					return;
+				}
 			}
 
 			try {
