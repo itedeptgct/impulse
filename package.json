@@ -8,6 +8,7 @@
 		"dev:tunnel": "APP_VARIANT=development EXPO_TUNNEL_SUBDOMAIN='sussy-baka-jnlghmz-8081' expo start --tunnel",
 		"android": "APP_VARIANT=development expo start --android",
 		"web": "expo start --web",
+		"build:web": "node scripts/write-assetlinks.mjs && expo export -p web",
 		"lint": "oxlint",
 		"fmt": "oxfmt",
 		"prepare": "husky"

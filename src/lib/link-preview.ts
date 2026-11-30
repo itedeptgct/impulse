@@ -450,7 +450,11 @@ export function resolveStaticLinkMetadata(
 		};
 	}
 
-	if (hostname === "impulse-app.pages.dev") {
+	if (
+		hostname === "impulse.rocks" ||
+		hostname === "preview.impulse.rocks" ||
+		hostname === "impulse-app.pages.dev"
+	) {
 		return {
 			href,
 			hostname,

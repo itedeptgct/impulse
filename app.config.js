@@ -8,6 +8,9 @@ const RUNTIME_VERSION = APP_VERSION.split("-")[0] || BASE_VERSION;
 const ANDROID_PACKAGE = IS_DEV
 	? "com.janleigh.impulse.dev"
 	: "com.janleigh.impulse";
+const APP_LINK_DOMAIN =
+	process.env.EXPO_PUBLIC_APP_LINK_DOMAIN?.trim() ||
+	(IS_DEV ? "preview.impulse.rocks" : "impulse.rocks");
 
 function resolveGoogleServicesFile(packageName) {
 	const googleServicesPath =
@@ -61,13 +64,17 @@ module.exports = {
 					data: [
 						{
 							scheme: "https",
-							host: "impulse-app.pages.dev",
+							host: APP_LINK_DOMAIN,
 							pathPrefix: "/post",
 						},
 					],
 					category: ["BROWSABLE", "DEFAULT"],
 				},
 			],
+		},
+		web: {
+			bundler: "metro",
+			output: "single",
 		},
 		plugins: [
 			[

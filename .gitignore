@@ -67,6 +67,9 @@ impulse-*.json
 workers/r2-storage/.wrangler/
 workers/r2-storage/wrangler.toml
 
+# android app links (contains SHA-256 cert fingerprint; generated on Vercel from env)
+public/.well-known/assetlinks.json
+
 # ts getting annoying now
 src/types/uniwind-types.d.ts
 
