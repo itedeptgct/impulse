@@ -60,6 +60,7 @@ import {
 	toggleSelectionId,
 } from "../utils/bulk-selection";
 import { AdminBulkBar } from "./AdminBulkBar";
+import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
 
 interface FilterOption<T extends string> {
 	key: T;
@@ -546,288 +547,343 @@ export function AdminPostDirectory() {
 				</NeoCard>
 			) : (
 				<View className="gap-3">
-					{posts.map((post) => {
-						const score =
-							(post.upvotes_count || 0) -
-							(post.downvotes_count || 0);
-						const edited = isPostEdited(post);
-						const tags = normalizePostTags(post.tags);
-						const authorName =
-							post.author?.display_name ||
-							post.author?.username ||
-							"Student";
-						const canManage = canManagePost(
-							post,
-							userId,
-							userRole,
-							userGuild,
-						);
-						const isSelectableInBulk = bulkMode && canManage;
-						const isSelected =
-							isSelectableInBulk && selectedIdSet.has(post.id);
+					<AdminResponsiveGrid>
+						{posts.map((post) => {
+							const score =
+								(post.upvotes_count || 0) -
+								(post.downvotes_count || 0);
+							const edited = isPostEdited(post);
+							const tags = normalizePostTags(post.tags);
+							const authorName =
+								post.author?.display_name ||
+								post.author?.username ||
+								"Student";
+							const canManage = canManagePost(
+								post,
+								userId,
+								userRole,
+								userGuild,
+							);
+							const isSelectableInBulk = bulkMode && canManage;
+							const isSelected =
+								isSelectableInBulk &&
+								selectedIdSet.has(post.id);
 
-						return (
-							<NeoCard
-								key={post.id}
-								className={`gap-3 p-4 ${
-									isSelected
-										? "border-2 border-border bg-neo-yellow/15 shadow-neo"
-										: "border-border bg-card"
-								}`}>
-								<View className="flex-row items-center justify-between gap-2">
-									<View className="min-w-0 flex-1 flex-row items-center gap-2.5">
-										{isSelectableInBulk ? (
-											<Pressable
-												onPress={() =>
-													handleToggleSelectPost(post)
-												}
-												disabled={
-													bulkDeletePostsMutation.isPending
-												}
-												hitSlop={8}
-												accessibilityRole="checkbox"
-												accessibilityState={{
-													checked: isSelected,
-												}}
-												accessibilityLabel={
-													isSelected
-														? `Deselect post ${post.title}`
-														: `Select post ${post.title}`
-												}
-												className="items-center justify-center active:opacity-75">
-												{isSelected ? (
-													<CheckSquare
-														size={20}
-														color="#000000"
-														strokeWidth={2.5}
-													/>
-												) : (
-													<Square
-														size={20}
-														color="#000000"
-														strokeWidth={2.5}
-													/>
-												)}
-											</Pressable>
-										) : null}
+							return (
+								<View
+									key={post.id}
+									className={`min-w-0 justify-between overflow-hidden border-2 border-border bg-card ${
+										isSelected
+											? "shadow-neo"
+											: "shadow-neo-sm"
+									}`}>
+									<View className="flex-1">
+										{/* Top Scope & Timestamp Strip */}
+										<View
+											className={`flex-row items-center justify-between gap-2 border-b-2 border-border px-3.5 py-2 ${
+												isSelected
+													? "bg-neo-yellow/35"
+													: "bg-surface"
+											}`}>
+											<View className="flex-row items-center gap-1.5">
+												{isSelectableInBulk ? (
+													<Pressable
+														onPress={() =>
+															handleToggleSelectPost(
+																post,
+															)
+														}
+														disabled={
+															bulkDeletePostsMutation.isPending
+														}
+														hitSlop={8}
+														accessibilityRole="checkbox"
+														accessibilityState={{
+															checked: isSelected,
+														}}
+														accessibilityLabel={
+															isSelected
+																? `Deselect post ${post.title}`
+																: `Select post ${post.title}`
+														}
+														className="mr-0.5 cursor-pointer items-center justify-center active:opacity-75">
+														{isSelected ? (
+															<CheckSquare
+																size={18}
+																color="#000000"
+																strokeWidth={
+																	2.5
+																}
+															/>
+														) : (
+															<Square
+																size={18}
+																color="#000000"
+																strokeWidth={
+																	2.5
+																}
+															/>
+														)}
+													</Pressable>
+												) : null}
 
-										<Pressable
-											onPress={() => {
-												if (isSelectableInBulk) {
-													handleToggleSelectPost(
-														post,
-													);
-													return;
-												}
-												if (post.author?.username) {
-													router.push(
-														`/u/${post.author.username}` as any,
-													);
-												}
-											}}
-											className="min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-75">
-											<View className="size-9 items-center justify-center overflow-hidden rounded-none border-2 border-border bg-muted">
-												{post.author?.avatar_url &&
-												post.author.avatar_url.startsWith(
-													"http",
-												) ? (
-													<ExpoImage
-														source={{
-															uri: post.author
-																.avatar_url,
-														}}
-														style={{
-															width: "100%",
-															height: "100%",
-														}}
-														contentFit="cover"
-													/>
+												{post.visibility === "house" ? (
+													<NeoBadge
+														variant="default"
+														size="sm"
+														className="border-2 border-border bg-card"
+														textClassName="text-foreground"
+														startContent={
+															<Shield
+																size={10}
+																color="#000000"
+																strokeWidth={
+																	2.5
+																}
+															/>
+														}>
+														HOUSE
+													</NeoBadge>
 												) : (
-													<Text className="font-bold text-xs text-foreground">
-														{authorName
-															.slice(0, 2)
-															.toUpperCase()}
-													</Text>
+													<NeoBadge
+														variant="outline"
+														size="sm"
+														startContent={
+															<Globe
+																size={10}
+																color="#000000"
+																strokeWidth={
+																	2.5
+																}
+															/>
+														}>
+														PUBLIC
+													</NeoBadge>
 												)}
+
+												{post.guild ? (
+													<GuildBadge
+														guildId={post.guild}
+														size="sm"
+													/>
+												) : null}
 											</View>
-											<View className="min-w-0 flex-1">
+
+											<View className="flex-row items-center gap-1.5">
+												{edited ? (
+													<Text className="font-mono text-3xs tracking-wider text-muted-foreground uppercase">
+														EDITED ·
+													</Text>
+												) : null}
+												<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
+													{formatRelativeTime(
+														post.created_at,
+													)}
+												</Text>
+											</View>
+										</View>
+
+										{/* Author & Editorial Content */}
+										<View className="flex-1 px-4 py-3.5">
+											<Pressable
+												onPress={() => {
+													if (isSelectableInBulk) {
+														handleToggleSelectPost(
+															post,
+														);
+														return;
+													}
+													if (post.author?.username) {
+														if (
+															userId &&
+															post.author_id ===
+																userId
+														) {
+															router.push(
+																"/(tabs)/profile",
+															);
+														} else {
+															router.push(
+																`/u/${post.author.username}` as any,
+															);
+														}
+													}
+												}}
+												className="mb-2.5 cursor-pointer flex-row items-center gap-2 self-start active:opacity-75">
+												<View className="size-7 shrink-0 items-center justify-center overflow-hidden border border-border bg-primary">
+													{post.author?.avatar_url &&
+													post.author.avatar_url.startsWith(
+														"http",
+													) ? (
+														<ExpoImage
+															source={{
+																uri: post.author
+																	.avatar_url,
+															}}
+															style={{
+																width: "100%",
+																height: "100%",
+															}}
+															contentFit="cover"
+														/>
+													) : (
+														<Text className="font-bold text-3xs text-primary-foreground">
+															{authorName
+																.slice(0, 2)
+																.toUpperCase()}
+														</Text>
+													)}
+												</View>
 												<Text
 													numberOfLines={1}
 													className="font-bold text-xs text-foreground">
 													{authorName}
 												</Text>
-												<Text className="font-mono text-[11px] text-muted-foreground">
+												<Text
+													numberOfLines={1}
+													className="font-mono text-2xs text-muted-foreground">
 													@
 													{post.author?.username ||
-														"student"}{" "}
-													•{" "}
-													{formatRelativeTime(
-														post.created_at,
-													)}
-													{edited
-														? " • (edited)"
-														: ""}
+														"student"}
 												</Text>
-											</View>
-										</Pressable>
-									</View>
+											</Pressable>
 
-									<View className="flex-row items-center gap-1.5">
-										{post.visibility === "house" ? (
-											<NeoBadge
-												variant="default"
-												size="sm"
-												className="border-2 border-border bg-muted"
-												textClassName="text-foreground"
-												startContent={
-													<Shield
-														size={10}
-														color="#000000"
-														strokeWidth={2.5}
-													/>
-												}>
-												HOUSE
-											</NeoBadge>
-										) : (
-											<NeoBadge
-												variant="outline"
-												size="sm"
-												startContent={
-													<Globe
-														size={10}
-														color="#000000"
-														strokeWidth={2.5}
-													/>
-												}>
-												PUBLIC
-											</NeoBadge>
-										)}
-										{post.guild && (
-											<GuildBadge
-												guildId={post.guild}
-												size="sm"
-											/>
-										)}
-									</View>
-								</View>
-
-								<Pressable
-									onPress={() => {
-										if (isSelectableInBulk) {
-											handleToggleSelectPost(post);
-											return;
-										}
-										router.push(`/post/${post.id}` as any);
-									}}
-									className="active:opacity-80">
-									<Text
-										numberOfLines={1}
-										className="font-display text-sm text-foreground">
-										{post.title}
-									</Text>
-									<Text
-										numberOfLines={2}
-										className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
-										{post.content}
-									</Text>
-								</Pressable>
-
-								{tags.length > 0 && (
-									<View className="flex-row flex-wrap items-center gap-1">
-										{tags.slice(0, 4).map((tag) => (
-											<View
-												key={tag}
-												className="rounded-none border border-border bg-card px-1.5 py-0.5">
-												<Text className="font-bold text-[10px] text-foreground">
-													{tag}
+											<Pressable
+												onPress={() => {
+													if (isSelectableInBulk) {
+														handleToggleSelectPost(
+															post,
+														);
+														return;
+													}
+													router.push(
+														`/post/${post.id}` as any,
+													);
+												}}
+												className="cursor-pointer active:opacity-80">
+												<Text
+													numberOfLines={2}
+													className="font-display text-base leading-snug tracking-tight text-foreground uppercase">
+													{post.title}
 												</Text>
-											</View>
-										))}
-									</View>
-								)}
+												<Text
+													numberOfLines={3}
+													className="mt-1.5 font-sans text-xs leading-relaxed text-muted-foreground">
+													{post.content}
+												</Text>
+											</Pressable>
 
-								<View className="flex-row items-center justify-between border-t border-border/40 pt-2.5">
-									<View className="flex-row items-center gap-3">
-										<View className="flex-row items-center gap-1">
-											<Flame
-												size={12}
-												color="#ff2a00"
-												strokeWidth={2.2}
-											/>
-											<Text className="font-bold text-xs text-foreground tabular-nums">
-												{score}
-											</Text>
-										</View>
-										<View className="flex-row items-center gap-1">
-											<MessageSquare
-												size={12}
-												color="#000000"
-												strokeWidth={2.2}
-											/>
-											<Text className="font-mono text-xs text-muted-foreground tabular-nums">
-												{post.comments_count}
-											</Text>
+											{tags.length > 0 ? (
+												<View className="mt-3 flex-row flex-wrap items-center gap-1">
+													{tags
+														.slice(0, 4)
+														.map((tag) => (
+															<View
+																key={tag}
+																className="border border-border bg-surface px-1.5 py-0.5">
+																<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+																	{tag}
+																</Text>
+															</View>
+														))}
+												</View>
+											) : null}
 										</View>
 									</View>
 
-									<View className="flex-row items-center gap-1.5">
-										<NeoButton
-											size="sm"
-											variant="outline"
-											accessibilityLabel="Open post"
-											startContent={
-												<ArrowUpRight
-													size={12}
+									{/* Docked Telemetry & Action Footer */}
+									<View className="flex-row flex-wrap items-center justify-between gap-2 border-t-2 border-border bg-surface px-3.5 py-2.5">
+										<View className="flex-row items-center gap-3">
+											<View className="flex-row items-center gap-1">
+												<Flame
+													size={13}
+													color="#ff2a00"
+													strokeWidth={2.3}
+												/>
+												<Text className="font-bold text-xs text-foreground tabular-nums">
+													{score}
+												</Text>
+											</View>
+											<View className="flex-row items-center gap-1">
+												<MessageSquare
+													size={13}
 													color="#000000"
-													strokeWidth={2.4}
+													strokeWidth={2.2}
 												/>
-											}
-											onPress={() =>
-												router.push(
-													`/post/${post.id}` as any,
-												)
-											}
-										/>
-										{canManage ? (
-											<>
-												<NeoButton
-													size="sm"
-													variant="outline"
-													accessibilityLabel="Edit post"
-													startContent={
-														<PenSquare
-															size={12}
-															color="#000000"
-															strokeWidth={2.4}
-														/>
-													}
-													onPress={() =>
-														setEditingPost(post)
-													}
-												/>
-												<NeoButton
-													size="sm"
-													variant="destructive"
-													accessibilityLabel="Delete post"
-													startContent={
-														<Trash2
-															size={12}
-															color="#ffffff"
-															strokeWidth={2.4}
-														/>
-													}
-													textClassName="text-primary-foreground font-bold"
-													onPress={() =>
-														setDeletingPost(post)
-													}
-												/>
-											</>
-										) : null}
+												<Text className="font-mono text-xs text-muted-foreground tabular-nums">
+													{post.comments_count}
+												</Text>
+											</View>
+										</View>
+
+										<View className="flex-row flex-wrap items-center gap-1.5">
+											<NeoButton
+												size="sm"
+												variant="outline"
+												accessibilityLabel="Open post"
+												startContent={
+													<ArrowUpRight
+														size={12}
+														color="#000000"
+														strokeWidth={2.4}
+													/>
+												}
+												onPress={() =>
+													router.push(
+														`/post/${post.id}` as any,
+													)
+												}>
+												Open
+											</NeoButton>
+											{canManage ? (
+												<>
+													<NeoButton
+														size="sm"
+														variant="outline"
+														accessibilityLabel="Edit post"
+														startContent={
+															<PenSquare
+																size={12}
+																color="#000000"
+																strokeWidth={
+																	2.4
+																}
+															/>
+														}
+														onPress={() =>
+															setEditingPost(post)
+														}>
+														Edit
+													</NeoButton>
+													<NeoButton
+														size="sm"
+														variant="destructive"
+														accessibilityLabel="Delete post"
+														startContent={
+															<Trash2
+																size={12}
+																color="#ffffff"
+																strokeWidth={
+																	2.4
+																}
+															/>
+														}
+														textClassName="font-bold text-primary-foreground"
+														onPress={() =>
+															setDeletingPost(
+																post,
+															)
+														}>
+														Delete
+													</NeoButton>
+												</>
+											) : null}
+										</View>
 									</View>
 								</View>
-							</NeoCard>
-						);
-					})}
+							);
+						})}
+					</AdminResponsiveGrid>
 
 					{hasNextPage ? (
 						<NeoButton

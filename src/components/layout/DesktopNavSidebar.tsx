@@ -1,0 +1,464 @@
+import { useAuthStore } from "@auth/store";
+import { Image as ExpoImage } from "expo-image";
+import { router, usePathname } from "expo-router";
+import {
+	Bell,
+	Building2,
+	Plus,
+	Radio,
+	Rows2,
+	Search,
+	Settings,
+	Shield,
+	Terminal,
+} from "lucide-react-native";
+import React from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
+
+import { useMessagesStore } from "@/features/messages/store";
+import { useUnreadNotificationCount } from "@/features/notifications";
+import { useComposerStore } from "@/features/posts/store";
+import { useAccountMenuStore } from "@/lib/account-menu-events";
+import { LAYOUT_WIDTHS } from "@/lib/responsive";
+import { emitTabReselect, type TabReselectKey } from "@/lib/tab-events";
+
+interface DesktopNavSidebarProps {
+	compact?: boolean;
+}
+
+interface NavItem {
+	key: string;
+	label: string;
+	a11yLabel: string;
+	href: string;
+	icon: typeof Rows2;
+	active: boolean;
+	barClass: string;
+	badgeCount?: number;
+	reselectKey?: TabReselectKey;
+}
+
+export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
+	const pathname = usePathname();
+	const user = useAuthStore((state) => state.user);
+	const profile = useAuthStore((state) => state.profile);
+	const openComposer = useComposerStore((state) => state.openComposer);
+	const isComposerOpen = useComposerStore((state) => state.isOpen);
+	const openAccountMenu = useAccountMenuStore((state) => state.openMenu);
+
+	const handleOpenAccountMenu = () => {
+		openAccountMenu();
+		if (!pathname.startsWith("/profile")) {
+			router.navigate("/(tabs)/profile");
+		}
+	};
+
+	const totalUnreadMessages = useMessagesStore((s) =>
+		s.conversations.reduce((acc, c) => acc + c.unread_count, 0),
+	);
+	const { data: unreadNotifications = 0 } = useUnreadNotificationCount(
+		user?.id,
+	);
+
+	const role = profile?.role;
+	const isStaff = role === "admin" || role === "mod" || role === "house_mod";
+
+	const displayName =
+		profile?.display_name ||
+		profile?.username ||
+		user?.email?.split("@")[0] ||
+		"Operator";
+	const handle = profile?.username ? `@${profile.username}` : user?.email;
+	const initials = displayName.slice(0, 2).toUpperCase();
+
+	const isFeedActive =
+		(pathname === "/" || pathname === "/index" || pathname === "/(tabs)") &&
+		!isComposerOpen;
+	const isGuildsActive = pathname.startsWith("/guilds") && !isComposerOpen;
+	const isDispatchActive =
+		pathname.startsWith("/dispatch") && !isComposerOpen;
+	const isMessagesActive =
+		pathname.startsWith("/messages") && !isComposerOpen;
+	const isSearchActive = pathname.startsWith("/search") && !isComposerOpen;
+	const isNotificationsActive =
+		pathname.startsWith("/notifications") && !isComposerOpen;
+	const isProfileActive = pathname.startsWith("/profile") && !isComposerOpen;
+	const isAdminActive = pathname.startsWith("/admin") && !isComposerOpen;
+
+	const navItems: NavItem[] = [
+		{
+			key: "index",
+			label: "FEED",
+			a11yLabel: "Feed",
+			href: "/(tabs)",
+			icon: Rows2,
+			active: isFeedActive,
+			barClass: "bg-neo-green",
+			reselectKey: "index",
+		},
+		{
+			key: "guilds",
+			label: "HOUSES",
+			a11yLabel: "Houses",
+			href: "/(tabs)/guilds",
+			icon: Building2,
+			active: isGuildsActive,
+			barClass: "bg-neo-green",
+		},
+		{
+			key: "dispatch",
+			label: "DISPATCH",
+			a11yLabel: "Dispatch announcements",
+			href: "/(tabs)/dispatch",
+			icon: Radio,
+			active: isDispatchActive,
+			barClass: "bg-neo-yellow",
+			reselectKey: "dispatch",
+		},
+		{
+			key: "messages",
+			label: "MESSAGES",
+			a11yLabel: "Messages",
+			href: "/(tabs)/messages",
+			icon: Terminal,
+			active: isMessagesActive,
+			barClass: "bg-neo-cyan",
+			badgeCount: totalUnreadMessages,
+			reselectKey: "messages",
+		},
+		{
+			key: "search",
+			label: "SEARCH",
+			a11yLabel: "Search network",
+			href: "/(tabs)/search",
+			icon: Search,
+			active: isSearchActive,
+			barClass: "bg-neo-green",
+		},
+		{
+			key: "notifications",
+			label: "ALERTS",
+			a11yLabel: "Notifications",
+			href: "/notifications",
+			icon: Bell,
+			active: isNotificationsActive,
+			barClass: "bg-destructive",
+			badgeCount: unreadNotifications,
+		},
+	];
+
+	if (isStaff) {
+		navItems.push({
+			key: "admin",
+			label: "ADMIN",
+			a11yLabel: "Admin console",
+			href: "/admin",
+			icon: Shield,
+			active: isAdminActive,
+			barClass: "bg-neo-yellow",
+		});
+	}
+
+	const handleNavPress = (item: NavItem) => {
+		if (item.active && item.reselectKey) {
+			emitTabReselect(item.reselectKey);
+			return;
+		}
+		router.navigate(item.href as never);
+	};
+
+	const sidebarWidth = compact
+		? LAYOUT_WIDTHS.sidebarCompact
+		: LAYOUT_WIDTHS.sidebarExpanded;
+
+	return (
+		<View
+			accessibilityRole="menu"
+			accessibilityLabel="Primary navigation"
+			style={{ width: sidebarWidth }}
+			className="h-full shrink-0 border-r-2 border-border bg-card">
+			{/* Brand Header */}
+			<View
+				className={`border-b-2 border-border bg-background ${
+					compact ? "items-center px-2 py-3.5" : "px-5 py-4"
+				}`}>
+				<Pressable
+					accessibilityRole="link"
+					accessibilityLabel="Impulse home"
+					onPress={() => router.navigate("/(tabs)")}
+					className={`cursor-pointer active:opacity-80 ${
+						compact ? "items-center justify-center" : ""
+					}`}>
+					{compact ? (
+						<View className="size-10 items-center justify-center border-2 border-border bg-primary shadow-neo-xs">
+							<Text className="font-ndot-caps text-lg leading-none text-primary-foreground">
+								I<Text className="text-destructive">.</Text>
+							</Text>
+						</View>
+					) : (
+						<View>
+							<Text className="font-ndot-caps text-2xl leading-none tracking-tight text-foreground uppercase">
+								IMPULSE
+								<Text className="text-destructive">.</Text>
+							</Text>
+							<Text className="mt-1 font-mono text-2xs tracking-wider text-muted-foreground uppercase">
+								ITE STUDENT NETWORK
+							</Text>
+						</View>
+					)}
+				</Pressable>
+			</View>
+
+			{/* Primary Nav + Compose CTA */}
+			<ScrollView
+				className="flex-1"
+				contentContainerStyle={{
+					paddingHorizontal: compact ? 10 : 14,
+					paddingVertical: 14,
+					gap: 6,
+				}}
+				showsVerticalScrollIndicator={false}>
+				{navItems.map((item) => {
+					const Icon = item.icon;
+					const badge = item.badgeCount ?? 0;
+					return (
+						<Pressable
+							key={item.key}
+							accessibilityRole="link"
+							accessibilityLabel={item.a11yLabel}
+							accessibilityState={{ selected: item.active }}
+							onPress={() => handleNavPress(item)}
+							className={`relative cursor-pointer flex-row items-center border-2 transition-colors ${
+								compact
+									? "h-12 justify-center px-0"
+									: "h-11 justify-between px-3.5"
+							} ${
+								item.active
+									? "border-border bg-primary shadow-neo-xs"
+									: "border-transparent bg-transparent hover:border-border hover:bg-surface active:bg-secondary"
+							}`}>
+							{item.active ? (
+								<View
+									className={`absolute inset-y-0 left-0 w-1 ${item.barClass}`}
+								/>
+							) : null}
+
+							<View
+								className={`flex-row items-center ${
+									compact ? "justify-center" : "gap-3"
+								}`}>
+								<View className="relative">
+									<Icon
+										size={18}
+										color={
+											item.active ? "#FAF9F5" : "#000000"
+										}
+										strokeWidth={2.4}
+									/>
+									{compact && badge > 0 ? (
+										<View className="absolute -top-2 -right-2.5 min-w-4 items-center justify-center border border-border bg-destructive px-1">
+											<Text className="font-bold text-3xs leading-tight text-primary-foreground tabular-nums">
+												{badge > 99 ? "99+" : badge}
+											</Text>
+										</View>
+									) : null}
+								</View>
+
+								{!compact ? (
+									<Text
+										className={`font-ndot text-xs tracking-wider uppercase ${
+											item.active
+												? "text-primary-foreground"
+												: "text-foreground"
+										}`}>
+										{item.label}
+									</Text>
+								) : null}
+							</View>
+
+							{!compact && badge > 0 ? (
+								<View className="min-w-5 items-center justify-center border border-border bg-destructive px-1.5 py-0.5">
+									<Text className="font-bold text-2xs leading-none text-primary-foreground tabular-nums">
+										{badge > 99 ? "99+" : badge}
+									</Text>
+								</View>
+							) : null}
+						</Pressable>
+					);
+				})}
+
+				{/* Compose Action */}
+				<View className="mt-3 border-t-2 border-border/15 pt-4">
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Create new post"
+						onPress={() => openComposer()}
+						className={`cursor-pointer flex-row items-center justify-center gap-2 border-2 border-border bg-neo-green shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${
+							compact ? "h-12" : "h-11 px-4"
+						}`}>
+						<Plus size={17} color="#000000" strokeWidth={3} />
+						{!compact ? (
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								NEW POST
+							</Text>
+						) : null}
+					</Pressable>
+				</View>
+			</ScrollView>
+
+			{/* Operator Footer */}
+			<View
+				className={`border-t-2 border-border bg-background ${
+					compact ? "items-center gap-2 p-2.5" : "p-3.5"
+				}`}>
+				{compact ? (
+					<>
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Open your profile"
+							accessibilityState={{ selected: isProfileActive }}
+							onPress={() => router.navigate("/(tabs)/profile")}
+							className={`size-11 cursor-pointer items-center justify-center overflow-hidden border-2 border-border shadow-neo-xs hover:opacity-90 active:translate-x-px active:translate-y-px active:shadow-none ${
+								isProfileActive ? "bg-neo-green" : "bg-primary"
+							}`}>
+							{profile?.avatar_url?.startsWith("http") ? (
+								<ExpoImage
+									source={{ uri: profile.avatar_url }}
+									style={{ width: "100%", height: "100%" }}
+									contentFit="cover"
+								/>
+							) : (
+								<Text
+									className={`font-bold text-xs ${
+										isProfileActive
+											? "text-foreground"
+											: "text-primary-foreground"
+									}`}>
+									{initials}
+								</Text>
+							)}
+						</Pressable>
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Account and settings menu"
+							onPress={handleOpenAccountMenu}
+							className="size-11 cursor-pointer items-center justify-center border-2 border-border bg-surface shadow-neo-xs hover:bg-secondary active:translate-x-px active:translate-y-px active:shadow-none">
+							<Settings
+								size={16}
+								color="#000000"
+								strokeWidth={2.4}
+							/>
+						</Pressable>
+					</>
+				) : (
+					<View className="flex-row items-stretch border-2 border-border bg-surface shadow-neo-xs">
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Open your profile"
+							accessibilityState={{ selected: isProfileActive }}
+							onPress={() => router.navigate("/(tabs)/profile")}
+							className={`relative min-w-0 flex-1 cursor-pointer flex-row items-center gap-2.5 p-2 transition-colors ${
+								isProfileActive
+									? "bg-primary"
+									: "hover:bg-secondary active:bg-secondary"
+							}`}>
+							{isProfileActive ? (
+								<View className="absolute inset-y-0 left-0 w-1 bg-neo-green" />
+							) : null}
+							<View
+								className={`size-9 shrink-0 items-center justify-center overflow-hidden border border-border ${
+									isProfileActive
+										? "bg-neo-green"
+										: "bg-primary"
+								}`}>
+								{profile?.avatar_url?.startsWith("http") ? (
+									<ExpoImage
+										source={{ uri: profile.avatar_url }}
+										style={{
+											width: "100%",
+											height: "100%",
+										}}
+										contentFit="cover"
+									/>
+								) : (
+									<Text
+										className={`font-bold text-xs ${
+											isProfileActive
+												? "text-foreground"
+												: "text-primary-foreground"
+										}`}>
+										{initials}
+									</Text>
+								)}
+							</View>
+
+							<View className="min-w-0 flex-1">
+								<Text
+									numberOfLines={1}
+									className={`font-bold text-xs ${
+										isProfileActive
+											? "text-primary-foreground"
+											: "text-foreground"
+									}`}>
+									{displayName}
+								</Text>
+								{handle ? (
+									<Text
+										numberOfLines={1}
+										className={`font-mono text-2xs ${
+											isProfileActive
+												? "text-primary-foreground/75"
+												: "text-muted-foreground"
+										}`}>
+										{handle}
+									</Text>
+								) : null}
+							</View>
+						</Pressable>
+
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Account and settings menu"
+							onPress={handleOpenAccountMenu}
+							className="w-10 shrink-0 cursor-pointer items-center justify-center border-l-2 border-border bg-card hover:bg-secondary active:bg-secondary">
+							<Settings
+								size={15}
+								color="#000000"
+								strokeWidth={2.4}
+							/>
+						</Pressable>
+					</View>
+				)}
+
+				{!compact ? (
+					<View className="mt-2.5 flex-row flex-wrap items-center gap-x-3 gap-y-1 px-0.5">
+						<Pressable
+							accessibilityRole="link"
+							onPress={() => router.push("/developers")}
+							className="cursor-pointer py-0.5 hover:opacity-75">
+							<Text className="font-mono text-2xs text-muted-foreground uppercase">
+								Credits
+							</Text>
+						</Pressable>
+						<Pressable
+							accessibilityRole="link"
+							onPress={() => router.push("/legal/terms")}
+							className="cursor-pointer py-0.5 hover:opacity-75">
+							<Text className="font-mono text-2xs text-muted-foreground uppercase">
+								Terms
+							</Text>
+						</Pressable>
+						<Pressable
+							accessibilityRole="link"
+							onPress={() => router.push("/legal/privacy")}
+							className="cursor-pointer py-0.5 hover:opacity-75">
+							<Text className="font-mono text-2xs text-muted-foreground uppercase">
+								Privacy
+							</Text>
+						</Pressable>
+					</View>
+				) : null}
+			</View>
+		</View>
+	);
+}

@@ -8,6 +8,7 @@ import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useUnreadNotificationCount } from "@/features/notifications";
+import { useResponsiveLayout } from "@/lib/responsive";
 
 export interface MobileTopBarProps {
 	sector: string;
@@ -29,6 +30,7 @@ export function MobileTopBar({
 	onBackPress,
 }: MobileTopBarProps) {
 	const insets = useSafeAreaInsets();
+	const { showDesktopNav } = useResponsiveLayout();
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
 
@@ -56,6 +58,39 @@ export function MobileTopBar({
 		if (router.canGoBack()) router.back();
 		else router.replace("/(tabs)");
 	};
+
+	if (showDesktopNav) {
+		return (
+			<View className="z-30 border-b-2 border-border bg-background px-5 py-3.5">
+				<View className="flex-row items-center gap-3">
+					{showBackButton ? (
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Go back"
+							hitSlop={8}
+							onPress={handleBack}
+							className="size-9 cursor-pointer items-center justify-center border-2 border-border bg-surface shadow-neo-xs hover:bg-secondary active:translate-x-px active:translate-y-px active:shadow-none">
+							<ArrowLeft
+								size={16}
+								color="#000000"
+								strokeWidth={2.5}
+							/>
+						</Pressable>
+					) : null}
+
+					<View className="flex-row items-center gap-2.5">
+						<View
+							style={{ backgroundColor: dotColor }}
+							className="size-2.5 border border-border"
+						/>
+						<Text className="font-display text-2xl leading-none tracking-tight text-foreground uppercase">
+							{sector}
+						</Text>
+					</View>
+				</View>
+			</View>
+		);
+	}
 
 	return (
 		<View

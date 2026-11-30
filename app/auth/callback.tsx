@@ -66,12 +66,18 @@ export default function AuthCallbackScreen() {
 	const handledUrlRef = useRef<string | null>(null);
 	const isMountedRef = useRef(true);
 
+	const webWindowUrl =
+		Platform.OS === "web" && typeof window !== "undefined"
+			? window.location.href
+			: null;
 	const paramCallbackUrl = buildCallbackUrlFromParams(searchParams);
 	const resolvedUrl = isAuthCallbackUrl(pendingCallbackUrl)
 		? pendingCallbackUrl
 		: isAuthCallbackUrl(linkingUrl)
 			? linkingUrl
-			: paramCallbackUrl;
+			: isAuthCallbackUrl(webWindowUrl)
+				? webWindowUrl
+				: paramCallbackUrl;
 
 	useEffect(() => {
 		isMountedRef.current = true;
@@ -219,6 +225,9 @@ export default function AuthCallbackScreen() {
 					paddingTop: Math.max(insets.top, 12) + 8,
 					paddingBottom: Math.max(insets.bottom, 16) + 20,
 					paddingHorizontal: 20,
+					maxWidth: 460,
+					width: "100%",
+					alignSelf: "center",
 				}}
 				showsVerticalScrollIndicator={false}>
 				<View className="flex-row items-center justify-end pb-6">

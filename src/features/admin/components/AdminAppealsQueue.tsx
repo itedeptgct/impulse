@@ -47,6 +47,7 @@ import {
 	useInfiniteAdminAppeals,
 	useReviewModerationAppeal,
 } from "../hooks/useAdmin";
+import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
 
 const STATUS_TABS: readonly {
 	key: ModerationAppealStatus | "all";
@@ -369,198 +370,210 @@ export function AdminAppealsQueue() {
 				</NeoCard>
 			) : (
 				<View className="gap-3">
-					{appeals.map((appeal) => {
-						const statusBadge = APPEAL_STATUS_BADGE[appeal.status];
-						const actionBadge = appeal.action
-							? ACTION_BADGE_CONFIG[appeal.action.action]
-							: null;
-						const guildId =
-							appeal.appellant?.guild ??
-							appeal.action?.guild ??
-							null;
-						const appellantHandle =
-							appeal.appellant?.username || "student";
-						const reviewerHandle =
-							appeal.reviewer?.username || "staff";
+					<AdminResponsiveGrid>
+						{appeals.map((appeal) => {
+							const statusBadge =
+								APPEAL_STATUS_BADGE[appeal.status];
+							const actionBadge = appeal.action
+								? ACTION_BADGE_CONFIG[appeal.action.action]
+								: null;
+							const guildId =
+								appeal.appellant?.guild ??
+								appeal.action?.guild ??
+								null;
+							const appellantHandle =
+								appeal.appellant?.username || "student";
+							const reviewerHandle =
+								appeal.reviewer?.username || "staff";
 
-						return (
-							<NeoCard
-								key={appeal.id}
-								variant="default"
-								className="gap-3 p-4 shadow-neo">
-								{/* Header: Appellant + Guild + Timestamp + Status */}
-								<View className="flex-row items-start justify-between gap-2">
-									<View className="min-w-0 flex-1 gap-1.5">
-										<View className="flex-row flex-wrap items-center gap-1.5">
-											<Text
-												numberOfLines={1}
-												className="font-bold text-sm text-foreground">
-												@{appellantHandle}
-											</Text>
-											{guildId ? (
-												<GuildBadge
-													guildId={guildId}
-													size="sm"
-												/>
-											) : null}
-										</View>
-										<View className="flex-row flex-wrap items-center gap-1.5">
-											<NeoBadge
-												size="sm"
-												variant={statusBadge.variant}>
-												{statusBadge.label}
-											</NeoBadge>
-											{actionBadge ? (
+							return (
+								<NeoCard
+									key={appeal.id}
+									variant="default"
+									className="gap-3 p-4 shadow-neo">
+									{/* Header: Appellant + Guild + Timestamp + Status */}
+									<View className="flex-row items-start justify-between gap-2">
+										<View className="min-w-0 flex-1 gap-1.5">
+											<View className="flex-row flex-wrap items-center gap-1.5">
+												<Text
+													numberOfLines={1}
+													className="font-bold text-sm text-foreground">
+													@{appellantHandle}
+												</Text>
+												{guildId ? (
+													<GuildBadge
+														guildId={guildId}
+														size="sm"
+													/>
+												) : null}
+											</View>
+											<View className="flex-row flex-wrap items-center gap-1.5">
 												<NeoBadge
 													size="sm"
 													variant={
-														actionBadge.variant
+														statusBadge.variant
 													}>
-													{actionBadge.label}
+													{statusBadge.label}
 												</NeoBadge>
-											) : null}
+												{actionBadge ? (
+													<NeoBadge
+														size="sm"
+														variant={
+															actionBadge.variant
+														}>
+														{actionBadge.label}
+													</NeoBadge>
+												) : null}
+											</View>
+										</View>
+
+										<View className="flex-row items-center gap-1">
+											<Clock
+												size={12}
+												color="#000000"
+												strokeWidth={2.2}
+											/>
+											<Text className="font-mono text-xs text-muted-foreground">
+												{formatRelativeTime(
+													appeal.created_at,
+												)}
+											</Text>
 										</View>
 									</View>
 
-									<View className="flex-row items-center gap-1">
-										<Clock
-											size={12}
-											color="#000000"
-											strokeWidth={2.2}
-										/>
-										<Text className="font-mono text-xs text-muted-foreground">
-											{formatRelativeTime(
-												appeal.created_at,
-											)}
-										</Text>
-									</View>
-								</View>
-
-								{/* Appeal Reason */}
-								<View className="border-2 border-border bg-surface p-3">
-									<View className="mb-1 flex-row items-center gap-1.5">
-										<MessageSquareQuote
-											size={13}
-											color="#000000"
-											strokeWidth={2.4}
-										/>
-										<Text className="font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
-											APPEAL STATEMENT
-										</Text>
-									</View>
-									<Text className="font-mono text-xs leading-relaxed text-foreground">
-										{appeal.reason}
-									</Text>
-								</View>
-
-								{/* Original Public Explanation */}
-								{appeal.action?.public_explanation ? (
-									<View className="border-2 border-border bg-secondary p-3">
-										<Text className="mb-1 font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
-											ORIGINAL PUBLIC EXPLANATION
-										</Text>
-										<Text className="font-mono text-xs leading-relaxed text-foreground">
-											{appeal.action.public_explanation}
-										</Text>
-									</View>
-								) : null}
-
-								{/* Internal Moderator Note */}
-								{appeal.action?.moderator_note ? (
-									<View className="border-2 border-border bg-neo-yellow/20 p-3">
+									{/* Appeal Reason */}
+									<View className="border-2 border-border bg-surface p-3">
 										<View className="mb-1 flex-row items-center gap-1.5">
-											<Lock
-												size={12}
+											<MessageSquareQuote
+												size={13}
 												color="#000000"
 												strokeWidth={2.4}
 											/>
-											<Text className="font-bold text-[10px] tracking-wider text-foreground uppercase">
-												INTERNAL MOD NOTE
+											<Text className="font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
+												APPEAL STATEMENT
 											</Text>
 										</View>
 										<Text className="font-mono text-xs leading-relaxed text-foreground">
-											{appeal.action.moderator_note}
+											{appeal.reason}
 										</Text>
 									</View>
-								) : null}
 
-								{/* Pending Actions OR Reviewed Info */}
-								{appeal.status === "pending" ? (
-									<View className="flex-row gap-2 border-t-2 border-border pt-3">
-										<NeoButton
-											size="sm"
-											variant="primary"
-											className="flex-1"
-											disabled={reviewMutation.isPending}
-											startContent={
-												<CheckCircle2
-													size={14}
-													color="#faf9f5"
-													strokeWidth={2.5}
-												/>
-											}
-											onPress={() =>
-												openReviewSheet(
-													appeal,
-													"approved",
-												)
-											}>
-											Approve Appeal
-										</NeoButton>
-										<NeoButton
-											size="sm"
-											variant="destructive"
-											className="flex-1"
-											disabled={reviewMutation.isPending}
-											startContent={
-												<XCircle
-													size={14}
-													color="#ffffff"
-													strokeWidth={2.5}
-												/>
-											}
-											textClassName="text-primary-foreground"
-											onPress={() =>
-												openReviewSheet(
-													appeal,
-													"rejected",
-												)
-											}>
-											Reject Appeal
-										</NeoButton>
-									</View>
-								) : (
-									<View className="gap-1.5 border-t-2 border-border pt-3">
-										<View className="flex-row items-center justify-between gap-2">
-											<View className="flex-row items-center gap-1.5">
-												<ShieldCheck
-													size={13}
+									{/* Original Public Explanation */}
+									{appeal.action?.public_explanation ? (
+										<View className="border-2 border-border bg-secondary p-3">
+											<Text className="mb-1 font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
+												ORIGINAL PUBLIC EXPLANATION
+											</Text>
+											<Text className="font-mono text-xs leading-relaxed text-foreground">
+												{
+													appeal.action
+														.public_explanation
+												}
+											</Text>
+										</View>
+									) : null}
+
+									{/* Internal Moderator Note */}
+									{appeal.action?.moderator_note ? (
+										<View className="border-2 border-border bg-neo-yellow/20 p-3">
+											<View className="mb-1 flex-row items-center gap-1.5">
+												<Lock
+													size={12}
 													color="#000000"
 													strokeWidth={2.4}
 												/>
-												<Text className="font-bold text-xs text-foreground uppercase">
-													REVIEWED BY @
-													{reviewerHandle}
+												<Text className="font-bold text-[10px] tracking-wider text-foreground uppercase">
+													INTERNAL MOD NOTE
 												</Text>
 											</View>
-											{appeal.reviewed_at ? (
-												<Text className="font-mono text-xs text-muted-foreground">
-													{formatRelativeTime(
-														appeal.reviewed_at,
-													)}
+											<Text className="font-mono text-xs leading-relaxed text-foreground">
+												{appeal.action.moderator_note}
+											</Text>
+										</View>
+									) : null}
+
+									{/* Pending Actions OR Reviewed Info */}
+									{appeal.status === "pending" ? (
+										<View className="flex-row gap-2 border-t-2 border-border pt-3">
+											<NeoButton
+												size="sm"
+												variant="primary"
+												className="flex-1"
+												disabled={
+													reviewMutation.isPending
+												}
+												startContent={
+													<CheckCircle2
+														size={14}
+														color="#faf9f5"
+														strokeWidth={2.5}
+													/>
+												}
+												onPress={() =>
+													openReviewSheet(
+														appeal,
+														"approved",
+													)
+												}>
+												Approve Appeal
+											</NeoButton>
+											<NeoButton
+												size="sm"
+												variant="destructive"
+												className="flex-1"
+												disabled={
+													reviewMutation.isPending
+												}
+												startContent={
+													<XCircle
+														size={14}
+														color="#ffffff"
+														strokeWidth={2.5}
+													/>
+												}
+												textClassName="text-primary-foreground"
+												onPress={() =>
+													openReviewSheet(
+														appeal,
+														"rejected",
+													)
+												}>
+												Reject Appeal
+											</NeoButton>
+										</View>
+									) : (
+										<View className="gap-1.5 border-t-2 border-border pt-3">
+											<View className="flex-row items-center justify-between gap-2">
+												<View className="flex-row items-center gap-1.5">
+													<ShieldCheck
+														size={13}
+														color="#000000"
+														strokeWidth={2.4}
+													/>
+													<Text className="font-bold text-xs text-foreground uppercase">
+														REVIEWED BY @
+														{reviewerHandle}
+													</Text>
+												</View>
+												{appeal.reviewed_at ? (
+													<Text className="font-mono text-xs text-muted-foreground">
+														{formatRelativeTime(
+															appeal.reviewed_at,
+														)}
+													</Text>
+												) : null}
+											</View>
+											{appeal.review_note ? (
+												<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
+													Note: {appeal.review_note}
 												</Text>
 											) : null}
 										</View>
-										{appeal.review_note ? (
-											<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
-												Note: {appeal.review_note}
-											</Text>
-										) : null}
-									</View>
-								)}
-							</NeoCard>
-						);
-					})}
+									)}
+								</NeoCard>
+							);
+						})}
+					</AdminResponsiveGrid>
 
 					{appealsQuery.hasNextPage ? (
 						<NeoButton

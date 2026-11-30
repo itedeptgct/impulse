@@ -38,6 +38,7 @@ import type {
 import { formatRelativeTime } from "@/lib/date";
 
 import { useInfiniteAdminAuditLog } from "../hooks/useAdmin";
+import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
 
 interface FilterOption<T extends string> {
 	key: T;
@@ -359,135 +360,146 @@ export function AdminAuditLog() {
 				</NeoCard>
 			) : (
 				<View className="gap-3">
-					{entries.map((entry) => {
-						const actionBadge = ACTION_BADGE_CONFIG[entry.action];
-						const reportCount = entry.report_ids?.length ?? 0;
-						const actorHandle = entry.actor?.username || "staff";
-						const targetUserHandle = entry.target_user?.username;
+					<AdminResponsiveGrid>
+						{entries.map((entry) => {
+							const actionBadge =
+								ACTION_BADGE_CONFIG[entry.action];
+							const reportCount = entry.report_ids?.length ?? 0;
+							const actorHandle =
+								entry.actor?.username || "staff";
+							const targetUserHandle =
+								entry.target_user?.username;
 
-						return (
-							<NeoCard
-								key={entry.id}
-								variant="default"
-								className="gap-3 p-4 shadow-neo">
-								{/* Top Row: Action Badge + Target Type + Guild + Timestamp */}
-								<View className="flex-row items-start justify-between gap-2">
-									<View className="flex-1 flex-row flex-wrap items-center gap-1.5">
-										<NeoBadge
-											size="sm"
-											variant={actionBadge.variant}>
-											{actionBadge.label}
-										</NeoBadge>
-										<NeoBadge size="sm" variant="outline">
-											{TARGET_LABELS[entry.target_type]}
-										</NeoBadge>
-										{entry.guild ? (
-											<GuildBadge
-												guildId={entry.guild}
+							return (
+								<NeoCard
+									key={entry.id}
+									variant="default"
+									className="gap-3 p-4 shadow-neo">
+									{/* Top Row: Action Badge + Target Type + Guild + Timestamp */}
+									<View className="flex-row items-start justify-between gap-2">
+										<View className="flex-1 flex-row flex-wrap items-center gap-1.5">
+											<NeoBadge
 												size="sm"
-											/>
-										) : null}
-									</View>
+												variant={actionBadge.variant}>
+												{actionBadge.label}
+											</NeoBadge>
+											<NeoBadge
+												size="sm"
+												variant="outline">
+												{
+													TARGET_LABELS[
+														entry.target_type
+													]
+												}
+											</NeoBadge>
+											{entry.guild ? (
+												<GuildBadge
+													guildId={entry.guild}
+													size="sm"
+												/>
+											) : null}
+										</View>
 
-									<View className="flex-row items-center gap-1">
-										<Clock
-											size={12}
-											color="#000000"
-											strokeWidth={2.2}
-										/>
-										<Text className="font-mono text-xs text-muted-foreground">
-											{formatRelativeTime(
-												entry.created_at,
-											)}
-										</Text>
-									</View>
-								</View>
-
-								{/* Actor, Target User, Linked Reports */}
-								<View className="flex-row flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border/40 pt-2">
-									<View className="flex-row items-center gap-1">
-										<Shield
-											size={12}
-											color="#000000"
-											strokeWidth={2.3}
-										/>
-										<Text className="font-mono text-xs text-muted-foreground">
-											Actor:
-										</Text>
-										<Text className="font-bold text-xs text-foreground">
-											@{actorHandle}
-										</Text>
-									</View>
-
-									{targetUserHandle ? (
 										<View className="flex-row items-center gap-1">
-											<User
+											<Clock
+												size={12}
+												color="#000000"
+												strokeWidth={2.2}
+											/>
+											<Text className="font-mono text-xs text-muted-foreground">
+												{formatRelativeTime(
+													entry.created_at,
+												)}
+											</Text>
+										</View>
+									</View>
+
+									{/* Actor, Target User, Linked Reports */}
+									<View className="flex-row flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border/40 pt-2">
+										<View className="flex-row items-center gap-1">
+											<Shield
 												size={12}
 												color="#000000"
 												strokeWidth={2.3}
 											/>
 											<Text className="font-mono text-xs text-muted-foreground">
-												Target:
+												Actor:
 											</Text>
 											<Text className="font-bold text-xs text-foreground">
-												@{targetUserHandle}
+												@{actorHandle}
+											</Text>
+										</View>
+
+										{targetUserHandle ? (
+											<View className="flex-row items-center gap-1">
+												<User
+													size={12}
+													color="#000000"
+													strokeWidth={2.3}
+												/>
+												<Text className="font-mono text-xs text-muted-foreground">
+													Target:
+												</Text>
+												<Text className="font-bold text-xs text-foreground">
+													@{targetUserHandle}
+												</Text>
+											</View>
+										) : null}
+
+										<View className="flex-row items-center gap-1">
+											<Flag
+												size={12}
+												color="#000000"
+												strokeWidth={2.3}
+											/>
+											<Text className="font-mono text-xs text-muted-foreground tabular-nums">
+												{reportCount} linked report
+												{reportCount === 1 ? "" : "s"}
+											</Text>
+										</View>
+									</View>
+
+									{/* Public Explanation */}
+									{entry.public_explanation ? (
+										<View className="border-2 border-border bg-secondary p-3">
+											<View className="mb-1 flex-row items-center gap-1.5">
+												<FileText
+													size={12}
+													color="#000000"
+													strokeWidth={2.4}
+												/>
+												<Text className="font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
+													PUBLIC EXPLANATION
+												</Text>
+											</View>
+											<Text className="font-mono text-xs leading-relaxed text-foreground">
+												{entry.public_explanation}
 											</Text>
 										</View>
 									) : null}
 
-									<View className="flex-row items-center gap-1">
-										<Flag
-											size={12}
-											color="#000000"
-											strokeWidth={2.3}
-										/>
-										<Text className="font-mono text-xs text-muted-foreground tabular-nums">
-											{reportCount} linked report
-											{reportCount === 1 ? "" : "s"}
-										</Text>
-									</View>
-								</View>
-
-								{/* Public Explanation */}
-								{entry.public_explanation ? (
-									<View className="border-2 border-border bg-secondary p-3">
-										<View className="mb-1 flex-row items-center gap-1.5">
-											<FileText
-												size={12}
-												color="#000000"
-												strokeWidth={2.4}
-											/>
-											<Text className="font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
-												PUBLIC EXPLANATION
+									{/* Internal Moderator Note */}
+									{entry.moderator_note ? (
+										<View className="border-2 border-border bg-neo-yellow/20 p-3">
+											<View className="mb-1 flex-row items-center gap-1.5">
+												<Lock
+													size={12}
+													color="#000000"
+													strokeWidth={2.4}
+												/>
+												<Text className="font-bold text-[10px] tracking-wider text-foreground uppercase">
+													MODERATOR NOTE
+												</Text>
+											</View>
+											<Text className="font-mono text-xs leading-relaxed text-foreground">
+												{entry.moderator_note}
 											</Text>
 										</View>
-										<Text className="font-mono text-xs leading-relaxed text-foreground">
-											{entry.public_explanation}
-										</Text>
-									</View>
-								) : null}
-
-								{/* Internal Moderator Note */}
-								{entry.moderator_note ? (
-									<View className="border-2 border-border bg-neo-yellow/20 p-3">
-										<View className="mb-1 flex-row items-center gap-1.5">
-											<Lock
-												size={12}
-												color="#000000"
-												strokeWidth={2.4}
-											/>
-											<Text className="font-bold text-[10px] tracking-wider text-foreground uppercase">
-												MODERATOR NOTE
-											</Text>
-										</View>
-										<Text className="font-mono text-xs leading-relaxed text-foreground">
-											{entry.moderator_note}
-										</Text>
-									</View>
-								) : null}
-							</NeoCard>
-						);
-					})}
+									) : null}
+								</NeoCard>
+							);
+						})}
+					</AdminResponsiveGrid>
 
 					{auditQuery.hasNextPage ? (
 						<NeoButton

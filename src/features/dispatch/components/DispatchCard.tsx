@@ -237,9 +237,19 @@ function DispatchCardComponent({
 							onPress={() => {
 								if (post.author?.username) {
 									triggerHaptic();
-									router.push(
-										`/u/${post.author.username}` as any,
-									);
+									const isOwnAuthor =
+										(Boolean(user?.id) &&
+											post.author_id === user?.id) ||
+										(Boolean(profile?.username) &&
+											post.author.username.toLowerCase() ===
+												profile?.username?.toLowerCase());
+									if (isOwnAuthor) {
+										router.push("/(tabs)/profile");
+									} else {
+										router.push(
+											`/u/${post.author.username}` as any,
+										);
+									}
 								}
 							}}
 							className="min-w-0 flex-1 flex-row items-center gap-2.5 pr-2 active:opacity-75">

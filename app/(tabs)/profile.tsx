@@ -56,6 +56,7 @@ import { fetchUserPosts, votePost } from "@/features/posts/api";
 import { useBookmarksStore } from "@/features/posts/bookmarks";
 import { PostCard } from "@/features/posts/components/PostCard";
 import { PostComposerModal } from "@/features/posts/components/PostComposerModal";
+import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLightboxModal";
 import {
 	patchPostInFeedCaches,
 	removePostFromFeedCaches,
@@ -63,10 +64,17 @@ import {
 } from "@/features/posts/queries";
 import type { Post } from "@/features/posts/types";
 import { ActiveDot } from "@/features/presence";
+import { useAccountMenuStore } from "@/lib/account-menu-events";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 
 export default function ProfileScreen() {
 	const insets = useSafeAreaInsets();
+	const { showDesktopNav } = useResponsiveLayout();
+	const isAccountActionsOpen = useAccountMenuStore((state) => state.isOpen);
+	const setIsAccountActionsOpen = useAccountMenuStore(
+		(state) => state.setOpen,
+	);
 	const queryClient = useQueryClient();
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
@@ -90,7 +98,7 @@ export default function ProfileScreen() {
 	const [isRefreshing, setIsRefreshing] = useState(false);
 
 	const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
-	const [isAccountActionsOpen, setIsAccountActionsOpen] = useState(false);
+	const [isAvatarLightboxOpen, setIsAvatarLightboxOpen] = useState(false);
 	const [isAccountSettingsOpen, setIsAccountSettingsOpen] = useState(false);
 
 	const [myPosts, setMyPosts] = useState<Post[]>([]);
@@ -367,7 +375,7 @@ export default function ProfileScreen() {
 
 	const renderItem = useCallback(
 		({ item }: { item: Post }) => (
-			<View className="mx-4 mb-4">
+			<View className="mx-auto w-full max-w-2xl px-4 sm:px-6">
 				<PostCard
 					post={item}
 					onVote={handleVote}
@@ -547,20 +555,31 @@ export default function ProfileScreen() {
 											profile.avatar_url.startsWith(
 												"http",
 											) ? (
-												<Image
-													source={{
-														uri: profile.avatar_url,
-													}}
-													style={{
-														width: 72,
-														height: 72,
-														borderWidth: 2,
-														borderColor: "#000000",
-														backgroundColor:
-															"#f4f4f0",
-													}}
-													contentFit="cover"
-												/>
+												<Pressable
+													accessibilityRole="imagebutton"
+													accessibilityLabel="View your profile photo"
+													onPress={() =>
+														setIsAvatarLightboxOpen(
+															true,
+														)
+													}
+													className="cursor-pointer active:opacity-85">
+													<Image
+														source={{
+															uri: profile.avatar_url,
+														}}
+														style={{
+															width: 72,
+															height: 72,
+															borderWidth: 2,
+															borderColor:
+																"#000000",
+															backgroundColor:
+																"#f4f4f0",
+														}}
+														contentFit="cover"
+													/>
+												</Pressable>
 											) : (
 												<View className="size-18 items-center justify-center border-2 border-border bg-surface">
 													<Text className="font-display text-2xl text-foreground uppercase">
@@ -578,22 +597,26 @@ export default function ProfileScreen() {
 											/>
 										</View>
 
-										<Pressable
-											accessibilityRole="button"
-											accessibilityLabel="Account and settings menu"
-											onPress={() =>
-												setIsAccountActionsOpen(true)
-											}
-											className="mt-2.5 flex-row items-center gap-1.5 border-2 border-border bg-surface px-3 py-1.5 active:bg-secondary">
-											<Settings
-												size={13}
-												color="#000000"
-												strokeWidth={2.3}
-											/>
-											<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
-												MENU
-											</Text>
-										</Pressable>
+										{!showDesktopNav ? (
+											<Pressable
+												accessibilityRole="button"
+												accessibilityLabel="Account and settings menu"
+												onPress={() =>
+													setIsAccountActionsOpen(
+														true,
+													)
+												}
+												className="mt-2.5 flex-row items-center gap-1.5 border-2 border-border bg-surface px-3 py-1.5 active:bg-secondary">
+												<Settings
+													size={13}
+													color="#000000"
+													strokeWidth={2.3}
+												/>
+												<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
+													MENU
+												</Text>
+											</Pressable>
+										) : null}
 									</View>
 
 									{/* Name & Handle */}
@@ -936,6 +959,17 @@ export default function ProfileScreen() {
 					/>
 				}
 				showsVerticalScrollIndicator={false}
+			/>
+
+			<PostMediaLightboxModal
+				visible={isAvatarLightboxOpen}
+				mediaUrls={
+					profile.avatar_url?.startsWith("http")
+						? [profile.avatar_url]
+						: []
+				}
+				initialIndex={0}
+				onClose={() => setIsAvatarLightboxOpen(false)}
 			/>
 
 			<EditProfileModal

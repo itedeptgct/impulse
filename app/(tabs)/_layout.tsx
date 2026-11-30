@@ -17,10 +17,9 @@ import { WipNoticeDialog } from "@/components/ui";
 import { fetchConversations } from "@/features/messages/api";
 import { useMessagesStore } from "@/features/messages/store";
 import { useBookmarksStore } from "@/features/posts/bookmarks";
-import { PostComposerModal } from "@/features/posts/components/PostComposerModal";
-import { invalidateFeedCaches } from "@/features/posts/queries";
 import { useComposerStore } from "@/features/posts/store";
 import { OtaUpdateBanner } from "@/features/updates";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { emitTabReselect, type TabReselectKey } from "@/lib/tab-events";
 
 const triggerTabHaptic = () => {
@@ -42,10 +41,9 @@ export default function TabsLayout() {
 	);
 	const insets = useSafeAreaInsets();
 	const pathname = usePathname();
+	const { showDesktopNav } = useResponsiveLayout();
 
 	const isComposerOpen = useComposerStore((state) => state.isOpen);
-	const composerInitialTray = useComposerStore((state) => state.initialTray);
-	const closeComposer = useComposerStore((state) => state.closeComposer);
 
 	const totalUnreadCount = useMessagesStore((s) =>
 		s.conversations.reduce((acc, c) => acc + c.unread_count, 0),
@@ -78,6 +76,7 @@ export default function TabsLayout() {
 
 	const panGesture = useMemo(() => {
 		return Gesture.Pan()
+			.enabled(Platform.OS !== "web")
 			.runOnJS(true)
 			.activeOffsetX([-25, 25])
 			.failOffsetY([-15, 15])
@@ -137,6 +136,9 @@ export default function TabsLayout() {
 					<Tabs
 						backBehavior="history"
 						tabBar={({ state, navigation }) => {
+							if (showDesktopNav) {
+								return null;
+							}
 							const activeTabRoute =
 								state.routes[state.index]?.name;
 							const items = [
@@ -317,17 +319,6 @@ export default function TabsLayout() {
 					</Tabs>
 				</View>
 			</GestureDetector>
-
-			<PostComposerModal
-				visible={isComposerOpen}
-				initialTray={composerInitialTray}
-				onClose={closeComposer}
-				onCreated={() => {
-					void invalidateFeedCaches();
-					closeComposer();
-					router.replace("/(tabs)");
-				}}
-			/>
 
 			<WipNoticeDialog suppressed={Boolean(sessionExpiredMessage)} />
 		</>

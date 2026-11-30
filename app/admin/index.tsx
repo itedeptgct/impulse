@@ -10,7 +10,13 @@ import {
 	Users,
 } from "lucide-react-native";
 import { useState } from "react";
-import { RefreshControl, ScrollView, Text, View } from "react-native";
+import {
+	Pressable,
+	RefreshControl,
+	ScrollView,
+	Text,
+	View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NeoButton } from "@/components/ui";
@@ -32,9 +38,11 @@ import {
 } from "@/features/admin/hooks/useAdmin";
 import type { AdminUserStatusFilter } from "@/features/admin/types";
 import { useModerationReports } from "@/features/moderation/hooks/useModeration";
+import { useResponsiveLayout } from "@/lib/responsive";
 
 export default function AdminScreen() {
 	const insets = useSafeAreaInsets();
+	const { showDesktopNav } = useResponsiveLayout();
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
 	const role = profile?.role;
@@ -103,6 +111,71 @@ export default function AdminScreen() {
 
 	const pendingCount = stats?.pendingVerifications ?? 0;
 
+	const desktopTabs: {
+		key: AdminSection;
+		label: string;
+		icon: typeof FileCheck;
+		badge?: number;
+		visible: boolean;
+		onSelect: () => void;
+	}[] = [
+		{
+			key: "queue",
+			label: "VERIFICATIONS",
+			icon: FileCheck,
+			badge: pendingCount,
+			visible: isAdmin,
+			onSelect: () => setActiveSection("queue"),
+		},
+		{
+			key: "reports",
+			label: "REPORTS",
+			icon: Flag,
+			badge: pendingReportsCount,
+			visible: true,
+			onSelect: () => setActiveSection("reports"),
+		},
+		{
+			key: "appeals",
+			label: "APPEALS",
+			icon: Scale,
+			badge: pendingAppealsCount,
+			visible: true,
+			onSelect: () => setActiveSection("appeals"),
+		},
+		{
+			key: "posts",
+			label: "POSTS",
+			icon: FileText,
+			visible: true,
+			onSelect: () => setActiveSection("posts"),
+		},
+		{
+			key: "audit",
+			label: "AUDIT LOG",
+			icon: ScrollText,
+			visible: true,
+			onSelect: () => setActiveSection("audit"),
+		},
+		{
+			key: "stats",
+			label: "STATS",
+			icon: BarChart3,
+			visible: !isHouseMod,
+			onSelect: () => setActiveSection("stats"),
+		},
+		{
+			key: "directory",
+			label: "USERS",
+			icon: Users,
+			visible: !isHouseMod,
+			onSelect: () => {
+				setUserDirectoryStatusFilter("all");
+				setActiveSection("directory");
+			},
+		},
+	];
+
 	return (
 		<View
 			className="flex-1 bg-background"
@@ -117,9 +190,73 @@ export default function AdminScreen() {
 				isRefreshing={isRefreshing}
 			/>
 
+			{showDesktopNav ? (
+				<View className="border-b-2 border-border bg-card px-6">
+					<View className="flex-row flex-wrap items-center gap-1 py-2">
+						{desktopTabs
+							.filter((tab) => tab.visible)
+							.map((tab) => {
+								const Icon = tab.icon;
+								const isActive = activeSection === tab.key;
+								const badgeCount = tab.badge ?? 0;
+								return (
+									<Pressable
+										key={tab.key}
+										accessibilityRole="tab"
+										accessibilityState={{
+											selected: isActive,
+										}}
+										onPress={tab.onSelect}
+										className={`relative cursor-pointer flex-row items-center gap-2 border-2 px-3 py-2 transition-colors ${
+											isActive
+												? "border-border bg-primary shadow-neo-xs"
+												: "border-transparent bg-transparent hover:border-border hover:bg-surface active:bg-secondary"
+										}`}>
+										{isActive ? (
+											<View className="absolute inset-x-0 bottom-0 h-0.5 bg-neo-yellow" />
+										) : null}
+										<Icon
+											size={14}
+											color={
+												isActive ? "#faf9f5" : "#000000"
+											}
+											strokeWidth={2.5}
+										/>
+										<Text
+											className={`font-bold text-2xs tracking-wider uppercase ${
+												isActive
+													? "text-primary-foreground"
+													: "text-foreground"
+											}`}>
+											{tab.label}
+										</Text>
+										{badgeCount > 0 ? (
+											<View
+												className={`border border-border px-1.5 py-0.5 ${
+													isActive
+														? "bg-destructive"
+														: "bg-secondary"
+												}`}>
+												<Text
+													className={`font-bold text-3xs leading-none tabular-nums ${
+														isActive
+															? "text-primary-foreground"
+															: "text-foreground"
+													}`}>
+													{badgeCount}
+												</Text>
+											</View>
+										) : null}
+									</Pressable>
+								);
+							})}
+					</View>
+				</View>
+			) : null}
+
 			<ScrollView
 				className="flex-1"
-				contentContainerStyle={{ paddingBottom: 32 }}
+				contentContainerStyle={{ paddingBottom: 40 }}
 				showsVerticalScrollIndicator={false}
 				refreshControl={
 					<RefreshControl
@@ -129,26 +266,70 @@ export default function AdminScreen() {
 						colors={["#000000"]}
 					/>
 				}>
-				<View className="px-4 pt-4">
-					<ScrollView
-						horizontal
-						showsHorizontalScrollIndicator={false}
-						contentContainerStyle={{ gap: 8 }}
-						className="pb-3">
-						{isAdmin && (
+				<View className={showDesktopNav ? "px-6 pt-5" : "px-4 pt-4"}>
+					{!showDesktopNav ? (
+						<ScrollView
+							horizontal
+							showsHorizontalScrollIndicator={false}
+							contentContainerStyle={{ gap: 8 }}
+							className="pb-3">
+							{isAdmin && (
+								<NeoButton
+									size="sm"
+									variant={
+										activeSection === "queue"
+											? "primary"
+											: "outline"
+									}
+									onPress={() => setActiveSection("queue")}
+									startContent={
+										<FileCheck
+											size={14}
+											color={
+												activeSection === "queue"
+													? "#faf9f5"
+													: "#000000"
+											}
+											strokeWidth={2.5}
+										/>
+									}
+									endContent={
+										pendingCount > 0 ? (
+											<View
+												className={`rounded-none border border-border px-1.5 py-0.5 ${
+													activeSection === "queue"
+														? "bg-destructive"
+														: "bg-secondary"
+												}`}>
+												<Text
+													className={`font-bold text-[10px] tabular-nums ${
+														activeSection ===
+														"queue"
+															? "text-primary-foreground"
+															: "text-foreground"
+													}`}>
+													{pendingCount}
+												</Text>
+											</View>
+										) : undefined
+									}>
+									VERIFICATION QUEUE
+								</NeoButton>
+							)}
+
 							<NeoButton
 								size="sm"
 								variant={
-									activeSection === "queue"
+									activeSection === "reports"
 										? "primary"
 										: "outline"
 								}
-								onPress={() => setActiveSection("queue")}
+								onPress={() => setActiveSection("reports")}
 								startContent={
-									<FileCheck
+									<Flag
 										size={14}
 										color={
-											activeSection === "queue"
+											activeSection === "reports"
 												? "#faf9f5"
 												: "#000000"
 										}
@@ -156,205 +337,164 @@ export default function AdminScreen() {
 									/>
 								}
 								endContent={
-									pendingCount > 0 ? (
+									pendingReportsCount > 0 ? (
 										<View
 											className={`rounded-none border border-border px-1.5 py-0.5 ${
-												activeSection === "queue"
+												activeSection === "reports"
 													? "bg-destructive"
 													: "bg-secondary"
 											}`}>
 											<Text
 												className={`font-bold text-[10px] tabular-nums ${
-													activeSection === "queue"
+													activeSection === "reports"
 														? "text-primary-foreground"
 														: "text-foreground"
 												}`}>
-												{pendingCount}
+												{pendingReportsCount}
 											</Text>
 										</View>
 									) : undefined
 								}>
-								VERIFICATION QUEUE
+								REPORTS
 							</NeoButton>
-						)}
 
-						<NeoButton
-							size="sm"
-							variant={
-								activeSection === "reports"
-									? "primary"
-									: "outline"
-							}
-							onPress={() => setActiveSection("reports")}
-							startContent={
-								<Flag
-									size={14}
-									color={
-										activeSection === "reports"
-											? "#faf9f5"
-											: "#000000"
-									}
-									strokeWidth={2.5}
-								/>
-							}
-							endContent={
-								pendingReportsCount > 0 ? (
-									<View
-										className={`rounded-none border border-border px-1.5 py-0.5 ${
-											activeSection === "reports"
-												? "bg-destructive"
-												: "bg-secondary"
-										}`}>
-										<Text
-											className={`font-bold text-[10px] tabular-nums ${
-												activeSection === "reports"
-													? "text-primary-foreground"
-													: "text-foreground"
-											}`}>
-											{pendingReportsCount}
-										</Text>
-									</View>
-								) : undefined
-							}>
-							REPORTS
-						</NeoButton>
-
-						<NeoButton
-							size="sm"
-							variant={
-								activeSection === "appeals"
-									? "primary"
-									: "outline"
-							}
-							onPress={() => setActiveSection("appeals")}
-							startContent={
-								<Scale
-									size={14}
-									color={
-										activeSection === "appeals"
-											? "#faf9f5"
-											: "#000000"
-									}
-									strokeWidth={2.5}
-								/>
-							}
-							endContent={
-								pendingAppealsCount > 0 ? (
-									<View
-										className={`rounded-none border border-border px-1.5 py-0.5 ${
+							<NeoButton
+								size="sm"
+								variant={
+									activeSection === "appeals"
+										? "primary"
+										: "outline"
+								}
+								onPress={() => setActiveSection("appeals")}
+								startContent={
+									<Scale
+										size={14}
+										color={
 											activeSection === "appeals"
-												? "bg-destructive"
-												: "bg-secondary"
-										}`}>
-										<Text
-											className={`font-bold text-[10px] tabular-nums ${
+												? "#faf9f5"
+												: "#000000"
+										}
+										strokeWidth={2.5}
+									/>
+								}
+								endContent={
+									pendingAppealsCount > 0 ? (
+										<View
+											className={`rounded-none border border-border px-1.5 py-0.5 ${
 												activeSection === "appeals"
-													? "text-primary-foreground"
-													: "text-foreground"
+													? "bg-destructive"
+													: "bg-secondary"
 											}`}>
-											{pendingAppealsCount}
-										</Text>
-									</View>
-								) : undefined
-							}>
-							APPEALS
-						</NeoButton>
+											<Text
+												className={`font-bold text-[10px] tabular-nums ${
+													activeSection === "appeals"
+														? "text-primary-foreground"
+														: "text-foreground"
+												}`}>
+												{pendingAppealsCount}
+											</Text>
+										</View>
+									) : undefined
+								}>
+								APPEALS
+							</NeoButton>
 
-						<NeoButton
-							size="sm"
-							variant={
-								activeSection === "posts"
-									? "primary"
-									: "outline"
-							}
-							onPress={() => setActiveSection("posts")}
-							startContent={
-								<FileText
-									size={14}
-									color={
-										activeSection === "posts"
-											? "#faf9f5"
-											: "#000000"
-									}
-									strokeWidth={2.5}
-								/>
-							}>
-							POSTS
-						</NeoButton>
-
-						<NeoButton
-							size="sm"
-							variant={
-								activeSection === "audit"
-									? "primary"
-									: "outline"
-							}
-							onPress={() => setActiveSection("audit")}
-							startContent={
-								<ScrollText
-									size={14}
-									color={
-										activeSection === "audit"
-											? "#faf9f5"
-											: "#000000"
-									}
-									strokeWidth={2.5}
-								/>
-							}>
-							AUDIT LOG
-						</NeoButton>
-
-						{!isHouseMod && (
 							<NeoButton
 								size="sm"
 								variant={
-									activeSection === "stats"
+									activeSection === "posts"
 										? "primary"
 										: "outline"
 								}
-								onPress={() => setActiveSection("stats")}
+								onPress={() => setActiveSection("posts")}
 								startContent={
-									<BarChart3
+									<FileText
 										size={14}
 										color={
-											activeSection === "stats"
+											activeSection === "posts"
 												? "#faf9f5"
 												: "#000000"
 										}
 										strokeWidth={2.5}
 									/>
 								}>
-								STATS
+								POSTS
 							</NeoButton>
-						)}
 
-						{!isHouseMod && (
 							<NeoButton
 								size="sm"
 								variant={
-									activeSection === "directory"
+									activeSection === "audit"
 										? "primary"
 										: "outline"
 								}
-								onPress={() => {
-									setUserDirectoryStatusFilter("all");
-									setActiveSection("directory");
-								}}
+								onPress={() => setActiveSection("audit")}
 								startContent={
-									<Users
+									<ScrollText
 										size={14}
 										color={
-											activeSection === "directory"
+											activeSection === "audit"
 												? "#faf9f5"
 												: "#000000"
 										}
 										strokeWidth={2.5}
 									/>
 								}>
-								USER DIRECTORY
+								AUDIT LOG
 							</NeoButton>
-						)}
-					</ScrollView>
+
+							{!isHouseMod && (
+								<NeoButton
+									size="sm"
+									variant={
+										activeSection === "stats"
+											? "primary"
+											: "outline"
+									}
+									onPress={() => setActiveSection("stats")}
+									startContent={
+										<BarChart3
+											size={14}
+											color={
+												activeSection === "stats"
+													? "#faf9f5"
+													: "#000000"
+											}
+											strokeWidth={2.5}
+										/>
+									}>
+									STATS
+								</NeoButton>
+							)}
+
+							{!isHouseMod && (
+								<NeoButton
+									size="sm"
+									variant={
+										activeSection === "directory"
+											? "primary"
+											: "outline"
+									}
+									onPress={() => {
+										setUserDirectoryStatusFilter("all");
+										setActiveSection("directory");
+									}}
+									startContent={
+										<Users
+											size={14}
+											color={
+												activeSection === "directory"
+													? "#faf9f5"
+													: "#000000"
+											}
+											strokeWidth={2.5}
+										/>
+									}>
+									USER DIRECTORY
+								</NeoButton>
+							)}
+						</ScrollView>
+					) : null}
 
 					{activeSection === "reports" && (
 						<View className="mt-2 gap-4">

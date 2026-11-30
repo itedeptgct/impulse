@@ -4,6 +4,7 @@ import { Camera, ImagePlus, Reply, Send, X } from "lucide-react-native";
 import { useState } from "react";
 import {
 	ActivityIndicator,
+	Platform,
 	Pressable,
 	ScrollView,
 	Text,
@@ -349,7 +350,7 @@ export function ChatComposer({
 						onPress={() => void handleTakePhoto()}
 						disabled={disabled || isSubmitting}
 						hitSlop={4}
-						className="size-11 items-center justify-center active:bg-secondary">
+						className="size-11 shrink-0 cursor-pointer items-center justify-center active:bg-secondary">
 						<Camera size={18} color="#000000" strokeWidth={2.2} />
 					</Pressable>
 
@@ -359,7 +360,7 @@ export function ChatComposer({
 						onPress={handlePickImage}
 						disabled={disabled || isSubmitting}
 						hitSlop={4}
-						className="size-11 items-center justify-center border-r border-border/20 active:bg-secondary">
+						className="size-11 shrink-0 cursor-pointer items-center justify-center border-r border-border/20 active:bg-secondary">
 						<ImagePlus
 							size={18}
 							color="#000000"
@@ -390,8 +391,23 @@ export function ChatComposer({
 						placeholder="Write a message..."
 						placeholderTextColor="rgba(0, 0, 0, 0.45)"
 						multiline
+						numberOfLines={1}
 						maxLength={2000}
-						className="max-h-28 min-h-11 flex-1 px-3 py-2.5 font-mono text-[13px] text-foreground"
+						style={
+							Platform.OS === "web"
+								? ({
+										minHeight: 44,
+										maxHeight: 112,
+										lineHeight: 20,
+										paddingTop: 12,
+										paddingBottom: 12,
+										resize: "none",
+										outlineStyle: "none",
+										fieldSizing: "content",
+									} as any)
+								: undefined
+						}
+						className="max-h-28 min-h-11 flex-1 px-3 py-2.5 font-mono text-[13px] leading-5 text-foreground"
 					/>
 				</View>
 
@@ -400,7 +416,7 @@ export function ChatComposer({
 					accessibilityLabel="Send message"
 					onPress={handleSend}
 					disabled={!canSend}
-					className={`size-12 items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none ${
+					className={`size-12 shrink-0 cursor-pointer items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none ${
 						canSend ? "bg-neo-green" : "bg-secondary opacity-50"
 					}`}>
 					{isSubmitting ? (

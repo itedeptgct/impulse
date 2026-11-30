@@ -384,6 +384,9 @@ export default function SignUpScreen() {
 						paddingTop: Math.max(insets.top, 12) + 8,
 						paddingBottom: Math.max(insets.bottom, 16) + 20,
 						paddingHorizontal: 20,
+						maxWidth: 480,
+						width: "100%",
+						alignSelf: "center",
 					}}
 					keyboardShouldPersistTaps="handled"
 					showsVerticalScrollIndicator={false}>
@@ -395,8 +398,12 @@ export default function SignUpScreen() {
 								onPress={() => {
 									if (step === "id_upload") {
 										setStep("credentials");
-									} else {
+									} else if (router.canGoBack()) {
 										router.back();
+									} else {
+										router.replace(
+											"/(onboarding)/onboarding",
+										);
 									}
 								}}
 								hitSlop={6}

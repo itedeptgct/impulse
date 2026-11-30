@@ -13,6 +13,8 @@ import {
 import type { ComponentType } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
+import { useResponsiveLayout } from "@/lib/responsive";
+
 import type { AdminStats, AdminUserStatusFilter } from "../types";
 
 export type AdminSection =
@@ -126,6 +128,7 @@ export function AdminStatsGrid({
 	stats,
 	onNavigateSection,
 }: AdminStatsGridProps) {
+	const { isDesktopWeb } = useResponsiveLayout();
 	const totalUsers = stats?.totalUsers ?? 0;
 	const totalPosts = stats?.totalPosts ?? 0;
 	const pending = stats?.pendingVerifications ?? 0;
@@ -187,29 +190,41 @@ export function AdminStatsGrid({
 
 	return (
 		<View className="gap-5">
-			{/* Action Queue — strict 2x2 rows so Yoga never misaligns or wraps unevenly */}
-			<View className="gap-3">
+			{/* Action Queue — 4-column row on desktop web, strict 2x2 on tablet/mobile */}
+			{isDesktopWeb ? (
 				<View className="flex-row items-stretch gap-3">
-					<ActionMetricTile
-						item={actionItems[0]}
-						disabled={!canNavigate}
-					/>
-					<ActionMetricTile
-						item={actionItems[1]}
-						disabled={!canNavigate}
-					/>
+					{actionItems.map((item) => (
+						<ActionMetricTile
+							key={item.key}
+							item={item}
+							disabled={!canNavigate}
+						/>
+					))}
 				</View>
-				<View className="flex-row items-stretch gap-3">
-					<ActionMetricTile
-						item={actionItems[2]}
-						disabled={!canNavigate}
-					/>
-					<ActionMetricTile
-						item={actionItems[3]}
-						disabled={!canNavigate}
-					/>
+			) : (
+				<View className="gap-3">
+					<View className="flex-row items-stretch gap-3">
+						<ActionMetricTile
+							item={actionItems[0]}
+							disabled={!canNavigate}
+						/>
+						<ActionMetricTile
+							item={actionItems[1]}
+							disabled={!canNavigate}
+						/>
+					</View>
+					<View className="flex-row items-stretch gap-3">
+						<ActionMetricTile
+							item={actionItems[2]}
+							disabled={!canNavigate}
+						/>
+						<ActionMetricTile
+							item={actionItems[3]}
+							disabled={!canNavigate}
+						/>
+					</View>
 				</View>
-			</View>
+			)}
 
 			{/* Platform Overview — unified divided matrix */}
 			<View className="bg-card shadow-neo">
@@ -225,139 +240,281 @@ export function AdminStatsGrid({
 						</Text>
 					</View>
 
-					{/* Row 1: Total Users | Posts */}
-					<View className="flex-row border-b-2 border-border">
-						<Pressable
-							accessibilityRole={canNavigate ? "button" : "text"}
-							accessibilityLabel={`Total Users: ${totalUsers}`}
-							disabled={!canNavigate}
-							onPress={() => {
-								triggerHaptic();
-								onNavigateSection?.("directory", {
-									userStatusFilter: "all",
-								});
-							}}
-							className="flex-1 border-r-2 border-border p-3.5 active:bg-secondary">
-							<View className="flex-row items-center justify-between gap-1.5">
-								<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
-									<Users
+					{isDesktopWeb ? (
+						<View className="flex-row">
+							<Pressable
+								accessibilityRole={
+									canNavigate ? "button" : "text"
+								}
+								accessibilityLabel={`Total Users: ${totalUsers}`}
+								disabled={!canNavigate}
+								onPress={() => {
+									triggerHaptic();
+									onNavigateSection?.("directory", {
+										userStatusFilter: "all",
+									});
+								}}
+								className="flex-1 cursor-pointer border-r-2 border-border p-4 hover:bg-secondary/60 active:bg-secondary">
+								<View className="flex-row items-center justify-between gap-1.5">
+									<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+										<Users
+											size={13}
+											color="#000000"
+											strokeWidth={2.4}
+										/>
+										<Text
+											numberOfLines={1}
+											className="min-w-0 flex-1 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+											TOTAL USERS
+										</Text>
+									</View>
+									{canNavigate ? (
+										<ArrowUpRight
+											size={12}
+											color="#4c4546"
+											strokeWidth={2.4}
+										/>
+									) : null}
+								</View>
+								<Text className="mt-2 font-display text-3xl leading-none text-foreground tabular-nums">
+									{totalUsers}
+								</Text>
+								<Text
+									numberOfLines={1}
+									className="mt-1 font-mono text-2xs text-muted-foreground">
+									Registered accounts
+								</Text>
+							</Pressable>
+
+							<Pressable
+								accessibilityRole={
+									canNavigate ? "button" : "text"
+								}
+								accessibilityLabel={`Posts: ${totalPosts}`}
+								disabled={!canNavigate}
+								onPress={() => {
+									triggerHaptic();
+									onNavigateSection?.("posts");
+								}}
+								className="flex-1 cursor-pointer border-r-2 border-border p-4 hover:bg-secondary/60 active:bg-secondary">
+								<View className="flex-row items-center justify-between gap-1.5">
+									<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+										<FileText
+											size={13}
+											color="#000000"
+											strokeWidth={2.4}
+										/>
+										<Text
+											numberOfLines={1}
+											className="min-w-0 flex-1 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+											POSTS
+										</Text>
+									</View>
+									{canNavigate ? (
+										<ArrowUpRight
+											size={12}
+											color="#4c4546"
+											strokeWidth={2.4}
+										/>
+									) : null}
+								</View>
+								<Text className="mt-2 font-display text-3xl leading-none text-foreground tabular-nums">
+									{totalPosts}
+								</Text>
+								<Text
+									numberOfLines={1}
+									className="mt-1 font-mono text-2xs text-muted-foreground">
+									Published across campus
+								</Text>
+							</Pressable>
+
+							<View className="flex-1 border-r-2 border-border p-4">
+								<View className="flex-row items-center gap-1.5">
+									<CheckCircle2
 										size={13}
-										color="#000000"
-										strokeWidth={2.4}
+										color="#008033"
+										strokeWidth={2.5}
 									/>
 									<Text
 										numberOfLines={1}
 										className="min-w-0 flex-1 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
-										TOTAL USERS
+										APPROVED IDS
 									</Text>
 								</View>
-								{canNavigate ? (
-									<ArrowUpRight
-										size={12}
-										color="#4c4546"
-										strokeWidth={2.4}
-									/>
-								) : null}
+								<Text className="mt-2 font-display text-3xl leading-none text-foreground tabular-nums">
+									{approved}
+								</Text>
+								<Text
+									numberOfLines={1}
+									className="mt-1 font-mono text-2xs text-muted-foreground">
+									Verified students
+								</Text>
 							</View>
-							<Text className="mt-2 font-display text-2xl leading-none text-foreground tabular-nums">
-								{totalUsers}
-							</Text>
-							<Text
-								numberOfLines={1}
-								className="mt-1 font-mono text-2xs text-muted-foreground">
-								Registered accounts
-							</Text>
-						</Pressable>
 
-						<Pressable
-							accessibilityRole={canNavigate ? "button" : "text"}
-							accessibilityLabel={`Posts: ${totalPosts}`}
-							disabled={!canNavigate}
-							onPress={() => {
-								triggerHaptic();
-								onNavigateSection?.("posts");
-							}}
-							className="flex-1 p-3.5 active:bg-secondary">
-							<View className="flex-row items-center justify-between gap-1.5">
-								<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
-									<FileText
+							<View className="flex-1 p-4">
+								<View className="flex-row items-center gap-1.5">
+									<XCircle
 										size={13}
-										color="#000000"
-										strokeWidth={2.4}
+										color="#ff2a00"
+										strokeWidth={2.5}
 									/>
 									<Text
 										numberOfLines={1}
 										className="min-w-0 flex-1 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
-										POSTS
+										REJECTED IDS
 									</Text>
 								</View>
-								{canNavigate ? (
-									<ArrowUpRight
-										size={12}
-										color="#4c4546"
-										strokeWidth={2.4}
-									/>
-								) : null}
-							</View>
-							<Text className="mt-2 font-display text-2xl leading-none text-foreground tabular-nums">
-								{totalPosts}
-							</Text>
-							<Text
-								numberOfLines={1}
-								className="mt-1 font-mono text-2xs text-muted-foreground">
-								Published across campus
-							</Text>
-						</Pressable>
-					</View>
-
-					{/* Row 2: Approved | Rejected */}
-					<View className="flex-row">
-						<View className="flex-1 border-r-2 border-border p-3.5">
-							<View className="flex-row items-center gap-1.5">
-								<CheckCircle2
-									size={13}
-									color="#008033"
-									strokeWidth={2.5}
-								/>
+								<Text className="mt-2 font-display text-3xl leading-none text-foreground tabular-nums">
+									{rejected}
+								</Text>
 								<Text
 									numberOfLines={1}
-									className="min-w-0 flex-1 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
-									APPROVED IDS
+									className="mt-1 font-mono text-2xs text-muted-foreground">
+									Needs resubmission
 								</Text>
 							</View>
-							<Text className="mt-2 font-display text-2xl leading-none text-foreground tabular-nums">
-								{approved}
-							</Text>
-							<Text
-								numberOfLines={1}
-								className="mt-1 font-mono text-2xs text-muted-foreground">
-								Verified students
-							</Text>
 						</View>
+					) : (
+						<>
+							{/* Row 1: Total Users | Posts */}
+							<View className="flex-row border-b-2 border-border">
+								<Pressable
+									accessibilityRole={
+										canNavigate ? "button" : "text"
+									}
+									accessibilityLabel={`Total Users: ${totalUsers}`}
+									disabled={!canNavigate}
+									onPress={() => {
+										triggerHaptic();
+										onNavigateSection?.("directory", {
+											userStatusFilter: "all",
+										});
+									}}
+									className="flex-1 border-r-2 border-border p-3.5 active:bg-secondary">
+									<View className="flex-row items-center justify-between gap-1.5">
+										<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+											<Users
+												size={13}
+												color="#000000"
+												strokeWidth={2.4}
+											/>
+											<Text
+												numberOfLines={1}
+												className="min-w-0 flex-1 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+												TOTAL USERS
+											</Text>
+										</View>
+										{canNavigate ? (
+											<ArrowUpRight
+												size={12}
+												color="#4c4546"
+												strokeWidth={2.4}
+											/>
+										) : null}
+									</View>
+									<Text className="mt-2 font-display text-2xl leading-none text-foreground tabular-nums">
+										{totalUsers}
+									</Text>
+									<Text
+										numberOfLines={1}
+										className="mt-1 font-mono text-2xs text-muted-foreground">
+										Registered accounts
+									</Text>
+								</Pressable>
 
-						<View className="flex-1 p-3.5">
-							<View className="flex-row items-center gap-1.5">
-								<XCircle
-									size={13}
-									color="#ff2a00"
-									strokeWidth={2.5}
-								/>
-								<Text
-									numberOfLines={1}
-									className="min-w-0 flex-1 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
-									REJECTED IDS
-								</Text>
+								<Pressable
+									accessibilityRole={
+										canNavigate ? "button" : "text"
+									}
+									accessibilityLabel={`Posts: ${totalPosts}`}
+									disabled={!canNavigate}
+									onPress={() => {
+										triggerHaptic();
+										onNavigateSection?.("posts");
+									}}
+									className="flex-1 p-3.5 active:bg-secondary">
+									<View className="flex-row items-center justify-between gap-1.5">
+										<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+											<FileText
+												size={13}
+												color="#000000"
+												strokeWidth={2.4}
+											/>
+											<Text
+												numberOfLines={1}
+												className="min-w-0 flex-1 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+												POSTS
+											</Text>
+										</View>
+										{canNavigate ? (
+											<ArrowUpRight
+												size={12}
+												color="#4c4546"
+												strokeWidth={2.4}
+											/>
+										) : null}
+									</View>
+									<Text className="mt-2 font-display text-2xl leading-none text-foreground tabular-nums">
+										{totalPosts}
+									</Text>
+									<Text
+										numberOfLines={1}
+										className="mt-1 font-mono text-2xs text-muted-foreground">
+										Published across campus
+									</Text>
+								</Pressable>
 							</View>
-							<Text className="mt-2 font-display text-2xl leading-none text-foreground tabular-nums">
-								{rejected}
-							</Text>
-							<Text
-								numberOfLines={1}
-								className="mt-1 font-mono text-2xs text-muted-foreground">
-								Needs resubmission
-							</Text>
-						</View>
-					</View>
+
+							{/* Row 2: Approved | Rejected */}
+							<View className="flex-row">
+								<View className="flex-1 border-r-2 border-border p-3.5">
+									<View className="flex-row items-center gap-1.5">
+										<CheckCircle2
+											size={13}
+											color="#008033"
+											strokeWidth={2.5}
+										/>
+										<Text
+											numberOfLines={1}
+											className="min-w-0 flex-1 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+											APPROVED IDS
+										</Text>
+									</View>
+									<Text className="mt-2 font-display text-2xl leading-none text-foreground tabular-nums">
+										{approved}
+									</Text>
+									<Text
+										numberOfLines={1}
+										className="mt-1 font-mono text-2xs text-muted-foreground">
+										Verified students
+									</Text>
+								</View>
+
+								<View className="flex-1 p-3.5">
+									<View className="flex-row items-center gap-1.5">
+										<XCircle
+											size={13}
+											color="#ff2a00"
+											strokeWidth={2.5}
+										/>
+										<Text
+											numberOfLines={1}
+											className="min-w-0 flex-1 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+											REJECTED IDS
+										</Text>
+									</View>
+									<Text className="mt-2 font-display text-2xl leading-none text-foreground tabular-nums">
+										{rejected}
+									</Text>
+									<Text
+										numberOfLines={1}
+										className="mt-1 font-mono text-2xs text-muted-foreground">
+										Needs resubmission
+									</Text>
+								</View>
+							</View>
+						</>
+					)}
 
 					{/* Verification proportion bar */}
 					{totalVerifications > 0 ? (

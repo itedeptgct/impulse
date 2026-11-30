@@ -328,12 +328,8 @@ export default function NotificationsScreen() {
 			const route = getItemRoute(item);
 
 			return (
-				<Pressable
-					accessibilityRole="button"
-					onPress={() => handlePressNotification(item)}
-					onLongPress={() => handleOpenDetail(item)}
-					delayLongPress={300}
-					className={`mx-4 mb-3 border-2 border-border p-4 active:bg-secondary ${
+				<View
+					className={`mx-4 mb-3 border-2 border-border p-4 ${
 						isUnread ? "bg-surface shadow-neo-xs" : "bg-card"
 					}`}>
 					<View className="flex-row items-start gap-3">
@@ -357,11 +353,8 @@ export default function NotificationsScreen() {
 								}
 								disabled={!actorUsername}
 								hitSlop={6}
-								onPress={(e) => {
-									e.stopPropagation();
-									handlePressActor(actorUsername);
-								}}
-								className="size-10 shrink-0 items-center justify-center overflow-hidden border-2 border-border bg-secondary">
+								onPress={() => handlePressActor(actorUsername)}
+								className="size-10 shrink-0 cursor-pointer items-center justify-center overflow-hidden border-2 border-border bg-secondary">
 								{item.actor?.avatar_url?.startsWith("http") ? (
 									<ExpoImage
 										source={{ uri: item.actor.avatar_url }}
@@ -381,44 +374,66 @@ export default function NotificationsScreen() {
 
 						<View className="min-w-0 flex-1">
 							<View className="flex-row items-center justify-between gap-2">
-								<View className="flex-row items-center gap-1.5">
-									{isUnread ? (
-										<View className="size-2 border border-border bg-destructive" />
-									) : null}
-									<NotificationTypeBadge type={item.type} />
-								</View>
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel={item.title}
+									onPress={() =>
+										handlePressNotification(item)
+									}
+									onLongPress={() => handleOpenDetail(item)}
+									delayLongPress={300}
+									className="min-w-0 flex-1 cursor-pointer flex-row items-center justify-between gap-2 active:opacity-80">
+									<View className="flex-row items-center gap-1.5">
+										{isUnread ? (
+											<View className="size-2 border border-border bg-destructive" />
+										) : null}
+										<NotificationTypeBadge
+											type={item.type}
+										/>
+									</View>
 
-								<View className="flex-row items-center gap-2">
 									<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
 										{formatRelativeTime(item.created_at)}
 									</Text>
-									<Pressable
-										accessibilityRole="button"
-										accessibilityLabel="Delete notification"
-										hitSlop={8}
-										onPress={(e) => {
-											e.stopPropagation();
-											handleDeleteNotification(item.id);
-										}}
-										className="size-7 items-center justify-center border border-border bg-background active:bg-destructive-soft">
-										<Trash2
-											size={12}
-											color="#ff2a00"
-											strokeWidth={2.4}
-										/>
-									</Pressable>
-								</View>
+								</Pressable>
+
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Delete notification"
+									hitSlop={8}
+									onPress={() =>
+										handleDeleteNotification(item.id)
+									}
+									className="size-7 cursor-pointer items-center justify-center border border-border bg-background active:bg-destructive-soft">
+									<Trash2
+										size={12}
+										color="#ff2a00"
+										strokeWidth={2.4}
+									/>
+								</Pressable>
 							</View>
 
-							<Text className="mt-2 font-bold text-sm leading-snug text-foreground">
-								{item.title}
-							</Text>
-
-							{item.body ? (
-								<Text className="mt-1.5 font-mono text-[13px] leading-5 text-foreground/85">
-									{item.body}
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel={
+									route
+										? `Open notification: ${item.title}`
+										: `View details: ${item.title}`
+								}
+								onPress={() => handlePressNotification(item)}
+								onLongPress={() => handleOpenDetail(item)}
+								delayLongPress={300}
+								className="mt-2 cursor-pointer active:opacity-80">
+								<Text className="font-bold text-sm leading-snug text-foreground">
+									{item.title}
 								</Text>
-							) : null}
+
+								{item.body ? (
+									<Text className="mt-1.5 font-mono text-[13px] leading-5 text-foreground/85">
+										{item.body}
+									</Text>
+								) : null}
+							</Pressable>
 
 							<View className="mt-3 flex-row flex-wrap items-center justify-between gap-2">
 								<View className="flex-row items-center gap-2">
@@ -431,14 +446,13 @@ export default function NotificationsScreen() {
 													: "Submit moderation appeal"
 											}
 											disabled={isAppealSubmitted}
-											onPress={(e) => {
-												e.stopPropagation();
+											onPress={() =>
 												handleOpenAppeal(
 													item,
 													appealActionId,
-												);
-											}}
-											className={`min-h-9 flex-row items-center gap-1.5 border-2 border-border px-3 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none ${
+												)
+											}
+											className={`min-h-9 cursor-pointer flex-row items-center gap-1.5 border-2 border-border px-3 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none ${
 												isAppealSubmitted
 													? "bg-secondary opacity-60"
 													: "bg-primary"
@@ -474,11 +488,10 @@ export default function NotificationsScreen() {
 											: "View notification details"
 									}
 									hitSlop={6}
-									onPress={(e) => {
-										e.stopPropagation();
-										handlePressNotification(item);
-									}}
-									className="flex-row items-center gap-1 py-1">
+									onPress={() =>
+										handlePressNotification(item)
+									}
+									className="cursor-pointer flex-row items-center gap-1 py-1 active:opacity-70">
 									<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
 										{route ? "OPEN" : "DETAILS"}
 									</Text>
@@ -491,7 +504,7 @@ export default function NotificationsScreen() {
 							</View>
 						</View>
 					</View>
-				</Pressable>
+				</View>
 			);
 		},
 		[

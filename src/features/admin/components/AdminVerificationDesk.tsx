@@ -10,7 +10,6 @@ import {
 	Shield,
 	Square,
 	Trash2,
-	User,
 	XCircle,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
@@ -31,6 +30,7 @@ import {
 	NeoCard,
 	NeoInput,
 } from "@/components/ui";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 
 import {
@@ -55,6 +55,7 @@ import {
 	toggleSelectionId,
 } from "../utils/bulk-selection";
 import { AdminBulkBar } from "./AdminBulkBar";
+import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
 import { DocumentInspectorModal } from "./DocumentInspectorModal";
 
 interface AdminVerificationDeskProps {
@@ -119,6 +120,7 @@ export function AdminVerificationDesk({
 	adminId,
 	pendingCount = 0,
 }: AdminVerificationDeskProps) {
+	const { isDesktopWeb } = useResponsiveLayout();
 	const [filter, setFilter] = useState<VerificationFilter>("pending");
 	const [search, setSearch] = useState("");
 	const [selectedItem, setSelectedItem] =
@@ -602,53 +604,65 @@ export function AdminVerificationDesk({
 			{/* New Account Intake Mode Card */}
 			<View className="bg-card shadow-neo-sm">
 				<View
-					className={`gap-2.5 overflow-hidden border-2 border-border p-3.5 ${intakeTintClass}`}>
-					<View className="flex-row items-center justify-between gap-2">
-						<View className="flex-row items-center gap-1.5">
-							<Shield
-								size={15}
-								color={
+					className={`overflow-hidden border-2 border-border p-3.5 ${
+						isDesktopWeb
+							? "flex-row items-center justify-between gap-4"
+							: "gap-2.5"
+					} ${intakeTintClass}`}>
+					<View
+						className={
+							isDesktopWeb ? "min-w-0 flex-1 gap-1.5" : "gap-2"
+						}>
+						<View className="flex-row items-center justify-between gap-2">
+							<View className="flex-row items-center gap-1.5">
+								<Shield
+									size={15}
+									color={
+										currentIntakeMode === "auto_reject"
+											? "#ff2a00"
+											: "#000000"
+									}
+									strokeWidth={2.5}
+								/>
+								<Text className="font-display text-xs tracking-wider text-foreground uppercase">
+									NEW ACCOUNT INTAKE MODE
+								</Text>
+							</View>
+							<NeoBadge
+								size="sm"
+								variant={
 									currentIntakeMode === "auto_reject"
-										? "#ff2a00"
-										: "#000000"
+										? "outline"
+										: "primary"
 								}
-								strokeWidth={2.5}
-							/>
-							<Text className="font-display text-xs tracking-wider text-foreground uppercase">
-								NEW ACCOUNT INTAKE MODE
-							</Text>
+								textClassName={
+									currentIntakeMode === "auto_reject"
+										? "text-destructive"
+										: undefined
+								}>
+								{INTAKE_MODES.find(
+									(m) => m.mode === currentIntakeMode,
+								)?.label ?? "MANUAL"}
+							</NeoBadge>
 						</View>
-						<NeoBadge
-							size="sm"
-							variant={
-								currentIntakeMode === "auto_reject"
-									? "outline"
-									: "primary"
-							}
-							textClassName={
-								currentIntakeMode === "auto_reject"
-									? "text-destructive"
-									: undefined
-							}>
-							{INTAKE_MODES.find(
-								(m) => m.mode === currentIntakeMode,
-							)?.label ?? "MANUAL"}
-						</NeoBadge>
+
+						<Text className="font-mono text-[11px] text-muted-foreground">
+							{currentIntakeMode === "auto_approve"
+								? "Incoming student IDs are automatically approved upon submission."
+								: currentIntakeMode === "auto_reject"
+									? `Incoming student IDs are auto-rejected: "${
+											platformSettingsQuery.data
+												?.auto_reject_reason ||
+											DEFAULT_AUTO_REJECT_REASON
+										}"`
+									: "Incoming student IDs wait in the pending queue for manual admin review."}
+						</Text>
 					</View>
 
-					<Text className="font-mono text-[11px] text-muted-foreground">
-						{currentIntakeMode === "auto_approve"
-							? "Incoming student IDs are automatically approved upon submission."
-							: currentIntakeMode === "auto_reject"
-								? `Incoming student IDs are auto-rejected: "${
-										platformSettingsQuery.data
-											?.auto_reject_reason ||
-										DEFAULT_AUTO_REJECT_REASON
-									}"`
-								: "Incoming student IDs wait in the pending queue for manual admin review."}
-					</Text>
-
-					<View className="flex-row gap-1.5">
+					<View
+						className={`flex-row gap-1.5 ${
+							isDesktopWeb ? "w-80 shrink-0" : ""
+						}`}>
 						{INTAKE_MODES.map((option) => {
 							const isActive = currentIntakeMode === option.mode;
 							const activeBgClass =
@@ -694,100 +708,113 @@ export function AdminVerificationDesk({
 				</View>
 			</View>
 
-			<NeoInput
-				value={search}
-				onChangeText={setSearch}
-				placeholder="Search by username, email, ID..."
-				startContent={
-					<Search size={15} color="#000000" strokeWidth={2.5} />
-				}
-			/>
-
-			<View className="flex-row items-center justify-between gap-2">
-				<ScrollView
-					horizontal
-					showsHorizontalScrollIndicator={false}
-					contentContainerStyle={{ gap: 6 }}
-					className="flex-1">
-					{(
-						[
-							{
-								key: "pending",
-								label: "Pending",
-								count: pendingCount,
-							},
-							{ key: "all", label: "All" },
-							{ key: "approved", label: "Approved" },
-							{ key: "rejected", label: "Rejected" },
-						] as const
-					).map((tab) => {
-						const isActive = filter === tab.key;
-						return (
-							<NeoButton
-								key={tab.key}
-								size="sm"
-								variant={isActive ? "primary" : "outline"}
-								onPress={() => handleFilterChange(tab.key)}
-								endContent={
-									"count" in tab && tab.count > 0 ? (
-										<View
-											className={`rounded-none px-1.5 py-0.5 ${
-												isActive
-													? "bg-surface/30"
-													: "bg-primary/10"
-											}`}>
-											<Text
-												className={`font-mono text-[10px] tabular-nums ${
-													isActive
-														? "text-primary-foreground"
-														: "text-foreground"
-												}`}>
-												{tab.count}
-											</Text>
-										</View>
-									) : undefined
-								}>
-								{tab.label}
-							</NeoButton>
-						);
-					})}
-				</ScrollView>
-
-				<View className="flex-row items-center gap-1.5">
-					<NeoButton
-						size="sm"
-						variant={bulkMode ? "primary" : "outline"}
-						disabled={!isBulkSupportedTab}
-						onPress={handleToggleBulkMode}
-						accessibilityLabel={
-							bulkMode ? "Exit bulk mode" : "Enable bulk mode"
-						}
-						accessibilityState={{ selected: bulkMode }}
+			<View
+				className={
+					isDesktopWeb
+						? "flex-row items-center justify-between gap-3"
+						: "gap-3"
+				}>
+				<View className={isDesktopWeb ? "w-80 shrink-0" : ""}>
+					<NeoInput
+						value={search}
+						onChangeText={setSearch}
+						placeholder="Search by username, email, ID..."
 						startContent={
-							<CheckSquare
-								size={14}
-								color={bulkMode ? "#faf9f5" : "#000000"}
+							<Search
+								size={15}
+								color="#000000"
 								strokeWidth={2.5}
 							/>
-						}>
-						Bulk
-					</NeoButton>
+						}
+					/>
+				</View>
 
-					<NeoButton
-						size="sm"
-						variant="outline"
-						className="size-9 px-0"
-						accessibilityLabel="Refresh verifications"
-						onPress={() => {
-							triggerHaptic();
-							void refetch();
-						}}>
-						<RefreshCw
-							size={14}
-							color={isFetching ? "#ff2a00" : "#000000"}
-							className={isFetching ? "animate-spin" : ""}
-						/>
-					</NeoButton>
+				<View className="flex-1 flex-row items-center justify-between gap-2">
+					<ScrollView
+						horizontal
+						showsHorizontalScrollIndicator={false}
+						contentContainerStyle={{ gap: 6 }}
+						className="flex-1">
+						{(
+							[
+								{
+									key: "pending",
+									label: "Pending",
+									count: pendingCount,
+								},
+								{ key: "all", label: "All" },
+								{ key: "approved", label: "Approved" },
+								{ key: "rejected", label: "Rejected" },
+							] as const
+						).map((tab) => {
+							const isActive = filter === tab.key;
+							return (
+								<NeoButton
+									key={tab.key}
+									size="sm"
+									variant={isActive ? "primary" : "outline"}
+									onPress={() => handleFilterChange(tab.key)}
+									endContent={
+										"count" in tab && tab.count > 0 ? (
+											<View
+												className={`rounded-none px-1.5 py-0.5 ${
+													isActive
+														? "bg-surface/30"
+														: "bg-primary/10"
+												}`}>
+												<Text
+													className={`font-mono text-[10px] tabular-nums ${
+														isActive
+															? "text-primary-foreground"
+															: "text-foreground"
+													}`}>
+													{tab.count}
+												</Text>
+											</View>
+										) : undefined
+									}>
+									{tab.label}
+								</NeoButton>
+							);
+						})}
+					</ScrollView>
+
+					<View className="flex-row items-center gap-1.5">
+						<NeoButton
+							size="sm"
+							variant={bulkMode ? "primary" : "outline"}
+							disabled={!isBulkSupportedTab}
+							onPress={handleToggleBulkMode}
+							accessibilityLabel={
+								bulkMode ? "Exit bulk mode" : "Enable bulk mode"
+							}
+							accessibilityState={{ selected: bulkMode }}
+							startContent={
+								<CheckSquare
+									size={14}
+									color={bulkMode ? "#faf9f5" : "#000000"}
+									strokeWidth={2.5}
+								/>
+							}>
+							Bulk
+						</NeoButton>
+
+						<NeoButton
+							size="sm"
+							variant="outline"
+							className="size-9 px-0"
+							accessibilityLabel="Refresh verifications"
+							onPress={() => {
+								triggerHaptic();
+								void refetch();
+							}}>
+							<RefreshCw
+								size={14}
+								color={isFetching ? "#ff2a00" : "#000000"}
+								className={isFetching ? "animate-spin" : ""}
+							/>
+						</NeoButton>
+					</View>
 				</View>
 			</View>
 
@@ -878,231 +905,285 @@ export function AdminVerificationDesk({
 				</NeoCard>
 			) : (
 				<View className="gap-3">
-					{verifications.map((item) => {
-						const isPending = item.status === "pending";
-						const isApproved = item.status === "approved";
-						const isRejected = item.status === "rejected";
-						const isSelectableInBulk =
-							bulkMode &&
-							isBulkSupportedTab &&
-							((filter === "pending" && isPending) ||
-								(filter === "rejected" && isRejected));
-						const isSelected =
-							isSelectableInBulk && selectedIdSet.has(item.id);
-						const applicantName =
-							item.profile?.username || "Student Applicant";
-						const applicantEmail =
-							item.profile?.email || item.user_id;
+					<AdminResponsiveGrid>
+						{verifications.map((item) => {
+							const isPending = item.status === "pending";
+							const isApproved = item.status === "approved";
+							const isRejected = item.status === "rejected";
+							const isSelectableInBulk =
+								bulkMode &&
+								isBulkSupportedTab &&
+								((filter === "pending" && isPending) ||
+									(filter === "rejected" && isRejected));
+							const isSelected =
+								isSelectableInBulk &&
+								selectedIdSet.has(item.id);
+							const applicantName =
+								item.profile?.username || "Student Applicant";
+							const applicantEmail =
+								item.profile?.email || item.user_id;
 
-						return (
-							<NeoCard
-								key={item.id}
-								className={`gap-3 p-4 ${
-									isSelected
-										? "border-2 border-border bg-neo-yellow/15 shadow-neo"
-										: isPending
-											? "border-2 border-border bg-card shadow-neo-sm"
-											: "border-border bg-card"
-								}`}>
-								<Pressable
-									disabled={!isSelectableInBulk}
-									onPress={() => handleToggleSelectItem(item)}
-									accessibilityRole={
-										isSelectableInBulk
-											? "checkbox"
-											: undefined
-									}
-									accessibilityState={
-										isSelectableInBulk
-											? { checked: isSelected }
-											: undefined
-									}
-									className="flex-row items-center gap-3">
-									{isSelectableInBulk ? (
-										<View className="items-center justify-center">
-											{isSelected ? (
-												<CheckSquare
-													size={20}
-													color="#000000"
-													strokeWidth={2.5}
-												/>
-											) : (
-												<Square
-													size={20}
-													color="#000000"
-													strokeWidth={2.5}
-												/>
-											)}
-										</View>
-									) : null}
+							const headerBgClass = isSelected
+								? "bg-neo-yellow/35"
+								: isPending
+									? "bg-neo-yellow/20"
+									: isApproved
+										? "bg-neo-green/15"
+										: "bg-destructive/10";
 
-									<View className="size-11 items-center justify-center rounded-none border-2 border-border bg-muted">
-										<User
-											size={18}
-											color="#000000"
-											strokeWidth={2.5}
-										/>
-									</View>
-									<View className="flex-1">
-										<View className="flex-row items-center justify-between gap-2">
+							return (
+								<View
+									key={item.id}
+									className={`min-w-0 justify-between overflow-hidden border-2 border-border bg-card ${
+										isSelected
+											? "shadow-neo"
+											: isPending
+												? "shadow-neo-sm"
+												: "shadow-neo-xs"
+									}`}>
+									<View>
+										{/* Top Status Strip */}
+										<Pressable
+											disabled={!isSelectableInBulk}
+											onPress={() =>
+												handleToggleSelectItem(item)
+											}
+											accessibilityRole={
+												isSelectableInBulk
+													? "checkbox"
+													: undefined
+											}
+											accessibilityState={
+												isSelectableInBulk
+													? { checked: isSelected }
+													: undefined
+											}
+											className={`flex-row items-center justify-between gap-2 border-b-2 border-border px-3.5 py-2 ${headerBgClass} ${
+												isSelectableInBulk
+													? "cursor-pointer"
+													: ""
+											}`}>
+											<View className="flex-row items-center gap-2">
+												{isSelectableInBulk ? (
+													<View className="items-center justify-center">
+														{isSelected ? (
+															<CheckSquare
+																size={18}
+																color="#000000"
+																strokeWidth={
+																	2.5
+																}
+															/>
+														) : (
+															<Square
+																size={18}
+																color="#000000"
+																strokeWidth={
+																	2.5
+																}
+															/>
+														)}
+													</View>
+												) : null}
+
+												{isApproved && (
+													<NeoBadge
+														variant="primary"
+														size="sm"
+														startContent={
+															<CheckCircle2
+																size={10}
+																color="#ffffff"
+																strokeWidth={
+																	2.5
+																}
+															/>
+														}>
+														APPROVED
+													</NeoBadge>
+												)}
+												{isRejected && (
+													<NeoBadge
+														variant="outline"
+														size="sm"
+														startContent={
+															<XCircle
+																size={10}
+																color="#ff2a00"
+																strokeWidth={
+																	2.5
+																}
+															/>
+														}
+														textClassName="text-destructive">
+														REJECTED
+													</NeoBadge>
+												)}
+												{isPending && (
+													<NeoBadge
+														variant="default"
+														size="sm"
+														className="border-2 border-border bg-surface"
+														textClassName="text-foreground"
+														startContent={
+															<Clock
+																size={10}
+																color="#000000"
+																strokeWidth={
+																	2.5
+																}
+															/>
+														}>
+														PENDING
+													</NeoBadge>
+												)}
+											</View>
+
 											<Text
 												numberOfLines={1}
-												className="flex-1 font-bold text-sm text-foreground">
-												{applicantName}
+												className="font-mono text-2xs text-muted-foreground tabular-nums">
+												{new Date(
+													item.created_at,
+												).toLocaleDateString("en-US", {
+													month: "short",
+													day: "numeric",
+												})}{" "}
+												·{" "}
+												{new Date(
+													item.created_at,
+												).toLocaleTimeString("en-US", {
+													hour: "numeric",
+													minute: "2-digit",
+												})}
 											</Text>
-											{isApproved && (
-												<NeoBadge
-													variant="primary"
-													size="sm"
-													startContent={
-														<CheckCircle2
-															size={10}
-															color="#ffffff"
-															strokeWidth={2.5}
-														/>
-													}>
-													APPROVED
-												</NeoBadge>
-											)}
-											{isRejected && (
-												<NeoBadge
-													variant="outline"
-													size="sm"
-													startContent={
-														<XCircle
-															size={10}
-															color="#ff2a00"
-															strokeWidth={2.5}
-														/>
-													}
-													textClassName="text-destructive">
-													REJECTED
-												</NeoBadge>
-											)}
-											{isPending && (
-												<NeoBadge
-													variant="default"
-													size="sm"
-													className="border-2 border-border bg-muted"
-													textClassName="text-foreground"
-													startContent={
-														<Clock
-															size={10}
-															color="#000000"
-															strokeWidth={2.5}
-														/>
-													}>
-													PENDING
-												</NeoBadge>
-											)}
-										</View>
-										<Text
-											numberOfLines={1}
-											className="mt-0.5 font-mono text-xs text-muted-foreground">
-											{applicantEmail}
-										</Text>
-										<Text className="mt-1 font-mono text-[10px] text-muted-foreground/80 tabular-nums">
-											Submitted:{" "}
-											{new Date(
-												item.created_at,
-											).toLocaleString()}
-										</Text>
-										{isRejected && item.rejection_reason ? (
-											<Text
-												numberOfLines={2}
-												className="mt-1 font-mono text-[11px] text-destructive">
-												Reason: {item.rejection_reason}
-											</Text>
-										) : null}
-									</View>
-								</Pressable>
+										</Pressable>
 
-								<View className="flex-row items-center gap-2 border-t border-border/40 pt-2.5">
-									<NeoButton
-										size="sm"
-										variant="outline"
-										className="flex-1"
-										startContent={
-											<Eye
-												size={13}
-												color="#000000"
-												strokeWidth={2.5}
-											/>
-										}
-										onPress={() =>
-											handleOpenInspector(item)
-										}>
-										View ID
-									</NeoButton>
-									{isPending && (
-										<>
-											<NeoButton
-												size="sm"
-												variant="primary"
-												className="flex-1"
-												loading={
-													approveMutation.isPending
-												}
-												startContent={
-													!approveMutation.isPending ? (
-														<CheckCircle2
+										{/* Applicant Identity Body */}
+										<View className="px-4 py-3.5">
+											<Text
+												numberOfLines={1}
+												className="font-bold text-base tracking-tight text-foreground">
+												@{applicantName}
+											</Text>
+											<Text
+												numberOfLines={1}
+												className="mt-0.5 font-mono text-xs text-muted-foreground">
+												{applicantEmail}
+											</Text>
+
+											{isRejected &&
+											item.rejection_reason ? (
+												<View className="mt-3 border border-destructive/40 bg-destructive/10 px-3 py-2">
+													<Text className="font-bold text-3xs tracking-wider text-destructive uppercase">
+														REJECTION REASON
+													</Text>
+													<Text
+														numberOfLines={2}
+														className="mt-0.5 font-mono text-2xs leading-relaxed text-destructive">
+														{item.rejection_reason}
+													</Text>
+												</View>
+											) : null}
+										</View>
+									</View>
+
+									{/* Docked Action Footer */}
+									<View className="flex-row items-center gap-2 border-t-2 border-border bg-surface px-3.5 py-2.5">
+										<NeoButton
+											size="sm"
+											variant="outline"
+											className="flex-1"
+											startContent={
+												<Eye
+													size={13}
+													color="#000000"
+													strokeWidth={2.5}
+												/>
+											}
+											onPress={() =>
+												handleOpenInspector(item)
+											}>
+											View ID
+										</NeoButton>
+										{isPending && (
+											<>
+												<NeoButton
+													size="sm"
+													variant="primary"
+													className="flex-1"
+													loading={
+														approveMutation.isPending
+													}
+													startContent={
+														!approveMutation.isPending ? (
+															<CheckCircle2
+																size={13}
+																color="#ffffff"
+																strokeWidth={
+																	2.5
+																}
+															/>
+														) : undefined
+													}
+													onPress={() =>
+														void handleApprove(
+															item.id,
+														)
+													}>
+													Approve
+												</NeoButton>
+												<NeoButton
+													size="sm"
+													variant="destructive"
+													className="flex-1"
+													startContent={
+														<AlertCircle
 															size={13}
 															color="#ffffff"
 															strokeWidth={2.5}
 														/>
-													) : undefined
-												}
-												onPress={() =>
-													void handleApprove(item.id)
-												}>
-												Approve
-											</NeoButton>
-											<NeoButton
-												size="sm"
-												variant="destructive"
-												className="flex-1"
-												startContent={
-													<AlertCircle
-														size={13}
-														color="#ffffff"
-														strokeWidth={2.5}
-													/>
-												}
-												textClassName="text-primary-foreground font-bold"
-												onPress={() =>
-													handleOpenInspector(item)
-												}>
-												Reject
-											</NeoButton>
-										</>
-									)}
-									{filter === "rejected" && isRejected && (
-										<NeoButton
-											size="sm"
-											variant="destructive"
-											className="flex-1"
-											disabled={
-												deleteUserMutation.isPending
-											}
-											startContent={
-												<Trash2
-													size={13}
-													color="#ffffff"
-													strokeWidth={2.5}
-												/>
-											}
-											textClassName="text-primary-foreground font-bold"
-											onPress={() => {
-												triggerHaptic();
-												setDeleteTargetItem(item);
-											}}>
-											Delete Account
-										</NeoButton>
-									)}
+													}
+													textClassName="text-primary-foreground font-bold"
+													onPress={() =>
+														handleOpenInspector(
+															item,
+														)
+													}>
+													Reject
+												</NeoButton>
+											</>
+										)}
+										{filter === "rejected" &&
+											isRejected && (
+												<NeoButton
+													size="sm"
+													variant="destructive"
+													className="flex-1"
+													disabled={
+														deleteUserMutation.isPending
+													}
+													startContent={
+														<Trash2
+															size={13}
+															color="#ffffff"
+															strokeWidth={2.5}
+														/>
+													}
+													textClassName="text-primary-foreground font-bold"
+													onPress={() => {
+														triggerHaptic();
+														setDeleteTargetItem(
+															item,
+														);
+													}}>
+													Delete Account
+												</NeoButton>
+											)}
+									</View>
 								</View>
-							</NeoCard>
-						);
-					})}
+							);
+						})}
+					</AdminResponsiveGrid>
 
 					{hasNextPage ? (
 						<NeoButton

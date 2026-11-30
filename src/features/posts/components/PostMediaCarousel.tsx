@@ -1,5 +1,6 @@
 import * as Haptics from "expo-haptics";
-import { Image as ExpoImage } from "expo-image";
+import { Image as ExpoImage, type ImageLoadEventData } from "expo-image";
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -10,9 +11,16 @@ import {
 	shouldRenderCarouselSlide,
 } from "@/features/posts/utils/media-variants";
 
+const DEFAULT_FALLBACK_HEIGHT = 260;
+const DEFAULT_MAX_HEIGHT = 520;
+const MIN_PREVIEW_HEIGHT = 160;
+
 export interface PostMediaCarouselProps {
 	mediaUrls: string[];
+	/** Fallback height before natural image dimensions load. */
 	height?: number;
+	/** Maximum container height for tall images (crops top/bottom around center). */
+	maxHeight?: number;
 	onMediaPress?: (index: number) => void;
 	className?: string;
 }
@@ -25,11 +33,15 @@ const triggerHaptic = () => {
 
 export function PostMediaCarousel({
 	mediaUrls,
-	height = 215,
+	height = DEFAULT_FALLBACK_HEIGHT,
+	maxHeight = DEFAULT_MAX_HEIGHT,
 	onMediaPress,
 	className,
 }: PostMediaCarouselProps) {
 	const [cardWidth, setCardWidth] = useState(0);
+	const [aspectRatios, setAspectRatios] = useState<Record<string, number>>(
+		{},
+	);
 	const [slideState, setSlideState] = useState<{
 		mediaKey: string;
 		index: number;
@@ -66,28 +78,59 @@ export function PostMediaCarousel({
 		);
 	};
 
+	const handleImageLoad = (uri: string, event: ImageLoadEventData) => {
+		const naturalW = event?.source?.width;
+		const naturalH = event?.source?.height;
+		if (!naturalW || !naturalH || naturalW <= 0 || naturalH <= 0) return;
+		const ratio = naturalW / naturalH;
+		setAspectRatios((prev) =>
+			prev[uri] === ratio ? prev : { ...prev, [uri]: ratio },
+		);
+	};
+
+	const computeContainerHeight = (uri: string | undefined): number => {
+		const ratio =
+			(uri ? aspectRatios[uri] : undefined) ?? aspectRatios[mediaUrls[0]];
+		if (!ratio || cardWidth <= 0) {
+			return Math.min(maxHeight, Math.max(MIN_PREVIEW_HEIGHT, height));
+		}
+		const scaledHeight = Math.round(cardWidth / ratio);
+		return Math.max(MIN_PREVIEW_HEIGHT, Math.min(maxHeight, scaledHeight));
+	};
+
 	const handleImagePress = (index: number) => {
 		triggerHaptic();
 		onMediaPress?.(index);
 	};
 
+	const handleLayout = (width: number) => {
+		const rounded = Math.round(width);
+		if (rounded > 0 && rounded !== cardWidth) {
+			setCardWidth(rounded);
+		}
+	};
+
 	if (mediaUrls.length === 1) {
 		const singleUri = mediaUrls[0];
 		const displayUri = resolveDisplayUri(singleUri);
+		const resolvedHeight = computeContainerHeight(singleUri);
 		return (
 			<View
-				style={{ height }}
-				className={`relative overflow-hidden border-2 border-border bg-primary ${className ?? ""}`}>
+				onLayout={(e) => handleLayout(e.nativeEvent.layout.width)}
+				style={{ height: resolvedHeight }}
+				className={`relative w-full overflow-hidden border-2 border-border bg-primary ${className ?? ""}`}>
 				<Pressable
 					accessibilityRole="imagebutton"
-					accessibilityLabel="Inspect render asset"
+					accessibilityLabel="Inspect image"
 					onPress={() => handleImagePress(0)}
-					className="size-full active:opacity-95">
+					className="size-full cursor-pointer active:opacity-95">
 					<ExpoImage
 						source={{ uri: displayUri }}
 						recyclingKey={displayUri}
 						style={{ width: "100%", height: "100%" }}
 						contentFit="cover"
+						contentPosition="center"
+						onLoad={(e) => handleImageLoad(singleUri, e)}
 						onError={() => markFallback(singleUri)}
 					/>
 				</Pressable>
@@ -108,6 +151,19 @@ export function PostMediaCarousel({
 		);
 	};
 
+	const scrollToSlide = (targetIndex: number) => {
+		if (cardWidth <= 0) return;
+		const clamped = Math.max(
+			0,
+			Math.min(targetIndex, mediaUrls.length - 1),
+		);
+		scrollRef.current?.scrollTo({
+			x: clamped * cardWidth,
+			animated: true,
+		});
+		setSlideState({ mediaKey, index: clamped });
+	};
+
 	const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
 		syncActiveIndexFromOffset(e.nativeEvent.contentOffset.x);
 	};
@@ -118,16 +174,13 @@ export function PostMediaCarousel({
 		syncActiveIndexFromOffset(e.nativeEvent.contentOffset.x);
 	};
 
+	const resolvedHeight = computeContainerHeight(mediaUrls[activeIndex]);
+
 	return (
 		<View
-			onLayout={(e) => {
-				const w = Math.round(e.nativeEvent.layout.width);
-				if (w > 0 && w !== cardWidth) {
-					setCardWidth(w);
-				}
-			}}
-			style={{ height }}
-			className={`relative overflow-hidden border-2 border-border bg-primary ${className ?? ""}`}>
+			onLayout={(e) => handleLayout(e.nativeEvent.layout.width)}
+			style={{ height: resolvedHeight }}
+			className={`relative w-full overflow-hidden border-2 border-border bg-primary ${className ?? ""}`}>
 			{cardWidth > 0 && (
 				<ScrollView
 					ref={scrollRef}
@@ -153,10 +206,10 @@ export function PostMediaCarousel({
 							<Pressable
 								key={`${uri}-${index}`}
 								accessibilityRole="imagebutton"
-								accessibilityLabel={`Inspect asset ${index + 1} of ${mediaUrls.length}`}
+								accessibilityLabel={`Inspect image ${index + 1} of ${mediaUrls.length}`}
 								onPress={() => handleImagePress(index)}
 								style={{ width: cardWidth, height: "100%" }}
-								className="active:opacity-95">
+								className="cursor-pointer active:opacity-95">
 								{displayUri ? (
 									<ExpoImage
 										source={{ uri: displayUri }}
@@ -166,6 +219,8 @@ export function PostMediaCarousel({
 											height: "100%",
 										}}
 										contentFit="cover"
+										contentPosition="center"
+										onLoad={(e) => handleImageLoad(uri, e)}
 										onError={() => markFallback(uri)}
 									/>
 								) : (
@@ -176,6 +231,32 @@ export function PostMediaCarousel({
 					})}
 				</ScrollView>
 			)}
+
+			{Platform.OS === "web" && activeIndex > 0 ? (
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel="Previous image"
+					onPress={(e) => {
+						e.stopPropagation();
+						scrollToSlide(activeIndex - 1);
+					}}
+					className="absolute top-1/2 left-2.5 -mt-4 size-8 cursor-pointer items-center justify-center border border-white/40 bg-primary/90 hover:bg-primary">
+					<ChevronLeft size={16} color="#faf9f5" strokeWidth={2.5} />
+				</Pressable>
+			) : null}
+
+			{Platform.OS === "web" && activeIndex < mediaUrls.length - 1 ? (
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel="Next image"
+					onPress={(e) => {
+						e.stopPropagation();
+						scrollToSlide(activeIndex + 1);
+					}}
+					className="absolute top-1/2 right-2.5 -mt-4 size-8 cursor-pointer items-center justify-center border border-white/40 bg-primary/90 hover:bg-primary">
+					<ChevronRight size={16} color="#faf9f5" strokeWidth={2.5} />
+				</Pressable>
+			) : null}
 
 			{/* Indicator Badge */}
 			<View className="pointer-events-none absolute right-2.5 bottom-2.5 border border-white/40 bg-primary/90 px-2 py-0.5">

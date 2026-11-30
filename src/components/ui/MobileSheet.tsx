@@ -71,7 +71,7 @@ export function MobileSheet({
 				showClose={showClose}
 				showGrabber={true}
 				style={keyboardStyle}
-				className={`rounded-none border-x-2 border-t-2 border-border bg-background px-4 pt-1 shadow-neo-lg ${
+				className={`w-full self-center rounded-none border-x-2 border-t-2 border-border bg-background px-4 pt-1 shadow-neo-lg md:max-w-lg ${
 					className || ""
 				}`}>
 				{(title || subtitle) && (

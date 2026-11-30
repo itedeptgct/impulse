@@ -94,7 +94,7 @@ export function MobileAlertSheet({
 				size="auto"
 				showClose={false}
 				showGrabber={true}
-				className="rounded-none border-x-2 border-t-2 border-border bg-background p-5 shadow-neo-lg">
+				className="w-full self-center rounded-none border-x-2 border-t-2 border-border bg-background p-5 shadow-neo-lg md:max-w-lg">
 				<View className="mb-4 flex-row items-start gap-3.5">
 					<View
 						className={`size-11 shrink-0 items-center justify-center rounded-none border-2 ${iconBadgeClass()} shadow-neo-xs`}>

@@ -12,10 +12,12 @@ import {
 	type MazeBackgroundHandle,
 } from "@/features/onboarding/components/MazeBackground";
 import { MAZE_SWIPE_REBUILD_RATIO } from "@/features/onboarding/maze-engine";
+import { LAYOUT_WIDTHS, useResponsiveLayout } from "@/lib/responsive";
 
 export default function OnboardingScreen() {
 	const insets = useSafeAreaInsets();
 	const { width } = useWindowDimensions();
+	const { showDesktopNav } = useResponsiveLayout();
 	const mazeRef = useRef<MazeBackgroundHandle>(null);
 	const dragAnchorRef = useRef(0);
 
@@ -71,7 +73,10 @@ export default function OnboardingScreen() {
 				}}
 				showsVerticalScrollIndicator={false}>
 				<GestureDetector gesture={mazeGesture}>
-					<View className="flex-1 items-center pt-48">
+					<View
+						className={`flex-1 items-center px-6 ${
+							showDesktopNav ? "justify-center py-12" : "pt-48"
+						}`}>
 						<Text className="text-center font-ndot-caps text-6xl tracking-tight text-foreground uppercase sm:text-7xl">
 							IMPULSE<Text className="text-destructive">.</Text>
 						</Text>
@@ -83,46 +88,62 @@ export default function OnboardingScreen() {
 				</GestureDetector>
 
 				<View
-					className="w-full border-t-2 border-border bg-card p-6 shadow-neo-lg"
-					style={{
-						paddingBottom: Math.max(insets.bottom, 16) + 12,
-					}}>
-					<View className="w-full gap-3">
-						<NeoButton
-							variant="primary"
-							size="lg"
-							className="w-full"
-							startContent={
-								<UserPlus
-									size={18}
-									color="#faf9f5"
-									strokeWidth={2.5}
-								/>
-							}
-							endContent={
-								<ArrowRight
-									size={18}
-									color="#faf9f5"
-									strokeWidth={2.5}
-								/>
-							}
-							onPress={() => router.push("/(auth)/sign-up")}>
-							CREATE AN ACCOUNT
-						</NeoButton>
-						<NeoButton
-							variant="outline"
-							size="lg"
-							className="w-full"
-							startContent={
-								<LogIn
-									size={18}
-									color="#000000"
-									strokeWidth={2.2}
-								/>
-							}
-							onPress={() => router.push("/(auth)/sign-in")}>
-							SIGN IN
-						</NeoButton>
+					className={
+						showDesktopNav
+							? "mb-12 w-full self-center px-5"
+							: "w-full"
+					}
+					style={
+						showDesktopNav
+							? { maxWidth: LAYOUT_WIDTHS.authCard }
+							: undefined
+					}>
+					<View
+						className={`w-full border-border bg-card p-6 shadow-neo-lg ${
+							showDesktopNav ? "border-2" : "border-t-2"
+						}`}
+						style={{
+							paddingBottom: showDesktopNav
+								? 24
+								: Math.max(insets.bottom, 16) + 12,
+						}}>
+						<View className="w-full gap-3">
+							<NeoButton
+								variant="primary"
+								size="lg"
+								className="w-full"
+								startContent={
+									<UserPlus
+										size={18}
+										color="#faf9f5"
+										strokeWidth={2.5}
+									/>
+								}
+								endContent={
+									<ArrowRight
+										size={18}
+										color="#faf9f5"
+										strokeWidth={2.5}
+									/>
+								}
+								onPress={() => router.push("/(auth)/sign-up")}>
+								CREATE AN ACCOUNT
+							</NeoButton>
+							<NeoButton
+								variant="outline"
+								size="lg"
+								className="w-full"
+								startContent={
+									<LogIn
+										size={18}
+										color="#000000"
+										strokeWidth={2.2}
+									/>
+								}
+								onPress={() => router.push("/(auth)/sign-in")}>
+								SIGN IN
+							</NeoButton>
+						</View>
 					</View>
 				</View>
 			</ScrollView>

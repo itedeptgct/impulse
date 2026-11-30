@@ -862,9 +862,19 @@ export default function PostDetailScreen() {
 								onPress={() => {
 									if (post.author?.username) {
 										triggerHaptic();
-										router.push(
-											`/u/${post.author.username}` as any,
-										);
+										const isOwnAuthor =
+											(Boolean(user?.id) &&
+												post.author_id === user?.id) ||
+											(Boolean(profile?.username) &&
+												post.author.username.toLowerCase() ===
+													profile?.username?.toLowerCase());
+										if (isOwnAuthor) {
+											router.push("/(tabs)/profile");
+										} else {
+											router.push(
+												`/u/${post.author.username}` as any,
+											);
+										}
 									}
 								}}
 								className="min-w-0 flex-1 flex-row items-center gap-3 pr-2 active:opacity-75">
@@ -1302,9 +1312,28 @@ export default function PostDetailScreen() {
 																			?.username
 																	) {
 																		triggerHaptic();
-																		router.push(
-																			`/u/${comment.author.username}` as any,
-																		);
+																		const isOwnCommenter =
+																			(Boolean(
+																				user?.id,
+																			) &&
+																				comment.author_id ===
+																					user?.id) ||
+																			(Boolean(
+																				profile?.username,
+																			) &&
+																				comment.author.username.toLowerCase() ===
+																					profile?.username?.toLowerCase());
+																		if (
+																			isOwnCommenter
+																		) {
+																			router.push(
+																				"/(tabs)/profile",
+																			);
+																		} else {
+																			router.push(
+																				`/u/${comment.author.username}` as any,
+																			);
+																		}
 																	}
 																}}
 																className="flex-row items-center gap-2 active:opacity-75">
@@ -1748,9 +1777,23 @@ export default function PostDetailScreen() {
 								}
 								placeholderTextColor="rgba(0, 0, 0, 0.4)"
 								multiline
+								numberOfLines={1}
 								editable={Boolean(user)}
-								style={{ minHeight: 40 }}
-								className="max-h-24 flex-1 border-2 border-border bg-card px-3 py-2 font-sans text-xs text-foreground"
+								style={
+									Platform.OS === "web"
+										? ({
+												minHeight: 40,
+												maxHeight: 96,
+												lineHeight: 18,
+												paddingTop: 9,
+												paddingBottom: 9,
+												resize: "none",
+												outlineStyle: "none",
+												fieldSizing: "content",
+											} as any)
+										: { minHeight: 40 }
+								}
+								className="max-h-24 flex-1 border-2 border-border bg-card px-3 py-2 font-sans text-xs leading-4.5 text-foreground"
 							/>
 							<Pressable
 								accessibilityRole="button"
@@ -1761,7 +1804,7 @@ export default function PostDetailScreen() {
 									!user
 								}
 								onPress={handleSendReply}
-								className={`size-10 items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px ${
+								className={`size-10 shrink-0 cursor-pointer items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px ${
 									isSubmittingReply ||
 									!replyText.trim() ||
 									!user

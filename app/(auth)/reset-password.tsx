@@ -122,6 +122,9 @@ export default function ResetPasswordScreen() {
 						paddingTop: Math.max(insets.top, 12) + 8,
 						paddingBottom: Math.max(insets.bottom, 16) + 20,
 						paddingHorizontal: 20,
+						maxWidth: 460,
+						width: "100%",
+						alignSelf: "center",
 					}}
 					keyboardShouldPersistTaps="handled"
 					showsVerticalScrollIndicator={false}>

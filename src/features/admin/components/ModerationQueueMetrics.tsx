@@ -8,6 +8,7 @@ import type {
 	ModerationQueueMetrics as ModerationQueueMetricsData,
 	ReportReason,
 } from "@/features/moderation/types";
+import { useResponsiveLayout } from "@/lib/responsive";
 
 export interface ModerationQueueMetricsProps {
 	metrics: ModerationQueueMetricsData;
@@ -42,6 +43,7 @@ export function ModerationQueueMetrics({
 	metrics,
 	isHouseScoped = false,
 }: ModerationQueueMetricsProps) {
+	const { showDesktopNav } = useResponsiveLayout();
 	const [expanded, setExpanded] = useState(false);
 
 	const hasAgingAlert = metrics.byAge.overThreeDays > 0;
@@ -124,9 +126,17 @@ export function ModerationQueueMetrics({
 
 				{/* Expandable breakdown rows */}
 				{expanded ? (
-					<View className="border-t-2 border-border bg-card">
+					<View
+						className={`border-t-2 border-border bg-card ${
+							showDesktopNav ? "flex-row" : ""
+						}`}>
 						{/* Age buckets */}
-						<View className="px-3 py-2.5">
+						<View
+							className={`px-3 py-2.5 ${
+								showDesktopNav
+									? "flex-1 border-r-2 border-border"
+									: ""
+							}`}>
 							<Text className="font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
 								AGE BUCKETS
 							</Text>
@@ -149,7 +159,12 @@ export function ModerationQueueMetrics({
 						</View>
 
 						{/* Top non-zero reasons */}
-						<View className="border-t-2 border-border px-3 py-2.5">
+						<View
+							className={`px-3 py-2.5 ${
+								showDesktopNav
+									? `flex-1 ${!isHouseScoped ? "border-r-2 border-border" : ""}`
+									: "border-t-2 border-border"
+							}`}>
 							<Text className="font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
 								TOP REASONS
 							</Text>
@@ -172,7 +187,12 @@ export function ModerationQueueMetrics({
 
 						{/* House breakdown unless scoped to a single house */}
 						{!isHouseScoped ? (
-							<View className="border-t-2 border-border px-3 py-2.5">
+							<View
+								className={`px-3 py-2.5 ${
+									showDesktopNav
+										? "flex-1"
+										: "border-t-2 border-border"
+								}`}>
 								<Text className="font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
 									BY HOUSE
 								</Text>

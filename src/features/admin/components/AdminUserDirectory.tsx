@@ -37,6 +37,7 @@ import {
 	NeoCard,
 	NeoInput,
 } from "@/components/ui";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 
 import {
@@ -53,6 +54,7 @@ import {
 	isProfileRestricted,
 } from "../utils/filters";
 import { AdminEditUserModal } from "./AdminEditUserModal";
+import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
 
 export interface AdminUserDirectoryProps {
 	initialStatusFilter?: AdminUserStatusFilter;
@@ -124,6 +126,7 @@ function getErrorMessage(err: unknown, fallback: string): string {
 export function AdminUserDirectory({
 	initialStatusFilter = "all",
 }: AdminUserDirectoryProps) {
+	const { isDesktopWeb } = useResponsiveLayout();
 	const currentUserId = useAuthStore((state) => state.user?.id);
 	const currentProfile = useAuthStore((state) => state.profile);
 	const isAdmin = currentProfile?.role === "admin";
@@ -397,52 +400,69 @@ export function AdminUserDirectory({
 
 	return (
 		<View className="gap-4">
-			<NeoInput
-				value={search}
-				onChangeText={setSearch}
-				placeholder="Search students by username or email..."
-				startContent={
-					<Search size={15} color="#000000" strokeWidth={2.5} />
-				}
-			/>
-
-			<View className="gap-2">
-				<View className="flex-row items-center justify-between gap-2">
-					<ScrollView
-						horizontal
-						showsHorizontalScrollIndicator={false}
-						contentContainerStyle={{ gap: 6 }}
-						className="flex-1">
-						{ROLE_TABS.map((tab) => {
-							const isActive = roleFilter === tab.key;
-							return (
-								<NeoButton
-									key={tab.key}
-									size="sm"
-									variant={isActive ? "primary" : "outline"}
-									onPress={() => setRoleFilter(tab.key)}>
-									{tab.label}
-								</NeoButton>
-							);
-						})}
-					</ScrollView>
-
-					<NeoButton
-						size="sm"
-						variant="outline"
-						className="size-9 px-0"
-						accessibilityLabel="Refresh students list"
-						onPress={handleRefresh}>
-						<RefreshCw
-							size={14}
-							color={
-								usersQuery.isFetching ? "#ff2a00" : "#000000"
-							}
-							className={
-								usersQuery.isFetching ? "animate-spin" : ""
+			<View className="gap-2.5">
+				<View
+					className={
+						isDesktopWeb
+							? "flex-row items-center justify-between gap-3"
+							: "gap-2.5"
+					}>
+					<View className={isDesktopWeb ? "w-80 shrink-0" : ""}>
+						<NeoInput
+							value={search}
+							onChangeText={setSearch}
+							placeholder="Search students by username or email..."
+							startContent={
+								<Search
+									size={15}
+									color="#000000"
+									strokeWidth={2.5}
+								/>
 							}
 						/>
-					</NeoButton>
+					</View>
+
+					<View className="flex-1 flex-row items-center justify-between gap-2">
+						<ScrollView
+							horizontal
+							showsHorizontalScrollIndicator={false}
+							contentContainerStyle={{ gap: 6 }}
+							className="flex-1">
+							{ROLE_TABS.map((tab) => {
+								const isActive = roleFilter === tab.key;
+								return (
+									<NeoButton
+										key={tab.key}
+										size="sm"
+										variant={
+											isActive ? "primary" : "outline"
+										}
+										onPress={() => setRoleFilter(tab.key)}>
+										{tab.label}
+									</NeoButton>
+								);
+							})}
+						</ScrollView>
+
+						<NeoButton
+							size="sm"
+							variant="outline"
+							className="size-9 px-0"
+							accessibilityLabel="Refresh students list"
+							onPress={handleRefresh}>
+							<RefreshCw
+								size={14}
+								color={
+									usersQuery.isFetching
+										? "#ff2a00"
+										: "#000000"
+								}
+								className={
+									usersQuery.isFetching ? "animate-spin" : ""
+								}
+							/>
+						</NeoButton>
+					</View>
 				</View>
 
 				<View className="flex-row items-center gap-2">
@@ -487,152 +507,195 @@ export function AdminUserDirectory({
 				</NeoCard>
 			) : (
 				<View className="gap-3">
-					{users.map((u) => {
-						const verifStatus = u.verification?.status || "none";
-						const isCallingAdmin = Boolean(
-							currentUserId && u.id === currentUserId,
-						);
-						const isHausmaster = u.username === "hausmaster";
-						const restricted = isProfileRestricted(
-							u.restricted_until,
-							now,
-						);
-						const restrictionRemaining = restricted
-							? formatRestrictionRemaining(
-									u.restricted_until,
-									now,
-								)
-							: "";
-						const canRestrict = canRestrictTarget(caller, {
-							id: u.id,
-							username: u.username,
-							role: u.role,
-							guild: u.guild,
-						});
+					<AdminResponsiveGrid>
+						{users.map((u) => {
+							const verifStatus =
+								u.verification?.status || "none";
+							const isCallingAdmin = Boolean(
+								currentUserId && u.id === currentUserId,
+							);
+							const isHausmaster = u.username === "hausmaster";
+							const restricted = isProfileRestricted(
+								u.restricted_until,
+								now,
+							);
+							const restrictionRemaining = restricted
+								? formatRestrictionRemaining(
+										u.restricted_until,
+										now,
+									)
+								: "";
+							const canRestrict = canRestrictTarget(caller, {
+								id: u.id,
+								username: u.username,
+								role: u.role,
+								guild: u.guild,
+							});
 
-						return (
-							<NeoCard
-								key={u.id}
-								className="gap-3 border-border bg-card p-4">
-								<View className="flex-row items-center gap-3">
-									<View className="size-11 items-center justify-center overflow-hidden rounded-none border-2 border-border bg-muted">
-										{u.avatar_url &&
-										u.avatar_url.startsWith("http") ? (
-											<ExpoImage
-												source={{ uri: u.avatar_url }}
-												style={{
-													width: "100%",
-													height: "100%",
-												}}
-												contentFit="cover"
-											/>
-										) : (
-											<Text className="font-bold text-sm text-foreground">
-												{u.username
-													?.slice(0, 2)
-													.toUpperCase() || "ST"}
-											</Text>
-										)}
-									</View>
+							return (
+								<View
+									key={u.id}
+									className="min-w-0 justify-between overflow-hidden border-2 border-border bg-card shadow-neo-sm">
+									<View>
+										{/* Identity Header */}
+										<View className="flex-row items-center gap-3 p-4">
+											<View className="size-11 shrink-0 items-center justify-center overflow-hidden border-2 border-border bg-primary">
+												{u.avatar_url &&
+												u.avatar_url.startsWith(
+													"http",
+												) ? (
+													<ExpoImage
+														source={{
+															uri: u.avatar_url,
+														}}
+														style={{
+															width: "100%",
+															height: "100%",
+														}}
+														contentFit="cover"
+													/>
+												) : (
+													<Text className="font-bold text-xs text-primary-foreground">
+														{u.username
+															?.slice(0, 2)
+															.toUpperCase() ||
+															"ST"}
+													</Text>
+												)}
+											</View>
 
-									<View className="flex-1">
-										<View className="flex-row items-center justify-between">
-											<Text className="font-bold text-sm text-foreground">
-												{u.username ||
-													"Anonymous Student"}
-											</Text>
-											{renderRoleBadge(u.role)}
+											<View className="min-w-0 flex-1">
+												<View className="flex-row items-center justify-between gap-2">
+													<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+														<Text
+															numberOfLines={1}
+															className="min-w-0 shrink font-bold text-sm text-foreground">
+															@
+															{u.username ||
+																"student"}
+														</Text>
+														{isCallingAdmin ? (
+															<View className="border border-border bg-neo-green px-1.5 py-0.5">
+																<Text className="font-bold text-3xs leading-none tracking-wider text-foreground uppercase">
+																	YOU
+																</Text>
+															</View>
+														) : null}
+													</View>
+													{renderRoleBadge(u.role)}
+												</View>
+												<Text
+													numberOfLines={1}
+													className="mt-0.5 font-mono text-xs text-muted-foreground">
+													{u.email}
+												</Text>
+											</View>
 										</View>
-										<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
-											{u.email}
-											{u.guild
-												? ` • House: ${u.guild.toUpperCase()}`
-												: ""}
-											{u.karma !== undefined
-												? ` • ${u.karma} Karma`
-												: ""}
-										</Text>
-									</View>
-								</View>
 
-								<View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border/40 pt-2.5">
-									<View className="flex-row flex-wrap items-center gap-1.5">
-										{verifStatus === "approved" ? (
-											<NeoBadge
-												variant="primary"
-												size="sm"
-												startContent={
-													<CheckCircle2
-														size={10}
-														color="#ffffff"
-														strokeWidth={2.5}
-													/>
-												}>
-												VERIFIED
-											</NeoBadge>
-										) : verifStatus === "rejected" ? (
-											<NeoBadge
-												variant="outline"
-												size="sm"
-												textClassName="text-destructive"
-												startContent={
-													<XCircle
-														size={10}
-														color="#ff2a00"
-														strokeWidth={2.5}
-													/>
-												}>
-												REJECTED
-											</NeoBadge>
-										) : verifStatus === "pending" ? (
-											<NeoBadge
-												variant="default"
-												size="sm"
-												className="border-2 border-border bg-muted"
-												textClassName="text-foreground"
-												startContent={
-													<Clock
-														size={10}
-														color="#000000"
-														strokeWidth={2.5}
-													/>
-												}>
-												PENDING
-											</NeoBadge>
-										) : isHausmaster ? (
-											<Text className="font-mono text-xs text-muted-foreground">
-												Default Admin
-											</Text>
+										{/* Structured Telemetry Strip */}
+										<View className="flex-row border-t-2 border-border bg-surface">
+											<View className="flex-1 border-r-2 border-border px-3 py-2">
+												<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
+													STATUS
+												</Text>
+												<View className="mt-1 flex-row items-center gap-1">
+													{verifStatus ===
+													"approved" ? (
+														<>
+															<CheckCircle2
+																size={11}
+																color="#008033"
+																strokeWidth={
+																	2.6
+																}
+															/>
+															<Text className="font-bold text-2xs text-foreground uppercase">
+																VERIFIED
+															</Text>
+														</>
+													) : verifStatus ===
+													  "rejected" ? (
+														<>
+															<XCircle
+																size={11}
+																color="#ff2a00"
+																strokeWidth={
+																	2.6
+																}
+															/>
+															<Text className="font-bold text-2xs text-destructive uppercase">
+																REJECTED
+															</Text>
+														</>
+													) : verifStatus ===
+													  "pending" ? (
+														<>
+															<Clock
+																size={11}
+																color="#000000"
+																strokeWidth={
+																	2.6
+																}
+															/>
+															<Text className="font-bold text-2xs text-foreground uppercase">
+																PENDING
+															</Text>
+														</>
+													) : (
+														<Text className="font-bold text-2xs text-muted-foreground uppercase">
+															{isHausmaster
+																? "SYSTEM"
+																: "NONE"}
+														</Text>
+													)}
+												</View>
+											</View>
+
+											<View className="flex-1 border-r-2 border-border px-3 py-2">
+												<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
+													HOUSE
+												</Text>
+												<Text
+													numberOfLines={1}
+													className="mt-1 font-bold text-2xs text-foreground uppercase">
+													{u.guild
+														? u.guild.replace(
+																/_/g,
+																" ",
+															)
+														: "—"}
+												</Text>
+											</View>
+
+											<View className="w-20 shrink-0 px-3 py-2">
+												<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
+													KARMA
+												</Text>
+												<Text className="mt-1 font-bold text-2xs text-foreground tabular-nums">
+													{u.karma ?? 0}
+												</Text>
+											</View>
+										</View>
+
+										{/* Restriction Notice Strip */}
+										{restricted ? (
+											<View className="flex-row items-center gap-1.5 border-t-2 border-border bg-destructive/12 px-3.5 py-1.5">
+												<Lock
+													size={11}
+													color="#ff2a00"
+													strokeWidth={2.6}
+												/>
+												<Text className="font-bold text-2xs tracking-wider text-destructive uppercase">
+													{restrictionRemaining
+														? `RESTRICTED · ${restrictionRemaining}`
+														: "RESTRICTED"}
+												</Text>
+											</View>
 										) : null}
-
-										{restricted && (
-											<NeoBadge
-												variant="destructive"
-												size="sm"
-												className="border-2"
-												startContent={
-													<Lock
-														size={10}
-														color="#ffffff"
-														strokeWidth={2.5}
-													/>
-												}>
-												{restrictionRemaining
-													? `RESTRICTED · ${restrictionRemaining}`
-													: "RESTRICTED"}
-											</NeoBadge>
-										)}
-
-										{isCallingAdmin && (
-											<NeoBadge
-												variant="default"
-												size="sm">
-												YOU
-											</NeoBadge>
-										)}
 									</View>
 
-									<View className="flex-row flex-wrap items-center gap-1.5">
+									{/* Docked Action Footer */}
+									<View className="w-full flex-row flex-wrap items-center gap-1.5 border-t-2 border-border bg-card px-3.5 py-2.5">
 										{canRestrict &&
 											(restricted ? (
 												<NeoButton
@@ -648,7 +711,7 @@ export function AdminUserDirectory({
 													onPress={() =>
 														handleOpenLiftSheet(u)
 													}>
-													Lift Restriction
+													Lift
 												</NeoButton>
 											) : (
 												<NeoButton
@@ -704,7 +767,7 @@ export function AdminUserDirectory({
 													onPress={() =>
 														handleOpenEditModal(u)
 													}>
-													Edit Account
+													Edit
 												</NeoButton>
 
 												<NeoButton
@@ -735,15 +798,15 @@ export function AdminUserDirectory({
 													onPress={() =>
 														handleOpenDeleteModal(u)
 													}>
-													Delete User
+													Delete
 												</NeoButton>
 											</>
 										)}
 									</View>
 								</View>
-							</NeoCard>
-						);
-					})}
+							);
+						})}
+					</AdminResponsiveGrid>
 
 					{usersQuery.hasNextPage ? (
 						<NeoButton

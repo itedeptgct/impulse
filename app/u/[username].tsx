@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getGuildInfo } from "@/features/guilds/constants";
 import { fetchUserPosts, votePost } from "@/features/posts/api";
 import { PostCard } from "@/features/posts/components/PostCard";
+import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLightboxModal";
 import type { Post } from "@/features/posts/types";
 import { ActiveDot } from "@/features/presence";
 import { toast } from "@/lib/toast";
@@ -46,6 +47,7 @@ export default function UserProfileScreen() {
 	const [isLoading, setIsLoading] = useState(true);
 	const [isRefreshing, setIsRefreshing] = useState(false);
 	const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+	const [isAvatarLightboxOpen, setIsAvatarLightboxOpen] = useState(false);
 	const [hasMore, setHasMore] = useState(true);
 	const [isLoadingMore, setIsLoadingMore] = useState(false);
 	const [nextOffset, setNextOffset] = useState<number | null>(null);
@@ -246,7 +248,7 @@ export default function UserProfileScreen() {
 
 	const renderItem = useCallback(
 		({ item }: { item: Post }) => (
-			<View className="mx-4 mb-4">
+			<View className="mx-auto w-full max-w-3xl px-4 sm:px-6">
 				<PostCard
 					post={item}
 					onVote={handleVote}
@@ -386,21 +388,31 @@ export default function UserProfileScreen() {
 													{targetProfile?.avatar_url?.startsWith(
 														"http",
 													) ? (
-														<Image
-															source={{
-																uri: targetProfile.avatar_url,
-															}}
-															style={{
-																width: 72,
-																height: 72,
-																borderWidth: 2,
-																borderColor:
-																	"#000000",
-																backgroundColor:
-																	"#f4f4f0",
-															}}
-															contentFit="cover"
-														/>
+														<Pressable
+															accessibilityRole="imagebutton"
+															accessibilityLabel={`View ${displayName}'s profile photo`}
+															onPress={() =>
+																setIsAvatarLightboxOpen(
+																	true,
+																)
+															}
+															className="cursor-pointer active:opacity-85">
+															<Image
+																source={{
+																	uri: targetProfile.avatar_url,
+																}}
+																style={{
+																	width: 72,
+																	height: 72,
+																	borderWidth: 2,
+																	borderColor:
+																		"#000000",
+																	backgroundColor:
+																		"#f4f4f0",
+																}}
+																contentFit="cover"
+															/>
+														</Pressable>
 													) : (
 														<View className="size-18 items-center justify-center border-2 border-border bg-surface">
 															<Text className="font-display text-2xl text-foreground uppercase">
@@ -588,6 +600,17 @@ export default function UserProfileScreen() {
 					/>
 				}
 				showsVerticalScrollIndicator={false}
+			/>
+
+			<PostMediaLightboxModal
+				visible={isAvatarLightboxOpen}
+				mediaUrls={
+					targetProfile?.avatar_url?.startsWith("http")
+						? [targetProfile.avatar_url]
+						: []
+				}
+				initialIndex={0}
+				onClose={() => setIsAvatarLightboxOpen(false)}
 			/>
 
 			<EditProfileModal

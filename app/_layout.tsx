@@ -30,6 +30,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Uniwind } from "uniwind";
 
+import { WebAppShell } from "@/components/layout";
 import { MobileAlertSheet, NeoCard, NeoToastViewport } from "@/components/ui";
 import {
 	useNotificationRealtime,
@@ -38,6 +39,9 @@ import {
 	setupNotificationResponseListener,
 	setupPushTokenRefreshListener,
 } from "@/features/notifications";
+import { PostComposerModal } from "@/features/posts/components/PostComposerModal";
+import { invalidateFeedCaches } from "@/features/posts/queries";
+import { useComposerStore } from "@/features/posts/store";
 import { useGlobalPresence } from "@/features/presence";
 
 import "@theme/global.css";
@@ -57,7 +61,11 @@ function NotificationRealtimeSync({ userId }: { userId?: string | null }) {
 
 export default function RootLayout() {
 	const user = useAuthStore((state) => state.user);
+	const session = useAuthStore((state) => state.session);
 	const userId = user?.id;
+	const isComposerOpen = useComposerStore((state) => state.isOpen);
+	const composerInitialTray = useComposerStore((state) => state.initialTray);
+	const closeComposer = useComposerStore((state) => state.closeComposer);
 	const sessionExpiredMessage = useAuthStore(
 		(state) => state.sessionExpiredMessage,
 	);
@@ -235,47 +243,63 @@ export default function RootLayout() {
 				<PanelUIProvider>
 					<QueryClientProvider client={queryClient}>
 						<NotificationRealtimeSync userId={user?.id} />
-						<Stack
-							screenOptions={{
-								headerShown: false,
-								contentStyle: { backgroundColor: "#faf9f5" },
-							}}>
-							<Stack.Screen
-								name="(tabs)"
-								options={{ headerShown: false }}
-							/>
-							<Stack.Screen
-								name="post/[id]"
-								options={{ headerShown: false }}
-							/>
-							<Stack.Screen
-								name="u/[username]"
-								options={{ headerShown: false }}
-							/>
-							<Stack.Screen
-								name="legal/terms"
-								options={{ headerShown: false }}
-							/>
-							<Stack.Screen
-								name="legal/privacy"
-								options={{ headerShown: false }}
-							/>
-							<Stack.Screen
-								name="developers"
-								options={{ headerShown: false }}
-							/>
-							<Stack.Screen
-								name="messages/[id]"
-								options={{ headerShown: false }}
-							/>
-							<Stack.Screen
-								name="messages/new"
-								options={{
-									presentation: "modal",
+						<WebAppShell>
+							<Stack
+								screenOptions={{
 									headerShown: false,
+									contentStyle: {
+										backgroundColor: "#faf9f5",
+									},
+								}}>
+								<Stack.Screen
+									name="(tabs)"
+									options={{ headerShown: false }}
+								/>
+								<Stack.Screen
+									name="post/[id]"
+									options={{ headerShown: false }}
+								/>
+								<Stack.Screen
+									name="u/[username]"
+									options={{ headerShown: false }}
+								/>
+								<Stack.Screen
+									name="legal/terms"
+									options={{ headerShown: false }}
+								/>
+								<Stack.Screen
+									name="legal/privacy"
+									options={{ headerShown: false }}
+								/>
+								<Stack.Screen
+									name="developers"
+									options={{ headerShown: false }}
+								/>
+								<Stack.Screen
+									name="messages/[id]"
+									options={{ headerShown: false }}
+								/>
+								<Stack.Screen
+									name="messages/new"
+									options={{
+										presentation: "modal",
+										headerShown: false,
+									}}
+								/>
+							</Stack>
+						</WebAppShell>
+						{session ? (
+							<PostComposerModal
+								visible={isComposerOpen}
+								initialTray={composerInitialTray}
+								onClose={closeComposer}
+								onCreated={() => {
+									void invalidateFeedCaches();
+									closeComposer();
+									router.replace("/(tabs)");
 								}}
 							/>
-						</Stack>
+						) : null}
 						<MobileAlertSheet
 							open={Boolean(sessionExpiredMessage)}
 							onOpenChange={(open) => {

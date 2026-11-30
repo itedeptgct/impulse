@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 
 import { MobileAlertSheet, NeoButton } from "@/components/ui";
+import { useResponsiveLayout } from "@/lib/responsive";
 
 interface AdminHeaderProps {
 	onRefresh?: () => void;
@@ -17,6 +18,7 @@ export function AdminHeader({
 	isRefreshing = false,
 }: AdminHeaderProps) {
 	const clearSession = useAuthStore((state) => state.clearSession);
+	const { showDesktopNav } = useResponsiveLayout();
 
 	const [isSignOutOpen, setIsSignOutOpen] = useState(false);
 	const [isSigningOut, setIsSigningOut] = useState(false);
@@ -34,28 +36,38 @@ export function AdminHeader({
 	};
 
 	return (
-		<View className="border-b-2 border-border bg-card">
-			<View className="flex-row items-center justify-between px-4 py-3">
+		<View className="border-b-2 border-border bg-background">
+			<View
+				className={`flex-row items-center justify-between ${
+					showDesktopNav ? "px-6 py-3.5" : "bg-card px-4 py-3"
+				}`}>
 				<View className="flex-row items-center gap-2.5">
-					<NeoButton
-						size="sm"
-						variant="outline"
-						className="size-9 px-0"
-						onPress={() => router.replace("/(tabs)")}
-						accessibilityLabel="Return to Student Portal">
-						<ArrowLeft
-							size={16}
-							color="#000000"
-							strokeWidth={2.5}
-						/>
-					</NeoButton>
+					{!showDesktopNav ? (
+						<NeoButton
+							size="sm"
+							variant="outline"
+							className="size-9 px-0"
+							onPress={() => router.replace("/(tabs)")}
+							accessibilityLabel="Return to Student Portal">
+							<ArrowLeft
+								size={16}
+								color="#000000"
+								strokeWidth={2.5}
+							/>
+						</NeoButton>
+					) : (
+						<View className="size-2.5 border border-border bg-neo-yellow" />
+					)}
 
 					<View className="flex-col">
-						<View className="flex-row items-center gap-2">
-							<Text className="font-ndot-caps text-base tracking-tight text-foreground uppercase sm:text-lg">
-								Admin Moderation
-							</Text>
-						</View>
+						<Text
+							className={
+								showDesktopNav
+									? "font-display text-2xl leading-none tracking-tight text-foreground uppercase"
+									: "font-ndot-caps text-base tracking-tight text-foreground uppercase sm:text-lg"
+							}>
+							Admin Moderation
+						</Text>
 					</View>
 				</View>
 
@@ -64,15 +76,34 @@ export function AdminHeader({
 						<NeoButton
 							size="sm"
 							variant="outline"
-							className="size-9 px-0"
+							className={showDesktopNav ? "px-3" : "size-9 px-0"}
 							onPress={onRefresh}
 							disabled={isRefreshing}
-							accessibilityLabel="Refresh Data">
-							<RefreshCw
-								size={14}
-								color={isRefreshing ? "#ff2a00" : "#000000"}
-								className={isRefreshing ? "animate-spin" : ""}
-							/>
+							accessibilityLabel="Refresh Data"
+							startContent={
+								showDesktopNav ? (
+									<RefreshCw
+										size={14}
+										color={
+											isRefreshing ? "#ff2a00" : "#000000"
+										}
+										className={
+											isRefreshing ? "animate-spin" : ""
+										}
+									/>
+								) : undefined
+							}>
+							{showDesktopNav ? (
+								"REFRESH"
+							) : (
+								<RefreshCw
+									size={14}
+									color={isRefreshing ? "#ff2a00" : "#000000"}
+									className={
+										isRefreshing ? "animate-spin" : ""
+									}
+								/>
+							)}
 						</NeoButton>
 					) : null}
 				</View>

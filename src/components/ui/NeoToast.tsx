@@ -3,12 +3,15 @@ import { AlertCircle, CheckCircle2, Info, X } from "lucide-react-native";
 import { useEffect } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import Animated, {
+	FadeInDown,
 	FadeInUp,
+	FadeOutDown,
 	FadeOutUp,
 	LinearTransition,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useResponsiveLayout } from "@/lib/responsive";
 import { type ToastItem, type ToastVariant, useToastStore } from "@/lib/toast";
 
 const VARIANT_META: Record<
@@ -35,9 +38,11 @@ const VARIANT_META: Record<
 function ToastRow({
 	item,
 	onDismiss,
+	anchorBottom,
 }: {
 	item: ToastItem;
 	onDismiss: (id: string) => void;
+	anchorBottom: boolean;
 }) {
 	const meta = VARIANT_META[item.variant];
 
@@ -67,17 +72,24 @@ function ToastRow({
 
 	return (
 		<Animated.View
-			entering={FadeInUp.duration(180)}
-			exiting={FadeOutUp.duration(150)}
+			entering={
+				anchorBottom ? FadeInDown.duration(180) : FadeInUp.duration(180)
+			}
+			exiting={
+				anchorBottom
+					? FadeOutDown.duration(150)
+					: FadeOutUp.duration(150)
+			}
 			layout={LinearTransition.duration(150)}
-			className="mb-2">
-			<Pressable
+			className={anchorBottom ? "mt-2" : "mb-2"}>
+			<View
 				accessibilityRole="alert"
 				accessibilityLabel={`${item.title ?? meta.defaultLabel}: ${item.message}`}
-				onPress={() => onDismiss(item.id)}
-				className="flex-row items-stretch rounded-none border-2 border-border bg-surface shadow-neo-sm active:translate-x-px active:translate-y-px">
+				className="flex-row items-stretch rounded-none border-2 border-border bg-surface shadow-neo-sm">
 				<View className={`w-1.5 ${meta.accentClass}`} />
-				<View className="flex-1 flex-row items-center gap-2.5 px-3 py-2.5">
+				<Pressable
+					onPress={() => onDismiss(item.id)}
+					className="flex-1 cursor-pointer flex-row items-center gap-2.5 px-3 py-2.5 active:bg-secondary/50">
 					<Icon size={16} color={meta.iconColor} strokeWidth={2.5} />
 					<View className="min-w-0 flex-1">
 						{item.title ? (
@@ -93,25 +105,25 @@ function ToastRow({
 							{item.message}
 						</Text>
 					</View>
+				</Pressable>
+				<View className="justify-center pr-2.5">
 					<Pressable
 						accessibilityRole="button"
 						accessibilityLabel="Dismiss notification"
 						hitSlop={8}
-						onPress={(e) => {
-							e.stopPropagation();
-							onDismiss(item.id);
-						}}
-						className="border border-border bg-card p-1">
+						onPress={() => onDismiss(item.id)}
+						className="cursor-pointer border border-border bg-card p-1 hover:bg-secondary">
 						<X size={12} color="#000000" strokeWidth={2.5} />
 					</Pressable>
 				</View>
-			</Pressable>
+			</View>
 		</Animated.View>
 	);
 }
 
 export function NeoToastViewport() {
 	const insets = useSafeAreaInsets();
+	const { showDesktopNav } = useResponsiveLayout();
 	const toasts = useToastStore((s) => s.toasts);
 	const dismiss = useToastStore((s) => s.dismiss);
 
@@ -122,16 +134,32 @@ export function NeoToastViewport() {
 	return (
 		<View
 			pointerEvents="box-none"
-			style={{
-				position: "absolute",
-				top: insets.top + 8,
-				left: 16,
-				right: 16,
-				zIndex: 9999,
-				elevation: 9999,
-			}}>
+			style={
+				showDesktopNav
+					? ({
+							position: "fixed",
+							bottom: 20,
+							left: 20,
+							width: 360,
+							maxWidth: "calc(100vw - 40px)",
+							zIndex: 9999,
+						} as any)
+					: {
+							position: "absolute",
+							top: insets.top + 8,
+							left: 16,
+							right: 16,
+							zIndex: 9999,
+							elevation: 9999,
+						}
+			}>
 			{toasts.map((item) => (
-				<ToastRow key={item.id} item={item} onDismiss={dismiss} />
+				<ToastRow
+					key={item.id}
+					item={item}
+					onDismiss={dismiss}
+					anchorBottom={showDesktopNav}
+				/>
 			))}
 		</View>
 	);

@@ -30,6 +30,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MobileSheet, NeoButton, NeoInput } from "@/components/ui";
+import { LAYOUT_WIDTHS } from "@/lib/responsive";
 
 const RESEND_COOLDOWN_SECONDS = 30;
 
@@ -160,6 +161,9 @@ export default function SignInScreen() {
 						paddingTop: Math.max(insets.top, 12) + 8,
 						paddingBottom: Math.max(insets.bottom, 16) + 20,
 						paddingHorizontal: 20,
+						maxWidth: LAYOUT_WIDTHS.authCard,
+						width: "100%",
+						alignSelf: "center",
 					}}
 					keyboardShouldPersistTaps="handled"
 					showsVerticalScrollIndicator={false}>
@@ -167,7 +171,13 @@ export default function SignInScreen() {
 						<Pressable
 							accessibilityRole="button"
 							accessibilityLabel="Go back"
-							onPress={() => router.back()}
+							onPress={() => {
+								if (router.canGoBack()) {
+									router.back();
+								} else {
+									router.replace("/(onboarding)/onboarding");
+								}
+							}}
 							hitSlop={6}
 							className="size-12 items-center justify-center border-2 border-border bg-surface shadow-neo-sm active:translate-x-0.5 active:translate-y-0.5 active:shadow-none">
 							<ArrowLeft

@@ -53,6 +53,7 @@ import {
 	toggleSelectionId,
 } from "../utils/bulk-selection";
 import { AdminBulkBar } from "./AdminBulkBar";
+import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
 import { GroupedReportCard } from "./GroupedReportCard";
 import {
 	type ModerationDecisionPayload,
@@ -559,7 +560,7 @@ export function AdminReportsQueue() {
 					) : null}
 				</NeoCard>
 			) : (
-				<View className="gap-3">
+				<AdminResponsiveGrid>
 					{sortedGroups.map((group) => {
 						const isGroupBusy =
 							busyGroupKey === group.key &&
@@ -592,7 +593,7 @@ export function AdminReportsQueue() {
 							/>
 						);
 					})}
-				</View>
+				</AdminResponsiveGrid>
 			)}
 
 			{/* Report Context Inspector Sheet */}
