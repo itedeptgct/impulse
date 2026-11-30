@@ -76,6 +76,7 @@ src/types/uniwind-types.d.ts
 *.spec.ts
 *.spec.tsx
 tests/
+!src/features/admin/__tests__/platform-settings.test.ts
 
 # git worktree
 .worktrees/

@@ -17,6 +17,7 @@ const VALID_OTP_TYPES = new Set<string>([
 
 export interface ParsedAuthCallbackUrl {
 	error: string | null;
+	message: string | null;
 	code: string | null;
 	tokenHash: string | null;
 	accessToken: string | null;
@@ -24,6 +25,7 @@ export interface ParsedAuthCallbackUrl {
 	type: string | null;
 	otpType: AuthCallbackOtpType | null;
 	isRecovery: boolean;
+	isEmailChange: boolean;
 }
 
 function parseParamsSegment(segment: string): URLSearchParams {
@@ -51,6 +53,7 @@ export function parseAuthCallbackUrl(url: string): ParsedAuthCallbackUrl {
 	};
 
 	const error = getParam("error_description") || getParam("error");
+	const message = getParam("message");
 	const code = getParam("code");
 	const tokenHash = getParam("token_hash");
 	const accessToken = getParam("access_token");
@@ -60,9 +63,13 @@ export function parseAuthCallbackUrl(url: string): ParsedAuthCallbackUrl {
 		type && VALID_OTP_TYPES.has(type)
 			? (type as AuthCallbackOtpType)
 			: null;
+	const isEmailChange =
+		type === "email_change" ||
+		Boolean(message && message.toLowerCase().includes("confirm"));
 
 	return {
 		error,
+		message,
 		code,
 		tokenHash,
 		accessToken,
@@ -70,6 +77,7 @@ export function parseAuthCallbackUrl(url: string): ParsedAuthCallbackUrl {
 		type,
 		otpType,
 		isRecovery: type === "recovery",
+		isEmailChange,
 	};
 }
 
@@ -84,7 +92,8 @@ export function isAuthCallbackUrl(url: string | null | undefined): boolean {
 		parsed.code ||
 		parsed.tokenHash ||
 		(parsed.accessToken && parsed.refreshToken) ||
-		parsed.error,
+		parsed.error ||
+		parsed.message,
 	);
 }
 
@@ -100,6 +109,7 @@ export function buildCallbackUrlFromParams(
 		"type",
 		"error",
 		"error_description",
+		"message",
 	] as const;
 
 	let hasAuthParam = false;

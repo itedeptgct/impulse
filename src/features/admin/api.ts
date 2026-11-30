@@ -37,6 +37,10 @@ import {
 	filterAndSortAdminPosts,
 	isProfileRestricted,
 } from "./utils/filters";
+import {
+	buildPlatformSettingsWritePayload,
+	upsertPlatformSettings,
+} from "./utils/platform-settings";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BATCH_CHUNK_SIZE = 50;
@@ -202,35 +206,14 @@ export async function updateVerificationIntakeMode(
 		data: { user },
 	} = await supabase.auth.getUser();
 
-	const updatePayload: {
-		verification_intake_mode: VerificationIntakeMode;
-		updated_by: string | null;
-		updated_at: string;
-		auto_reject_reason?: string;
-	} = {
-		verification_intake_mode: mode,
-		updated_by: user?.id ?? null,
-		updated_at: new Date().toISOString(),
-	};
+	const updatePayload = buildPlatformSettingsWritePayload(
+		mode,
+		user?.id ?? null,
+		new Date().toISOString(),
+		autoRejectReason,
+	);
 
-	if (autoRejectReason !== undefined) {
-		const trimmed = autoRejectReason.trim();
-		if (trimmed) {
-			updatePayload.auto_reject_reason = trimmed;
-		}
-	}
-
-	const { data, error } = await supabase
-		.from("platform_settings")
-		.update(updatePayload)
-		.eq("id", 1)
-		.select(
-			"id, verification_intake_mode, auto_reject_reason, updated_by, updated_at",
-		)
-		.single();
-
-	if (error) throw error;
-	return data as PlatformSettings;
+	return upsertPlatformSettings(supabase, updatePayload);
 }
 
 export async function fetchAdminStats(): Promise<AdminStats> {

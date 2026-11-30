@@ -36,12 +36,37 @@ const DEVELOPERS: DeveloperProfile[] = [
 		avatarUrl: "https://github.com/janleigh.png",
 		links: [
 			{
+				label: "janleigh.is-a.dev",
+				url: "https://janleigh.is-a.dev",
+			},
+			{
 				label: "github.com/janleigh",
 				url: "https://github.com/janleigh",
 			},
 			{
 				label: "instagram.com/jnlghmz",
 				url: "https://www.instagram.com/jnlghmz/",
+			},
+		],
+	},
+	{
+		id: "sualog",
+		name: "Lord Adam Sualog",
+		initials: "LA",
+		role: "Developer",
+		handle: "@KiraZue",
+		bio: "sige sige",
+		// cuh need to shorten this
+		avatarUrl:
+			"https://scontent-bos5-1.cdninstagram.com/v/t51.82787-19/780024066_18056184545621756_3769766169190401311_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=105&_nc_map=urlgen_bucketless&ig_cache_key=GAI5fi78NtcRASZAAB8F4Zhb5lA0bmNDAQAB1501500j-ccb7-5&ccb=7-5&_nc_sid=669407&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xMDgwLkMzIn0%3D&_nc_ohc=pheqsh9TTxgQ7kNvwFI46nn&_nc_oc=AdqyjKQWCyem6b6ymr8UWv-oLi9VCLb9rk3VoG0qQBIxGydu_chDlt76J4hvHD9-e8A&_nc_zt=24&_nc_ht=scontent-bos5-1.cdninstagram.com&_nc_gid=RLdHo6wVh6suIQF6FRLZPw&_nc_ss=7bb8c&_nc_ct=RQosPBUCFQIAAAA&oh=00_AQUQgWZaSxu7iZafaeyGwted9BL9QwOPBXgFAFmOzkdNug&oe=6B12B26B",
+		links: [
+			{
+				label: "github.com/KiraZue",
+				url: "https://github.com/KiraZue/",
+			},
+			{
+				label: "instagram.com/admxonn",
+				url: "https://www.instagram.com/admxonn/",
 			},
 		],
 	},

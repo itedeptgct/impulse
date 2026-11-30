@@ -120,7 +120,9 @@ export async function handleAuthCallbackUrl(url: string) {
 		return {
 			...data,
 			type: parsed.type,
+			message: parsed.message,
 			isRecovery: parsed.isRecovery,
+			isEmailChange: parsed.isEmailChange,
 		};
 	}
 
@@ -133,7 +135,9 @@ export async function handleAuthCallbackUrl(url: string) {
 		return {
 			...data,
 			type: parsed.type,
+			message: parsed.message,
 			isRecovery: parsed.isRecovery,
+			isEmailChange: parsed.isEmailChange,
 		};
 	}
 
@@ -146,13 +150,26 @@ export async function handleAuthCallbackUrl(url: string) {
 		return {
 			...data,
 			type: parsed.type,
+			message: parsed.message,
 			isRecovery: parsed.isRecovery,
+			isEmailChange: parsed.isEmailChange,
 		};
 	}
 
 	const { data: sessionData, error: sessionError } =
 		await supabase.auth.getSession();
 	if (sessionError) throw sessionError;
+
+	if (parsed.message) {
+		return {
+			...sessionData,
+			type: parsed.type,
+			message: parsed.message,
+			isRecovery: parsed.isRecovery,
+			isEmailChange: parsed.isEmailChange,
+		};
+	}
+
 	if (!sessionData.session) {
 		throw new Error(
 			"This link is invalid or has expired. Please request a new one.",
@@ -161,8 +178,25 @@ export async function handleAuthCallbackUrl(url: string) {
 	return {
 		...sessionData,
 		type: parsed.type,
+		message: parsed.message,
 		isRecovery: parsed.isRecovery,
+		isEmailChange: parsed.isEmailChange,
 	};
+}
+
+export async function syncPrivateProfileEmail(
+	userId: string,
+	email: string,
+): Promise<void> {
+	const normalized = email.trim().toLowerCase();
+	if (!userId || !normalized) return;
+	try {
+		await supabase
+			.from("private_profiles")
+			.upsert({ user_id: userId, email: normalized });
+	} catch (err) {
+		console.warn("Failed to sync private profile email:", err);
+	}
 }
 
 export async function updateRecoveredPassword(

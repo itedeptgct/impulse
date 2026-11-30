@@ -2,19 +2,21 @@ import { useResetPassword } from "@auth/hooks/useResetPassword";
 import { useSignIn } from "@auth/hooks/useSignIn";
 import { forgotPasswordSchema, signInSchema } from "@auth/schemas";
 import { useAuthStore } from "@auth/store";
+import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
 	AlertCircle,
 	ArrowLeft,
 	ArrowRight,
-	CheckCircle2,
 	Eye,
 	EyeOff,
 	Lock,
 	Mail,
+	MailCheck,
+	RefreshCw,
 } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	KeyboardAvoidingView,
 	Platform,
@@ -24,9 +26,12 @@ import {
 	type TextInput,
 	View,
 } from "react-native";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MobileSheet, NeoButton, NeoInput } from "@/components/ui";
+
+const RESEND_COOLDOWN_SECONDS = 30;
 
 export default function SignInScreen() {
 	const insets = useSafeAreaInsets();
@@ -43,14 +48,25 @@ export default function SignInScreen() {
 
 	const [isForgotPasswordOpen, setIsForgotPasswordOpen] = useState(false);
 	const [forgotEmail, setForgotEmail] = useState("");
+	const [forgotSentEmail, setForgotSentEmail] = useState<string | null>(null);
 	const [forgotStatus, setForgotStatus] = useState<
 		"idle" | "success" | "error"
 	>("idle");
 	const [forgotMessage, setForgotMessage] = useState<string | null>(null);
+	const [resendCooldown, setResendCooldown] = useState(0);
+	const [resendCount, setResendCount] = useState(0);
 
 	const signInMutation = useSignIn();
 	const resetPasswordMutation = useResetPassword();
 	const setSession = useAuthStore((state) => state.setSession);
+
+	useEffect(() => {
+		if (!isForgotPasswordOpen || resendCooldown <= 0) return;
+		const timer = setInterval(() => {
+			setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+		}, 1000);
+		return () => clearInterval(timer);
+	}, [isForgotPasswordOpen, resendCooldown]);
 
 	const handleSignIn = async () => {
 		setErrorMessage(null);
@@ -92,12 +108,12 @@ export default function SignInScreen() {
 		}
 	};
 
-	const handleResetPassword = async () => {
-		setForgotStatus("idle");
+	const handleResetPassword = async (overrideEmail?: string) => {
 		setForgotMessage(null);
 
+		const targetEmail = overrideEmail ?? forgotEmail;
 		const validation = forgotPasswordSchema.safeParse({
-			email: forgotEmail,
+			email: targetEmail,
 		});
 		if (!validation.success) {
 			setForgotStatus("error");
@@ -109,12 +125,22 @@ export default function SignInScreen() {
 
 		try {
 			await resetPasswordMutation.mutateAsync(validation.data.email);
+			if (Platform.OS !== "web") {
+				void Haptics.notificationAsync(
+					Haptics.NotificationFeedbackType.Success,
+				).catch(() => {});
+			}
+			setForgotSentEmail(validation.data.email);
 			setForgotStatus("success");
-			setForgotMessage(
-				"Password reset email sent. Check your inbox for the recovery link.",
-			);
+			setResendCooldown(RESEND_COOLDOWN_SECONDS);
+			setResendCount((prev) => prev + 1);
 		} catch (err: unknown) {
 			const error = err as Error;
+			if (Platform.OS !== "web") {
+				void Haptics.notificationAsync(
+					Haptics.NotificationFeedbackType.Error,
+				).catch(() => {});
+			}
 			setForgotStatus("error");
 			setForgotMessage(
 				error?.message || "Failed to send password reset email.",
@@ -223,8 +249,11 @@ export default function SignInScreen() {
 										accessibilityLabel="Forgot password"
 										onPress={() => {
 											setForgotEmail(email);
+											setForgotSentEmail(null);
 											setForgotStatus("idle");
 											setForgotMessage(null);
+											setResendCooldown(0);
+											setResendCount(0);
 											setIsForgotPasswordOpen(true);
 										}}
 										hitSlop={10}
@@ -334,86 +363,184 @@ export default function SignInScreen() {
 			<MobileSheet
 				open={isForgotPasswordOpen}
 				onOpenChange={setIsForgotPasswordOpen}
-				title="RESET PASSWORD"
-				subtitle="Enter your email address to receive a password recovery link.">
+				title={
+					forgotStatus === "success"
+						? "CHECK YOUR INBOX"
+						: "RESET PASSWORD"
+				}
+				subtitle={
+					forgotStatus === "success"
+						? undefined
+						: "Enter your email address to receive a password recovery link."
+				}>
 				<MobileSheet.Body
 					keyboardShouldPersistTaps="handled"
 					contentContainerStyle={{ paddingBottom: 12 }}>
-					{forgotMessage ? (
-						<View
-							className={`mb-4 flex-row items-start gap-3 border-2 p-3.5 shadow-neo-xs ${
-								forgotStatus === "success"
-									? "border-border bg-neo-green/20"
-									: "border-destructive bg-destructive/10"
-							}`}>
-							{forgotStatus === "success" ? (
-								<CheckCircle2
-									size={18}
-									color="#000000"
-									strokeWidth={2.4}
-									className="mt-0.5 shrink-0"
-								/>
-							) : (
-								<AlertCircle
-									size={18}
-									color="#ff2a00"
-									strokeWidth={2.4}
-									className="mt-0.5 shrink-0"
-								/>
-							)}
-							<Text
-								className={`flex-1 text-xs leading-relaxed ${
-									forgotStatus === "success"
-										? "font-bold text-foreground"
-										: "font-bold text-destructive"
-								}`}>
-								{forgotMessage}
-							</Text>
-						</View>
-					) : null}
+					{forgotStatus === "success" && forgotSentEmail ? (
+						<Animated.View
+							entering={FadeInDown.duration(180)}
+							className="gap-4">
+							<View className="flex-row items-start gap-3.5">
+								<View className="size-12 shrink-0 items-center justify-center border-2 border-border bg-neo-green shadow-neo-xs">
+									<MailCheck
+										size={22}
+										color="#000000"
+										strokeWidth={2.4}
+									/>
+								</View>
+								<View className="flex-1">
+									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+										{resendCount > 1
+											? "RECOVERY LINK RESENT"
+											: "RECOVERY LINK SENT"}
+									</Text>
+									<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
+										Open the email on this device and tap
+										the link to choose a new password.
+									</Text>
+								</View>
+							</View>
 
-					<NeoInput
-						label="EMAIL ADDRESS"
-						placeholder="student@example.com"
-						value={forgotEmail}
-						onChangeText={(text) => {
-							setForgotEmail(text);
-							if (forgotStatus === "error") {
-								setForgotStatus("idle");
-								setForgotMessage(null);
-							}
-						}}
-						autoCapitalize="none"
-						autoCorrect={false}
-						autoComplete="email"
-						keyboardType="email-address"
-						returnKeyType="send"
-						onSubmitEditing={handleResetPassword}
-						inputWrapperClassName="h-12 bg-surface"
-						startContent={
-							<Mail size={16} color="#000000" strokeWidth={2.2} />
-						}
-					/>
+							<View className="border-2 border-border bg-surface px-3.5 py-2.5">
+								<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+									SENT TO
+								</Text>
+								<Text
+									numberOfLines={1}
+									className="mt-0.5 font-bold text-xs text-foreground">
+									{forgotSentEmail}
+								</Text>
+							</View>
 
-					<View className="mt-5 flex-row gap-3">
-						<NeoButton
-							variant="outline"
-							size="md"
-							className="h-12 flex-1 bg-surface"
-							onPress={() => setIsForgotPasswordOpen(false)}>
-							{forgotStatus === "success" ? "DONE" : "CANCEL"}
-						</NeoButton>
-						<NeoButton
-							variant="primary"
-							size="md"
-							className="h-12 flex-1"
-							loading={resetPasswordMutation.isPending}
-							onPress={handleResetPassword}>
-							{forgotStatus === "success"
-								? "RESEND LINK"
-								: "SEND LINK"}
-						</NeoButton>
-					</View>
+							<View className="gap-2 border-l border-border/30 pl-3">
+								<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
+									1. Check your inbox or spam folder.
+								</Text>
+								<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
+									2. Tap the recovery link to return to
+									Impulse.
+								</Text>
+								<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
+									3. Set your new password to sign back in.
+								</Text>
+							</View>
+
+							<View className="mt-1 flex-row gap-3">
+								<NeoButton
+									variant="outline"
+									size="md"
+									className="h-12 flex-1 bg-surface"
+									disabled={resendCooldown > 0}
+									loading={resetPasswordMutation.isPending}
+									onPress={() =>
+										void handleResetPassword(
+											forgotSentEmail,
+										)
+									}
+									startContent={
+										<RefreshCw
+											size={14}
+											color="#000000"
+											strokeWidth={2.4}
+										/>
+									}>
+									{resendCooldown > 0
+										? `RESEND (${resendCooldown}S)`
+										: "RESEND"}
+								</NeoButton>
+								<NeoButton
+									variant="primary"
+									size="md"
+									className="h-12 flex-1"
+									onPress={() =>
+										setIsForgotPasswordOpen(false)
+									}>
+									DONE
+								</NeoButton>
+							</View>
+
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Use a different email address"
+								hitSlop={8}
+								onPress={() => {
+									setForgotStatus("idle");
+									setForgotMessage(null);
+									setResendCooldown(0);
+									setResendCount(0);
+								}}
+								className="self-center py-1 active:opacity-70">
+								<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase underline">
+									USE A DIFFERENT EMAIL
+								</Text>
+							</Pressable>
+						</Animated.View>
+					) : (
+						<>
+							{forgotMessage ? (
+								<View className="mb-4 flex-row items-start gap-3 border-2 border-destructive bg-destructive/10 p-3.5 shadow-neo-xs">
+									<AlertCircle
+										size={18}
+										color="#ff2a00"
+										strokeWidth={2.4}
+										className="mt-0.5 shrink-0"
+									/>
+									<Text className="flex-1 font-bold text-xs leading-relaxed text-destructive">
+										{forgotMessage}
+									</Text>
+								</View>
+							) : null}
+
+							<NeoInput
+								label="EMAIL ADDRESS"
+								placeholder="student@example.com"
+								value={forgotEmail}
+								onChangeText={(text) => {
+									setForgotEmail(text);
+									if (forgotStatus === "error") {
+										setForgotStatus("idle");
+										setForgotMessage(null);
+									}
+								}}
+								autoCapitalize="none"
+								autoCorrect={false}
+								autoComplete="email"
+								keyboardType="email-address"
+								returnKeyType="send"
+								onSubmitEditing={() =>
+									void handleResetPassword()
+								}
+								inputWrapperClassName="h-12 bg-surface"
+								startContent={
+									<Mail
+										size={16}
+										color="#000000"
+										strokeWidth={2.2}
+									/>
+								}
+							/>
+
+							<View className="mt-5 flex-row gap-3">
+								<NeoButton
+									variant="outline"
+									size="md"
+									className="h-12 flex-1 bg-surface"
+									onPress={() =>
+										setIsForgotPasswordOpen(false)
+									}>
+									CANCEL
+								</NeoButton>
+								<NeoButton
+									variant="primary"
+									size="md"
+									className="h-12 flex-1"
+									loading={resetPasswordMutation.isPending}
+									onPress={() => void handleResetPassword()}>
+									SEND LINK
+								</NeoButton>
+							</View>
+						</>
+					)}
 				</MobileSheet.Body>
 			</MobileSheet>
 		</View>

@@ -3,6 +3,7 @@ import { PasswordRequirementsList } from "@auth/components/PasswordRequirementsL
 import { useUpdatePassword } from "@auth/hooks/useUpdatePassword";
 import { resetPasswordSchema } from "@auth/schemas";
 import { useAuthStore } from "@auth/store";
+import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
@@ -24,6 +25,7 @@ import {
 	type TextInput,
 	View,
 } from "react-native";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NeoButton, NeoInput } from "@/components/ui";
@@ -86,11 +88,21 @@ export default function ResetPasswordScreen() {
 
 		try {
 			await updatePasswordMutation.mutateAsync(validation.data.password);
+			if (Platform.OS !== "web") {
+				void Haptics.notificationAsync(
+					Haptics.NotificationFeedbackType.Success,
+				).catch(() => {});
+			}
 			setPasswordRecovery(false);
 			setIsComplete(true);
 			toast.success("Your password has been updated.", "Password Reset");
 		} catch (err: unknown) {
 			const error = err as Error;
+			if (Platform.OS !== "web") {
+				void Haptics.notificationAsync(
+					Haptics.NotificationFeedbackType.Error,
+				).catch(() => {});
+			}
 			setErrorMessage(
 				error?.message ||
 					"Failed to update password. Please request a new recovery link.",
@@ -137,7 +149,9 @@ export default function ResetPasswordScreen() {
 					</View>
 
 					{isComplete ? (
-						<View className="my-auto border-2 border-border bg-card p-6 shadow-neo">
+						<Animated.View
+							entering={FadeInDown.duration(220)}
+							className="my-auto border-2 border-border bg-card p-6 shadow-neo">
 							<View className="mb-4 size-14 items-center justify-center border-2 border-border bg-neo-green shadow-neo-sm">
 								<CheckCircle2
 									size={28}
@@ -152,6 +166,30 @@ export default function ResetPasswordScreen() {
 								Your password has been reset successfully. You
 								are signed in and ready to continue.
 							</Text>
+
+							<View className="mt-5 border-2 border-border bg-surface">
+								{session?.user?.email ? (
+									<View className="border-b-2 border-border px-3.5 py-2.5">
+										<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+											ACCOUNT
+										</Text>
+										<Text
+											numberOfLines={1}
+											className="mt-0.5 font-bold text-xs text-foreground">
+											{session.user.email}
+										</Text>
+									</View>
+								) : null}
+								<View className="flex-row items-center justify-between px-3.5 py-2.5">
+									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+										STATUS
+									</Text>
+									<Text className="font-bold text-2xs tracking-widest text-neo-green-dark uppercase">
+										SECURED · SIGNED IN
+									</Text>
+								</View>
+							</View>
+
 							<View className="mt-6">
 								<NeoButton
 									variant="primary"
@@ -168,7 +206,7 @@ export default function ResetPasswordScreen() {
 									CONTINUE TO IMPULSE
 								</NeoButton>
 							</View>
-						</View>
+						</Animated.View>
 					) : !session ? (
 						<View className="my-auto border-2 border-border bg-card p-6 shadow-neo">
 							<View className="mb-4 size-14 items-center justify-center border-2 border-destructive bg-destructive/10 shadow-neo-sm">

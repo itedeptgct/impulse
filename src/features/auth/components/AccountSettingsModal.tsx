@@ -9,6 +9,7 @@ import {
 	CheckCircle2,
 	Lock,
 	Mail,
+	MailCheck,
 	ShieldAlert,
 	ShieldCheck,
 	Trash2,
@@ -25,6 +26,7 @@ import {
 	Text,
 	View,
 } from "react-native";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { NeoInput } from "@/components/ui";
@@ -35,6 +37,15 @@ const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
 		Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 	}
+};
+
+const triggerNotificationHaptic = (type: "success" | "error") => {
+	if (Platform.OS === "web") return;
+	const hapticType =
+		type === "success"
+			? Haptics.NotificationFeedbackType.Success
+			: Haptics.NotificationFeedbackType.Error;
+	void Haptics.notificationAsync(hapticType).catch(() => {});
 };
 
 export interface AccountSettingsModalProps {
@@ -68,7 +79,7 @@ export function AccountSettingsModal({
 	const [newEmail, setNewEmail] = useState("");
 	const [emailCurrentPassword, setEmailCurrentPassword] = useState("");
 	const [isSubmittingEmail, setIsSubmittingEmail] = useState(false);
-	const [emailSuccess, setEmailSuccess] = useState<string | null>(null);
+	const [pendingNewEmail, setPendingNewEmail] = useState<string | null>(null);
 	const [emailError, setEmailError] = useState<string | null>(null);
 
 	// Password form state
@@ -90,7 +101,7 @@ export function AccountSettingsModal({
 
 			setNewEmail("");
 			setEmailCurrentPassword("");
-			setEmailSuccess(null);
+			setPendingNewEmail(null);
 			setEmailError(null);
 
 			setCurrentPassword("");
@@ -133,11 +144,13 @@ export function AccountSettingsModal({
 			const updated = await changeUsername(user.id, trimmed);
 			setProfile(updated);
 			onProfileUpdated?.(updated);
+			triggerNotificationHaptic("success");
 			setUsernameSuccess(
 				`Username successfully updated to @${updated.username}`,
 			);
 		} catch (err: unknown) {
 			const e = err as Error;
+			triggerNotificationHaptic("error");
 			setUsernameError(e.message || "Failed to update username.");
 		} finally {
 			setIsSubmittingUsername(false);
@@ -171,7 +184,7 @@ export function AccountSettingsModal({
 
 		setIsSubmittingEmail(true);
 		setEmailError(null);
-		setEmailSuccess(null);
+		setPendingNewEmail(null);
 
 		try {
 			await requestEmailChange(
@@ -179,13 +192,13 @@ export function AccountSettingsModal({
 				emailCurrentPassword,
 				trimmedEmail,
 			);
-			setEmailSuccess(
-				`Check your new email to confirm. A confirmation link has been sent to ${trimmedEmail}.`,
-			);
+			triggerNotificationHaptic("success");
+			setPendingNewEmail(trimmedEmail);
 			setNewEmail("");
 			setEmailCurrentPassword("");
 		} catch (err: unknown) {
 			const e = err as Error;
+			triggerNotificationHaptic("error");
 			setEmailError(e.message || "Failed to request email change.");
 		} finally {
 			setIsSubmittingEmail(false);
@@ -236,12 +249,14 @@ export function AccountSettingsModal({
 
 		try {
 			await changePassword(currentEmail, currentPassword, newPassword);
+			triggerNotificationHaptic("success");
 			setPasswordSuccess("Password updated successfully.");
 			setCurrentPassword("");
 			setNewPassword("");
 			setConfirmPassword("");
 		} catch (err: unknown) {
 			const e = err as Error;
+			triggerNotificationHaptic("error");
 			setPasswordError(e.message || "Failed to update password.");
 		} finally {
 			setIsSubmittingPassword(false);
@@ -573,170 +588,249 @@ export function AccountSettingsModal({
 											</View>
 										)}
 
-										{emailSuccess && (
-											<View className="bg-surface shadow-neo-xs">
-												<View className="flex-row items-start gap-2.5 border-2 border-border bg-neo-green/25 p-3.5">
-													<CheckCircle2
-														size={17}
-														color="#000000"
-														strokeWidth={2.5}
-													/>
-													<View className="flex-1">
-														<Text className="font-bold text-xs text-foreground uppercase">
-															CONFIRMATION EMAIL
-															SENT
+										{pendingNewEmail ? (
+											<Animated.View
+												entering={FadeInDown.duration(
+													200,
+												)}
+												className="bg-card shadow-neo">
+												<View className="overflow-hidden border-2 border-border bg-card">
+													<View className="p-5">
+														<View className="mb-4 size-12 items-center justify-center border-2 border-border bg-neo-green shadow-neo-xs">
+															<MailCheck
+																size={22}
+																color="#000000"
+																strokeWidth={
+																	2.4
+																}
+															/>
+														</View>
+														<Text className="font-display text-2xl leading-none tracking-tight text-foreground uppercase">
+															VERIFICATION SENT
 														</Text>
-														<Text className="mt-1 font-mono text-xs leading-relaxed text-foreground">
-															{emailSuccess}
+														<Text className="mt-2 font-mono text-xs leading-relaxed text-muted-foreground">
+															Open the
+															confirmation link in
+															your new inbox on
+															this device to
+															finish switching
+															your email. Your
+															current email stays
+															active until you
+															confirm.
+														</Text>
+
+														<View className="mt-4 border-2 border-border bg-surface">
+															<View className="border-b-2 border-border px-3.5 py-2.5">
+																<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+																	CURRENT
+																	EMAIL
+																</Text>
+																<Text
+																	numberOfLines={
+																		1
+																	}
+																	className="mt-0.5 font-mono text-xs text-muted-foreground">
+																	{currentEmail ||
+																		"No email available"}
+																</Text>
+															</View>
+															<View className="px-3.5 py-2.5">
+																<Text className="font-mono text-2xs tracking-widest text-neo-green-dark uppercase">
+																	PENDING NEW
+																	EMAIL
+																</Text>
+																<Text
+																	numberOfLines={
+																		1
+																	}
+																	className="mt-0.5 font-bold text-xs text-foreground">
+																	{
+																		pendingNewEmail
+																	}
+																</Text>
+															</View>
+														</View>
+
+														<Text className="mt-3 font-mono text-2xs leading-relaxed text-muted-foreground">
+															Don&apos;t see it?
+															Check your spam or
+															junk folder, or try
+															another address.
 														</Text>
 													</View>
+
+													<View className="flex-row border-t-2 border-border">
+														<Pressable
+															accessibilityRole="button"
+															accessibilityLabel="Use another email address"
+															onPress={() => {
+																triggerHaptic();
+																setPendingNewEmail(
+																	null,
+																);
+															}}
+															className="h-12 flex-1 items-center justify-center border-r-2 border-border bg-surface px-3 active:bg-secondary">
+															<Text className="font-bold text-xs tracking-widest text-foreground uppercase">
+																USE ANOTHER
+															</Text>
+														</Pressable>
+														<Pressable
+															accessibilityRole="button"
+															accessibilityLabel="Done"
+															onPress={() => {
+																triggerHaptic();
+																onOpenChange(
+																	false,
+																);
+															}}
+															className="h-12 flex-1 items-center justify-center bg-primary px-3 active:opacity-85">
+															<Text className="font-bold text-xs tracking-widest text-primary-foreground uppercase">
+																DONE
+															</Text>
+														</Pressable>
+													</View>
+												</View>
+											</Animated.View>
+										) : (
+											<View className="bg-card shadow-neo">
+												<View className="overflow-hidden border-2 border-border bg-card">
+													{/* Current Email Strip */}
+													<View className="border-b-2 border-border bg-surface px-4 py-3">
+														<View className="flex-row items-center gap-2">
+															<Mail
+																size={14}
+																color="#000000"
+																strokeWidth={
+																	2.4
+																}
+															/>
+															<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+																CURRENT EMAIL
+															</Text>
+														</View>
+														<Text
+															numberOfLines={1}
+															className="mt-1 font-bold text-xs text-foreground">
+															{currentEmail ||
+																"No email available"}
+														</Text>
+													</View>
+
+													{/* Form Body */}
+													<View className="bg-card p-4">
+														<Text className="font-ndot-caps text-base tracking-wide text-foreground uppercase">
+															REQUEST EMAIL CHANGE
+														</Text>
+														<Text className="mt-1 mb-4 font-mono text-xs leading-relaxed text-muted-foreground">
+															Confirm with your
+															current password. A
+															verification link
+															will be sent to your
+															new address.
+														</Text>
+
+														<View className="gap-3.5">
+															<NeoInput
+																label="NEW EMAIL ADDRESS"
+																value={newEmail}
+																onChangeText={(
+																	text,
+																) => {
+																	setNewEmail(
+																		text,
+																	);
+																	setEmailError(
+																		null,
+																	);
+																}}
+																placeholder="new.email@example.com"
+																autoCapitalize="none"
+																autoCorrect={
+																	false
+																}
+																keyboardType="email-address"
+																startContent={
+																	<Mail
+																		size={
+																			15
+																		}
+																		color="#000000"
+																		strokeWidth={
+																			2.2
+																		}
+																	/>
+																}
+															/>
+
+															<NeoInput
+																label="CURRENT PASSWORD"
+																value={
+																	emailCurrentPassword
+																}
+																onChangeText={(
+																	text,
+																) => {
+																	setEmailCurrentPassword(
+																		text,
+																	);
+																	setEmailError(
+																		null,
+																	);
+																}}
+																placeholder="Enter current password"
+																secureTextEntry
+																startContent={
+																	<Lock
+																		size={
+																			15
+																		}
+																		color="#000000"
+																		strokeWidth={
+																			2.2
+																		}
+																	/>
+																}
+															/>
+														</View>
+													</View>
+
+													{/* Docked Action Footer */}
 													<Pressable
 														accessibilityRole="button"
-														accessibilityLabel="Dismiss success message"
-														onPress={() =>
-															setEmailSuccess(
-																null,
-															)
+														accessibilityLabel="Request email change"
+														disabled={
+															isEmailDisabled
 														}
-														hitSlop={8}>
-														<X
-															size={14}
-															color="#000000"
-														/>
+														onPress={() => {
+															triggerHaptic();
+															void handleRequestEmailChange();
+														}}
+														className={`h-12 flex-row items-center justify-center border-t-2 border-border px-4 active:opacity-85 ${
+															isEmailDisabled
+																? "bg-secondary"
+																: "bg-primary"
+														}`}>
+														{isSubmittingEmail ? (
+															<ActivityIndicator
+																size="small"
+																color="#faf9f5"
+															/>
+														) : (
+															<Text
+																className={`font-bold text-xs tracking-widest uppercase ${
+																	isEmailDisabled
+																		? "text-muted-foreground"
+																		: "text-primary-foreground"
+																}`}>
+																REQUEST EMAIL
+																CHANGE
+															</Text>
+														)}
 													</Pressable>
 												</View>
 											</View>
 										)}
-
-										<View className="bg-card shadow-neo">
-											<View className="overflow-hidden border-2 border-border bg-card">
-												{/* Current Email Strip */}
-												<View className="border-b-2 border-border bg-surface px-4 py-3">
-													<View className="flex-row items-center gap-2">
-														<Mail
-															size={14}
-															color="#000000"
-															strokeWidth={2.4}
-														/>
-														<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
-															CURRENT EMAIL
-														</Text>
-													</View>
-													<Text
-														numberOfLines={1}
-														className="mt-1 font-bold text-xs text-foreground">
-														{currentEmail ||
-															"No email available"}
-													</Text>
-												</View>
-
-												{/* Form Body */}
-												<View className="bg-card p-4">
-													<Text className="font-ndot-caps text-base tracking-wide text-foreground uppercase">
-														REQUEST EMAIL CHANGE
-													</Text>
-													<Text className="mt-1 mb-4 font-mono text-xs leading-relaxed text-muted-foreground">
-														Confirm with your
-														current password. A
-														verification link will
-														be sent to your new
-														address.
-													</Text>
-
-													<View className="gap-3.5">
-														<NeoInput
-															label="NEW EMAIL ADDRESS"
-															value={newEmail}
-															onChangeText={(
-																text,
-															) => {
-																setNewEmail(
-																	text,
-																);
-																setEmailError(
-																	null,
-																);
-																setEmailSuccess(
-																	null,
-																);
-															}}
-															placeholder="new.email@example.com"
-															autoCapitalize="none"
-															autoCorrect={false}
-															keyboardType="email-address"
-															startContent={
-																<Mail
-																	size={15}
-																	color="#000000"
-																	strokeWidth={
-																		2.2
-																	}
-																/>
-															}
-														/>
-
-														<NeoInput
-															label="CURRENT PASSWORD"
-															value={
-																emailCurrentPassword
-															}
-															onChangeText={(
-																text,
-															) => {
-																setEmailCurrentPassword(
-																	text,
-																);
-																setEmailError(
-																	null,
-																);
-															}}
-															placeholder="Enter current password"
-															secureTextEntry
-															startContent={
-																<Lock
-																	size={15}
-																	color="#000000"
-																	strokeWidth={
-																		2.2
-																	}
-																/>
-															}
-														/>
-													</View>
-												</View>
-
-												{/* Docked Action Footer */}
-												<Pressable
-													accessibilityRole="button"
-													accessibilityLabel="Request email change"
-													disabled={isEmailDisabled}
-													onPress={() => {
-														triggerHaptic();
-														void handleRequestEmailChange();
-													}}
-													className={`h-12 flex-row items-center justify-center border-t-2 border-border px-4 active:opacity-85 ${
-														isEmailDisabled
-															? "bg-secondary"
-															: "bg-primary"
-													}`}>
-													{isSubmittingEmail ? (
-														<ActivityIndicator
-															size="small"
-															color="#faf9f5"
-														/>
-													) : (
-														<Text
-															className={`font-bold text-xs tracking-widest uppercase ${
-																isEmailDisabled
-																	? "text-muted-foreground"
-																	: "text-primary-foreground"
-															}`}>
-															REQUEST EMAIL CHANGE
-														</Text>
-													)}
-												</Pressable>
-											</View>
-										</View>
 									</View>
 								)}
 
