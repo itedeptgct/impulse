@@ -4,6 +4,7 @@ const path = require("node:path");
 const BASE_VERSION = "1.0.0";
 const IS_DEV = process.env.APP_VARIANT === "development";
 const APP_VERSION = process.env.IMPULSE_APP_VERSION?.trim() || BASE_VERSION;
+const RUNTIME_VERSION = APP_VERSION.split("-")[0] || BASE_VERSION;
 const ANDROID_PACKAGE = IS_DEV
 	? "com.janleigh.impulse.dev"
 	: "com.janleigh.impulse";
@@ -125,9 +126,7 @@ module.exports = {
 			},
 		},
 		owner: "janleigh",
-		runtimeVersion: {
-			policy: "appVersion",
-		},
+		runtimeVersion: RUNTIME_VERSION,
 		updates: {
 			enabled: true,
 			checkAutomatically: "ON_LOAD",
