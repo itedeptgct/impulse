@@ -106,6 +106,14 @@ module.exports = {
 					resizeMode: "contain",
 				},
 			],
+			[
+				"expo-build-properties",
+				{
+					android: {
+						buildArchs: ["arm64-v8a", "armeabi-v7a"],
+					},
+				},
+			],
 			"expo-sharing",
 			"expo-notifications",
 			"@react-native-community/datetimepicker",
