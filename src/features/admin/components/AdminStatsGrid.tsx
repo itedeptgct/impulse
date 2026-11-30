@@ -1,4 +1,6 @@
+import * as Haptics from "expo-haptics";
 import {
+	ArrowUpRight,
 	CheckCircle2,
 	Clock,
 	FileText,
@@ -8,9 +10,8 @@ import {
 	Users,
 	XCircle,
 } from "lucide-react-native";
-import { Pressable, Text, View } from "react-native";
-
-import { NeoCard } from "@/components/ui";
+import type { ComponentType } from "react";
+import { Platform, Pressable, Text, View } from "react-native";
 
 import type { AdminStats, AdminUserStatusFilter } from "../types";
 
@@ -31,6 +32,96 @@ export interface AdminStatsGridProps {
 	) => void;
 }
 
+interface ActionMetricItem {
+	key: string;
+	label: string;
+	value: number;
+	caption: string;
+	accessibilityLabel: string;
+	icon: ComponentType<{
+		size?: number;
+		color?: string;
+		strokeWidth?: number;
+	}>;
+	onPress: () => void;
+}
+
+function triggerHaptic() {
+	if (Platform.OS !== "web") {
+		void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+			() => {},
+		);
+	}
+}
+
+function ActionMetricTile({
+	item,
+	disabled,
+}: {
+	item: ActionMetricItem;
+	disabled: boolean;
+}) {
+	const Icon = item.icon;
+	const hasAlert = item.value > 0;
+
+	return (
+		<Pressable
+			accessibilityRole="button"
+			accessibilityLabel={item.accessibilityLabel}
+			disabled={disabled}
+			onPress={() => {
+				triggerHaptic();
+				item.onPress();
+			}}
+			className={`flex-1 justify-between border-2 border-border p-3.5 shadow-neo-sm active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${
+				hasAlert ? "bg-surface" : "bg-card"
+			}`}>
+			<View className="flex-row items-start justify-between gap-2">
+				<Text
+					numberOfLines={2}
+					className="min-w-0 flex-1 font-bold text-2xs leading-tight tracking-wider text-muted-foreground uppercase">
+					{item.label}
+				</Text>
+				<View
+					className={`size-7 shrink-0 items-center justify-center border-2 ${
+						hasAlert
+							? "border-destructive bg-destructive/10"
+							: "border-border bg-secondary"
+					}`}>
+					<Icon
+						size={14}
+						color={hasAlert ? "#ff2a00" : "#000000"}
+						strokeWidth={2.4}
+					/>
+				</View>
+			</View>
+
+			<View className="mt-3">
+				<Text
+					className={`font-display text-3xl leading-none tabular-nums ${
+						hasAlert ? "text-destructive" : "text-foreground"
+					}`}>
+					{item.value}
+				</Text>
+				<View className="mt-2 flex-row items-center justify-between gap-1">
+					<Text
+						numberOfLines={1}
+						className="min-w-0 flex-1 font-mono text-2xs text-muted-foreground">
+						{item.caption}
+					</Text>
+					{!disabled ? (
+						<ArrowUpRight
+							size={12}
+							color={hasAlert ? "#ff2a00" : "#4c4546"}
+							strokeWidth={2.4}
+						/>
+					) : null}
+				</View>
+			</View>
+		</Pressable>
+	);
+}
+
 export function AdminStatsGrid({
 	stats,
 	onNavigateSection,
@@ -44,231 +135,277 @@ export function AdminStatsGrid({
 	const pendingAppeals = stats?.pendingAppeals ?? 0;
 	const activeRestrictions = stats?.activeRestrictions ?? 0;
 
+	const totalVerifications = approved + pending + rejected;
+	const approvalRate =
+		totalVerifications > 0
+			? Math.round((approved / totalVerifications) * 100)
+			: 0;
+
+	const actionItems: ActionMetricItem[] = [
+		{
+			key: "pending",
+			label: "Pending Review",
+			value: pending,
+			caption: pending > 0 ? "Needs review" : "All clear",
+			accessibilityLabel: `Pending Review: ${pending}. Open Verification Queue`,
+			icon: Clock,
+			onPress: () => onNavigateSection?.("queue"),
+		},
+		{
+			key: "reports",
+			label: "Open Reports",
+			value: openReports,
+			caption: openReports > 0 ? "Needs triage" : "All clear",
+			accessibilityLabel: `Open Reports: ${openReports}. Open Incident Reports Queue`,
+			icon: Flag,
+			onPress: () => onNavigateSection?.("reports"),
+		},
+		{
+			key: "appeals",
+			label: "Pending Appeals",
+			value: pendingAppeals,
+			caption: pendingAppeals > 0 ? "Awaiting review" : "None pending",
+			accessibilityLabel: `Pending Appeals: ${pendingAppeals}. Open Moderation Appeals`,
+			icon: Scale,
+			onPress: () => onNavigateSection?.("appeals"),
+		},
+		{
+			key: "restrictions",
+			label: "Active Restrictions",
+			value: activeRestrictions,
+			caption: activeRestrictions > 0 ? "View users" : "None active",
+			accessibilityLabel: `Active Restrictions: ${activeRestrictions}. Open Restricted Users Directory`,
+			icon: Lock,
+			onPress: () =>
+				onNavigateSection?.("directory", {
+					userStatusFilter: "restricted",
+				}),
+		},
+	];
+
+	const canNavigate = Boolean(onNavigateSection);
+
 	return (
-		<View className="flex-row flex-wrap gap-3">
-			<Pressable
-				accessibilityRole="button"
-				accessibilityLabel={`Pending Review: ${pending}. Open Verification Queue`}
-				disabled={!onNavigateSection}
-				onPress={() => onNavigateSection?.("queue")}
-				className="min-w-[45%] flex-1 active:opacity-85">
-				<NeoCard
-					className={`flex-1 p-4 ${
-						pending > 0
-							? "border-2 border-border bg-card shadow-neo-sm"
-							: "border-border bg-card"
-					}`}>
-					<View className="flex-row items-center justify-between">
-						<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
-							Pending Review
+		<View className="gap-5">
+			{/* Action Queue — strict 2x2 rows so Yoga never misaligns or wraps unevenly */}
+			<View className="gap-3">
+				<View className="flex-row items-stretch gap-3">
+					<ActionMetricTile
+						item={actionItems[0]}
+						disabled={!canNavigate}
+					/>
+					<ActionMetricTile
+						item={actionItems[1]}
+						disabled={!canNavigate}
+					/>
+				</View>
+				<View className="flex-row items-stretch gap-3">
+					<ActionMetricTile
+						item={actionItems[2]}
+						disabled={!canNavigate}
+					/>
+					<ActionMetricTile
+						item={actionItems[3]}
+						disabled={!canNavigate}
+					/>
+				</View>
+			</View>
+
+			{/* Platform Overview — unified divided matrix */}
+			<View className="bg-card shadow-neo">
+				<View className="overflow-hidden border-2 border-border bg-card">
+					<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-3.5 py-2.5">
+						<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
+							NETWORK &amp; VERIFICATIONS
 						</Text>
-						<View className="size-7 items-center justify-center rounded-none border-2 border-border bg-muted">
-							<Clock
-								size={14}
-								color="#ff2a00"
-								strokeWidth={2.5}
-							/>
+						<Text className="font-mono text-2xs text-muted-foreground uppercase tabular-nums">
+							{totalVerifications > 0
+								? `${approvalRate}% APPROVED`
+								: "NO SUBMISSIONS"}
+						</Text>
+					</View>
+
+					{/* Row 1: Total Users | Posts */}
+					<View className="flex-row border-b-2 border-border">
+						<Pressable
+							accessibilityRole={canNavigate ? "button" : "text"}
+							accessibilityLabel={`Total Users: ${totalUsers}`}
+							disabled={!canNavigate}
+							onPress={() => {
+								triggerHaptic();
+								onNavigateSection?.("directory", {
+									userStatusFilter: "all",
+								});
+							}}
+							className="flex-1 border-r-2 border-border p-3.5 active:bg-secondary">
+							<View className="flex-row items-center justify-between gap-1.5">
+								<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+									<Users
+										size={13}
+										color="#000000"
+										strokeWidth={2.4}
+									/>
+									<Text
+										numberOfLines={1}
+										className="min-w-0 flex-1 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+										TOTAL USERS
+									</Text>
+								</View>
+								{canNavigate ? (
+									<ArrowUpRight
+										size={12}
+										color="#4c4546"
+										strokeWidth={2.4}
+									/>
+								) : null}
+							</View>
+							<Text className="mt-2 font-display text-2xl leading-none text-foreground tabular-nums">
+								{totalUsers}
+							</Text>
+							<Text
+								numberOfLines={1}
+								className="mt-1 font-mono text-2xs text-muted-foreground">
+								Registered accounts
+							</Text>
+						</Pressable>
+
+						<Pressable
+							accessibilityRole={canNavigate ? "button" : "text"}
+							accessibilityLabel={`Posts: ${totalPosts}`}
+							disabled={!canNavigate}
+							onPress={() => {
+								triggerHaptic();
+								onNavigateSection?.("posts");
+							}}
+							className="flex-1 p-3.5 active:bg-secondary">
+							<View className="flex-row items-center justify-between gap-1.5">
+								<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+									<FileText
+										size={13}
+										color="#000000"
+										strokeWidth={2.4}
+									/>
+									<Text
+										numberOfLines={1}
+										className="min-w-0 flex-1 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+										POSTS
+									</Text>
+								</View>
+								{canNavigate ? (
+									<ArrowUpRight
+										size={12}
+										color="#4c4546"
+										strokeWidth={2.4}
+									/>
+								) : null}
+							</View>
+							<Text className="mt-2 font-display text-2xl leading-none text-foreground tabular-nums">
+								{totalPosts}
+							</Text>
+							<Text
+								numberOfLines={1}
+								className="mt-1 font-mono text-2xs text-muted-foreground">
+								Published across campus
+							</Text>
+						</Pressable>
+					</View>
+
+					{/* Row 2: Approved | Rejected */}
+					<View className="flex-row">
+						<View className="flex-1 border-r-2 border-border p-3.5">
+							<View className="flex-row items-center gap-1.5">
+								<CheckCircle2
+									size={13}
+									color="#008033"
+									strokeWidth={2.5}
+								/>
+								<Text
+									numberOfLines={1}
+									className="min-w-0 flex-1 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+									APPROVED IDS
+								</Text>
+							</View>
+							<Text className="mt-2 font-display text-2xl leading-none text-foreground tabular-nums">
+								{approved}
+							</Text>
+							<Text
+								numberOfLines={1}
+								className="mt-1 font-mono text-2xs text-muted-foreground">
+								Verified students
+							</Text>
+						</View>
+
+						<View className="flex-1 p-3.5">
+							<View className="flex-row items-center gap-1.5">
+								<XCircle
+									size={13}
+									color="#ff2a00"
+									strokeWidth={2.5}
+								/>
+								<Text
+									numberOfLines={1}
+									className="min-w-0 flex-1 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+									REJECTED IDS
+								</Text>
+							</View>
+							<Text className="mt-2 font-display text-2xl leading-none text-foreground tabular-nums">
+								{rejected}
+							</Text>
+							<Text
+								numberOfLines={1}
+								className="mt-1 font-mono text-2xs text-muted-foreground">
+								Needs resubmission
+							</Text>
 						</View>
 					</View>
-					<Text
-						className={`mt-2 font-display text-3xl tabular-nums ${
-							pending > 0 ? "text-destructive" : "text-foreground"
-						}`}>
-						{pending}
-					</Text>
-					<Text className="mt-1 font-mono text-[11px] text-muted-foreground">
-						{pending > 0 ? "Requires review" : "Queue all clear"}
-					</Text>
-				</NeoCard>
-			</Pressable>
 
-			<Pressable
-				accessibilityRole="button"
-				accessibilityLabel={`Open Reports: ${openReports}. Open Incident Reports Queue`}
-				disabled={!onNavigateSection}
-				onPress={() => onNavigateSection?.("reports")}
-				className="min-w-[45%] flex-1 active:opacity-85">
-				<NeoCard
-					className={`flex-1 p-4 ${
-						openReports > 0
-							? "border-2 border-border bg-card shadow-neo-sm"
-							: "border-border bg-card"
-					}`}>
-					<View className="flex-row items-center justify-between">
-						<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
-							Open Reports
-						</Text>
-						<View className="size-7 items-center justify-center rounded-none border-2 border-border bg-muted">
-							<Flag size={14} color="#ff2a00" strokeWidth={2.5} />
+					{/* Verification proportion bar */}
+					{totalVerifications > 0 ? (
+						<View className="border-t-2 border-border bg-surface px-3.5 py-3">
+							<View className="h-2.5 flex-row overflow-hidden border border-border bg-secondary">
+								{approved > 0 ? (
+									<View
+										style={{ flex: approved }}
+										className="h-full bg-neo-green"
+									/>
+								) : null}
+								{pending > 0 ? (
+									<View
+										style={{ flex: pending }}
+										className="h-full bg-neo-yellow"
+									/>
+								) : null}
+								{rejected > 0 ? (
+									<View
+										style={{ flex: rejected }}
+										className="h-full bg-destructive"
+									/>
+								) : null}
+							</View>
+							<View className="mt-2 flex-row flex-wrap items-center gap-x-4 gap-y-1">
+								<View className="flex-row items-center gap-1.5">
+									<View className="size-2 border border-border bg-neo-green" />
+									<Text className="font-mono text-2xs text-muted-foreground uppercase tabular-nums">
+										APPROVED {approved}
+									</Text>
+								</View>
+								<View className="flex-row items-center gap-1.5">
+									<View className="size-2 border border-border bg-neo-yellow" />
+									<Text className="font-mono text-2xs text-muted-foreground uppercase tabular-nums">
+										PENDING {pending}
+									</Text>
+								</View>
+								<View className="flex-row items-center gap-1.5">
+									<View className="size-2 border border-border bg-destructive" />
+									<Text className="font-mono text-2xs text-muted-foreground uppercase tabular-nums">
+										REJECTED {rejected}
+									</Text>
+								</View>
+							</View>
 						</View>
-					</View>
-					<Text
-						className={`mt-2 font-display text-3xl tabular-nums ${
-							openReports > 0
-								? "text-destructive"
-								: "text-foreground"
-						}`}>
-						{openReports}
-					</Text>
-					<Text className="mt-1 font-mono text-[11px] text-muted-foreground">
-						{openReports > 0
-							? "Needs moderation"
-							: "No open reports"}
-					</Text>
-				</NeoCard>
-			</Pressable>
-
-			<Pressable
-				accessibilityRole="button"
-				accessibilityLabel={`Pending Appeals: ${pendingAppeals}. Open Moderation Appeals`}
-				disabled={!onNavigateSection}
-				onPress={() => onNavigateSection?.("appeals")}
-				className="min-w-[45%] flex-1 active:opacity-85">
-				<NeoCard
-					className={`flex-1 p-4 ${
-						pendingAppeals > 0
-							? "border-2 border-border bg-card shadow-neo-sm"
-							: "border-border bg-card"
-					}`}>
-					<View className="flex-row items-center justify-between">
-						<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
-							Pending Appeals
-						</Text>
-						<View className="size-7 items-center justify-center rounded-none border-2 border-border bg-muted">
-							<Scale
-								size={14}
-								color="#ff2a00"
-								strokeWidth={2.5}
-							/>
-						</View>
-					</View>
-					<Text
-						className={`mt-2 font-display text-3xl tabular-nums ${
-							pendingAppeals > 0
-								? "text-destructive"
-								: "text-foreground"
-						}`}>
-						{pendingAppeals}
-					</Text>
-					<Text className="mt-1 font-mono text-[11px] text-muted-foreground">
-						{pendingAppeals > 0
-							? "Awaiting decision"
-							: "No pending appeals"}
-					</Text>
-				</NeoCard>
-			</Pressable>
-
-			<Pressable
-				accessibilityRole="button"
-				accessibilityLabel={`Active Restrictions: ${activeRestrictions}. Open Restricted Users Directory`}
-				disabled={!onNavigateSection}
-				onPress={() =>
-					onNavigateSection?.("directory", {
-						userStatusFilter: "restricted",
-					})
-				}
-				className="min-w-[45%] flex-1 active:opacity-85">
-				<NeoCard
-					className={`flex-1 p-4 ${
-						activeRestrictions > 0
-							? "border-2 border-border bg-card shadow-neo-sm"
-							: "border-border bg-card"
-					}`}>
-					<View className="flex-row items-center justify-between">
-						<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
-							Active Restrictions
-						</Text>
-						<View className="size-7 items-center justify-center rounded-none border-2 border-destructive bg-destructive/10">
-							<Lock size={14} color="#ff2a00" strokeWidth={2.5} />
-						</View>
-					</View>
-					<Text
-						className={`mt-2 font-display text-3xl tabular-nums ${
-							activeRestrictions > 0
-								? "text-destructive"
-								: "text-foreground"
-						}`}>
-						{activeRestrictions}
-					</Text>
-					<Text className="mt-1 font-mono text-[11px] text-muted-foreground">
-						{activeRestrictions > 0
-							? "Tap to view restricted"
-							: "No active restrictions"}
-					</Text>
-				</NeoCard>
-			</Pressable>
-
-			<NeoCard className="min-w-[45%] flex-1 border-border bg-card p-4">
-				<View className="flex-row items-center justify-between">
-					<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
-						Total Users
-					</Text>
-					<View className="size-7 items-center justify-center rounded-none border-2 border-border bg-muted">
-						<Users size={14} color="#000000" strokeWidth={2.5} />
-					</View>
+					) : null}
 				</View>
-				<Text className="mt-2 font-display text-3xl text-foreground tabular-nums">
-					{totalUsers}
-				</Text>
-				<Text className="mt-1 font-mono text-[11px] text-muted-foreground">
-					Registered accounts
-				</Text>
-			</NeoCard>
-
-			<NeoCard className="min-w-[45%] flex-1 border-border bg-card p-4">
-				<View className="flex-row items-center justify-between">
-					<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
-						Approved
-					</Text>
-					<View className="size-7 items-center justify-center rounded-none border-2 border-border bg-muted">
-						<CheckCircle2
-							size={14}
-							color="#000000"
-							strokeWidth={2.5}
-						/>
-					</View>
-				</View>
-				<Text className="mt-2 font-display text-3xl text-foreground tabular-nums">
-					{approved}
-				</Text>
-				<Text className="mt-1 font-mono text-[11px] text-muted-foreground">
-					Verified student IDs
-				</Text>
-			</NeoCard>
-
-			<NeoCard className="min-w-[45%] flex-1 border-border bg-card p-4">
-				<View className="flex-row items-center justify-between">
-					<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
-						Rejected
-					</Text>
-					<View className="size-7 items-center justify-center rounded-none border-2 border-destructive bg-destructive/10">
-						<XCircle size={14} color="#ff2a00" strokeWidth={2.5} />
-					</View>
-				</View>
-				<Text className="mt-2 font-display text-3xl text-foreground tabular-nums">
-					{rejected}
-				</Text>
-				<Text className="mt-1 font-mono text-[11px] text-muted-foreground">
-					Needs resubmission
-				</Text>
-			</NeoCard>
-
-			<NeoCard className="min-w-[45%] flex-1 border-border bg-card p-4">
-				<View className="flex-row items-center justify-between">
-					<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
-						Posts
-					</Text>
-					<View className="size-7 items-center justify-center rounded-none border-2 border-border bg-muted">
-						<FileText size={14} color="#000000" strokeWidth={2.5} />
-					</View>
-				</View>
-				<Text className="mt-2 font-display text-3xl text-foreground tabular-nums">
-					{totalPosts}
-				</Text>
-				<Text className="mt-1 font-mono text-[11px] text-muted-foreground">
-					Published across campus
-				</Text>
-			</NeoCard>
+			</View>
 		</View>
 	);
 }

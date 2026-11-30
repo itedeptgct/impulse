@@ -22,14 +22,21 @@ export function AdminSkeleton() {
 					<View className="mt-2 h-4 w-80 animate-pulse rounded-none border-2 border-border bg-secondary" />
 				</View>
 
-				<View className="mb-6 flex-row flex-wrap gap-3">
-					{[1, 2, 3, 4].map((i) => (
-						<View
-							key={i}
-							className="min-w-[45%] flex-1 rounded-none border-2 border-border bg-card p-4 shadow-neo-sm">
-							<View className="h-4 w-24 animate-pulse rounded-none bg-secondary" />
-							<View className="mt-3 h-8 w-16 animate-pulse rounded-none bg-secondary" />
-							<View className="mt-2 h-3.5 w-32 animate-pulse rounded-none bg-secondary" />
+				<View className="mb-6 gap-3">
+					{[
+						[1, 2],
+						[3, 4],
+					].map((row, rowIdx) => (
+						<View key={rowIdx} className="flex-row gap-3">
+							{row.map((i) => (
+								<View
+									key={i}
+									className="flex-1 rounded-none border-2 border-border bg-card p-3.5 shadow-neo-sm">
+									<View className="h-3.5 w-20 animate-pulse rounded-none bg-secondary" />
+									<View className="mt-3 h-7 w-14 animate-pulse rounded-none bg-secondary" />
+									<View className="mt-2 h-3 w-24 animate-pulse rounded-none bg-secondary" />
+								</View>
+							))}
 						</View>
 					))}
 				</View>
