@@ -13,12 +13,14 @@ import {
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { WipNoticeDialog } from "@/components/ui";
 import { fetchConversations } from "@/features/messages/api";
 import { useMessagesStore } from "@/features/messages/store";
 import { useBookmarksStore } from "@/features/posts/bookmarks";
 import { PostComposerModal } from "@/features/posts/components/PostComposerModal";
 import { invalidateFeedCaches } from "@/features/posts/queries";
 import { useComposerStore } from "@/features/posts/store";
+import { OtaUpdateBanner } from "@/features/updates";
 import { emitTabReselect, type TabReselectKey } from "@/lib/tab-events";
 
 const triggerTabHaptic = () => {
@@ -34,6 +36,9 @@ export default function TabsLayout() {
 	const isLoading = useAuthStore((state) => state.isLoading);
 	const isPasswordRecovery = useAuthStore(
 		(state) => state.isPasswordRecovery,
+	);
+	const sessionExpiredMessage = useAuthStore(
+		(state) => state.sessionExpiredMessage,
 	);
 	const insets = useSafeAreaInsets();
 	const pathname = usePathname();
@@ -193,101 +198,108 @@ export default function TabsLayout() {
 							];
 
 							return (
-								<View
-									style={{
-										paddingBottom:
-											insets.bottom > 0
-												? insets.bottom
-												: 6,
-										backgroundColor: "#FAF9F5",
-									}}
-									className="border-t-2 border-border bg-background shadow-neo-top-sm">
-									<View className="flex-row">
-										{items.map((item, idx) => {
-											const Icon = item.icon;
-											return (
-												<Pressable
-													key={item.key}
-													accessibilityRole={
-														item.role
-													}
-													accessibilityState={
-														item.role === "tab"
-															? {
-																	selected:
-																		item.active,
-																}
-															: undefined
-													}
-													accessibilityLabel={
-														item.a11yLabel
-													}
-													onPress={() => {
-														triggerTabHaptic();
-														if (
-															item.active &&
-															(item.key ===
-																"index" ||
-																item.key ===
-																	"dispatch" ||
-																item.key ===
-																	"messages")
-														) {
-															emitTabReselect(
-																item.key as TabReselectKey,
-															);
-															return;
+								<View>
+									<OtaUpdateBanner />
+									<View
+										style={{
+											paddingBottom:
+												insets.bottom > 0
+													? insets.bottom
+													: 6,
+											backgroundColor: "#FAF9F5",
+										}}
+										className="border-t-2 border-border bg-background shadow-neo-top-sm">
+										<View className="flex-row">
+											{items.map((item, idx) => {
+												const Icon = item.icon;
+												return (
+													<Pressable
+														key={item.key}
+														accessibilityRole={
+															item.role
 														}
-														item.onPress();
-													}}
-													className={`relative min-h-14 flex-1 items-center justify-center py-2.5 ${
-														idx < items.length - 1
-															? "border-r-2 border-border"
-															: ""
-													} ${
-														item.active
-															? "bg-primary"
-															: `bg-background ${item.pressClass}`
-													}`}>
-													{item.active && (
-														<View
-															className={`absolute inset-x-0 top-0 h-1 ${item.barClass}`}
-														/>
-													)}
-													<View className="relative">
-														<Icon
-															size={18}
-															color={
-																item.active
-																	? "#FAF9F5"
-																	: "#000000"
+														accessibilityState={
+															item.role === "tab"
+																? {
+																		selected:
+																			item.active,
+																	}
+																: undefined
+														}
+														accessibilityLabel={
+															item.a11yLabel
+														}
+														onPress={() => {
+															triggerTabHaptic();
+															if (
+																item.active &&
+																(item.key ===
+																	"index" ||
+																	item.key ===
+																		"dispatch" ||
+																	item.key ===
+																		"messages")
+															) {
+																emitTabReselect(
+																	item.key as TabReselectKey,
+																);
+																return;
 															}
-															strokeWidth={2.5}
-														/>
-														{item.key ===
-															"messages" &&
-														totalUnreadCount > 0 ? (
-															<View className="absolute -top-1.5 -right-2.5 min-w-4 items-center justify-center rounded-full border border-border bg-destructive px-1">
-																<Text className="font-mono text-2xs text-primary-foreground">
-																	{totalUnreadCount >
-																	99
-																		? "99+"
-																		: totalUnreadCount}
-																</Text>
-															</View>
-														) : null}
-													</View>
-													<Text
-														className={`mt-1 font-ndot text-[10px] tracking-wider uppercase ${
+															item.onPress();
+														}}
+														className={`relative min-h-14 flex-1 items-center justify-center py-2.5 ${
+															idx <
+															items.length - 1
+																? "border-r-2 border-border"
+																: ""
+														} ${
 															item.active
-																? "text-primary-foreground"
-																: "text-foreground"
+																? "bg-primary"
+																: `bg-background ${item.pressClass}`
 														}`}>
-														{item.label}
-													</Text>
-												</Pressable>
-											);
-										})}
+														{item.active && (
+															<View
+																className={`absolute inset-x-0 top-0 h-1 ${item.barClass}`}
+															/>
+														)}
+														<View className="relative">
+															<Icon
+																size={18}
+																color={
+																	item.active
+																		? "#FAF9F5"
+																		: "#000000"
+																}
+																strokeWidth={
+																	2.5
+																}
+															/>
+															{item.key ===
+																"messages" &&
+															totalUnreadCount >
+																0 ? (
+																<View className="absolute -top-1.5 -right-2.5 min-w-4 items-center justify-center rounded-full border border-border bg-destructive px-1">
+																	<Text className="font-mono text-2xs text-primary-foreground">
+																		{totalUnreadCount >
+																		99
+																			? "99+"
+																			: totalUnreadCount}
+																	</Text>
+																</View>
+															) : null}
+														</View>
+														<Text
+															className={`mt-1 font-ndot text-[10px] tracking-wider uppercase ${
+																item.active
+																	? "text-primary-foreground"
+																	: "text-foreground"
+															}`}>
+															{item.label}
+														</Text>
+													</Pressable>
+												);
+											})}
+										</View>
 									</View>
 								</View>
 							);
@@ -316,6 +328,8 @@ export default function TabsLayout() {
 					router.replace("/(tabs)");
 				}}
 			/>
+
+			<WipNoticeDialog suppressed={Boolean(sessionExpiredMessage)} />
 		</>
 	);
 }

@@ -129,6 +129,9 @@ module.exports = {
 			policy: "appVersion",
 		},
 		updates: {
+			enabled: true,
+			checkAutomatically: "ON_LOAD",
+			fallbackToCacheTimeout: 0,
 			url: "https://u.expo.dev/9a4799d7-c269-4a7c-93b8-09fec77e0b50",
 		},
 	},

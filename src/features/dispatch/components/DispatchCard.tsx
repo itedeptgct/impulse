@@ -28,6 +28,7 @@ import {
 } from "@/components/ui";
 import { UserRoleBadge } from "@/features/auth/components/UserRoleBadge";
 import { canManagePost } from "@/features/auth/permissions";
+import { SharePostModal } from "@/features/messages/components/SharePostModal";
 import {
 	deletePost,
 	normalizePostMedia,
@@ -37,7 +38,6 @@ import { PostMediaCarousel } from "@/features/posts/components/PostMediaCarousel
 import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLightboxModal";
 import type { Post } from "@/features/posts/types";
 import { formatHashtag } from "@/features/posts/utils/search-filter";
-import { sharePost } from "@/features/posts/utils/share";
 import {
 	FEED_POST_MAX_LINES,
 	isLongPostContent,
@@ -107,6 +107,7 @@ function DispatchCardComponent({
 	const profile = useAuthStore((state) => state.profile);
 
 	const [isMenuOpen, setIsMenuOpen] = useState(false);
+	const [isShareOpen, setIsShareOpen] = useState(false);
 	const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
 	const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -515,9 +516,9 @@ function DispatchCardComponent({
 							<Pressable
 								accessibilityRole="button"
 								accessibilityLabel="Share dispatch"
-								onPress={async () => {
+								onPress={() => {
 									triggerHaptic();
-									await sharePost(post);
+									setIsShareOpen(true);
 								}}
 								className="h-11 w-11 items-center justify-center border-l-2 border-border active:bg-secondary">
 								<Share2
@@ -530,6 +531,12 @@ function DispatchCardComponent({
 					</View>
 				</View>
 			</View>
+
+			<SharePostModal
+				open={isShareOpen}
+				onOpenChange={setIsShareOpen}
+				post={post}
+			/>
 
 			{mediaUrls.length > 0 && lightboxIndex !== null && (
 				<PostMediaLightboxModal

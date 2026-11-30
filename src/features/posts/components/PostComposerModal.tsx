@@ -49,6 +49,7 @@ import {
 	loadPostDraft,
 	savePostDraft,
 } from "../utils/drafts";
+import { formatHashtag } from "../utils/search-filter";
 import { MentionAutocomplete } from "./MentionAutocomplete";
 
 export interface PostComposerModalProps {
@@ -335,7 +336,7 @@ export function PostComposerModal({
 		if (normalized.length >= 2 && normalized.length <= 24) {
 			const formattedTag = `#${normalized.toUpperCase()}`;
 			if (
-				!selectedTags.includes(formattedTag) &&
+				!selectedTags.some((t) => formatHashtag(t) === formattedTag) &&
 				selectedTags.length < 5
 			) {
 				setSelectedTags((prev) => [...prev, formattedTag]);
@@ -958,32 +959,36 @@ export function PostComposerModal({
 										</View>
 
 										<View className="flex-row flex-wrap items-center gap-2 bg-card p-3">
-											{selectedTags.map((tag) => (
-												<Pressable
-													key={tag}
-													accessibilityRole="button"
-													accessibilityLabel={`Remove tag ${tag}`}
-													onPress={() =>
-														setSelectedTags(
-															(prev) =>
-																prev.filter(
-																	(t) =>
-																		t !==
-																		tag,
-																),
-														)
-													}
-													className="flex-row items-center gap-1.5 border border-border bg-surface px-2.5 py-1 active:bg-destructive/15">
-													<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
-														#{tag}
-													</Text>
-													<X
-														size={11}
-														color="#000000"
-														strokeWidth={2.5}
-													/>
-												</Pressable>
-											))}
+											{selectedTags.map((tag) => {
+												const displayTag =
+													formatHashtag(tag);
+												return (
+													<Pressable
+														key={tag}
+														accessibilityRole="button"
+														accessibilityLabel={`Remove tag ${displayTag}`}
+														onPress={() =>
+															setSelectedTags(
+																(prev) =>
+																	prev.filter(
+																		(t) =>
+																			t !==
+																			tag,
+																	),
+															)
+														}
+														className="flex-row items-center gap-1.5 border border-border bg-surface px-2.5 py-1 active:bg-destructive/15">
+														<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+															{displayTag}
+														</Text>
+														<X
+															size={11}
+															color="#000000"
+															strokeWidth={2.5}
+														/>
+													</Pressable>
+												);
+											})}
 
 											{isAddingTag ? (
 												<View className="flex-row items-center gap-1 border-2 border-border bg-surface px-2.5 py-1">
