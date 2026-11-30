@@ -83,3 +83,5 @@ tests/
 
 # git worktree
 .worktrees/
+.vercel
+.env*

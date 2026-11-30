@@ -75,6 +75,7 @@ module.exports = {
 		web: {
 			bundler: "metro",
 			output: "single",
+			favicon: "./assets/icon.png",
 		},
 		plugins: [
 			[
