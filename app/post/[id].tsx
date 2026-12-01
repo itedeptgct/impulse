@@ -87,6 +87,7 @@ import {
 	sortCommentTree,
 } from "@/features/posts/utils/comment-tree";
 import { formatHashtag } from "@/features/posts/utils/search-filter";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 
 const GUILD_META: Record<
@@ -121,6 +122,7 @@ const triggerHaptic = () => {
 
 export default function PostDetailScreen() {
 	const insets = useSafeAreaInsets();
+	const { isWideViewport } = useResponsiveLayout();
 	const params = useLocalSearchParams<{
 		id: string | string[];
 		commentId?: string | string[];
@@ -985,7 +987,8 @@ export default function PostDetailScreen() {
 							{mediaUrls.length > 0 && (
 								<PostMediaCarousel
 									mediaUrls={mediaUrls}
-									height={280}
+									height={isWideViewport ? 360 : 280}
+									maxHeight={isWideViewport ? 560 : 480}
 									onMediaPress={(index) =>
 										setLightboxIndex(index)
 									}

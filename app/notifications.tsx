@@ -12,6 +12,7 @@ import {
 	CheckCheck,
 	MessageCircle,
 	MessageSquare,
+	Radio,
 	Settings,
 	ShieldAlert,
 	Trash2,
@@ -109,6 +110,15 @@ function NotificationTypeBadge({ type }: { type: NotificationType }) {
 					<ShieldAlert size={10} color="#FFFFFF" strokeWidth={2.5} />
 					<Text className="font-bold text-3xs text-white uppercase">
 						MODERATION
+					</Text>
+				</View>
+			);
+		case "dispatch":
+			return (
+				<View className="flex-row items-center gap-1 border border-border bg-neo-yellow px-1.5 py-0.5">
+					<Radio size={10} color="#000000" strokeWidth={2.5} />
+					<Text className="font-bold text-3xs text-foreground uppercase">
+						DISPATCH
 					</Text>
 				</View>
 			);
@@ -313,6 +323,7 @@ export default function NotificationsScreen() {
 		({ item }: { item: NotificationItem }) => {
 			const isUnread = !item.read_at;
 			const isModeration = item.type === "moderation";
+			const isDispatch = item.type === "dispatch";
 			const appealActionId = getAppealActionId(item);
 			const isAppealSubmitted = Boolean(
 				appealActionId && submittedAppealIds.includes(appealActionId),
@@ -340,6 +351,16 @@ export default function NotificationsScreen() {
 								<ShieldAlert
 									size={19}
 									color="#ff2a00"
+									strokeWidth={2.4}
+								/>
+							</View>
+						) : isDispatch ? (
+							<View
+								accessibilityLabel="Official dispatch"
+								className="size-10 shrink-0 items-center justify-center border-2 border-border bg-neo-yellow">
+								<Radio
+									size={19}
+									color="#000000"
 									strokeWidth={2.4}
 								/>
 							</View>
@@ -729,7 +750,7 @@ export default function NotificationsScreen() {
 							<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-muted-foreground">
 								{activeFilter !== "all"
 									? "Nothing matches this filter right now."
-									: "Replies, mentions, messages, and moderation notices will appear here."}
+									: "Dispatches, replies, mentions, messages, and moderation notices will appear here."}
 							</Text>
 							{activeFilter !== "all" ? (
 								<NeoButton

@@ -42,6 +42,7 @@ import {
 	FEED_POST_MAX_LINES,
 	isLongPostContent,
 } from "@/features/posts/utils/truncation";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 
 export interface DispatchCardProps {
@@ -105,6 +106,7 @@ function DispatchCardComponent({
 }: DispatchCardProps) {
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
+	const { isWideViewport } = useResponsiveLayout();
 
 	const [isMenuOpen, setIsMenuOpen] = useState(false);
 	const [isShareOpen, setIsShareOpen] = useState(false);
@@ -179,9 +181,9 @@ function DispatchCardComponent({
 					{/* Official Broadcast Masthead */}
 					{post.guild ? (
 						<View
-							className={`flex-row items-center justify-between border-b-2 border-border px-3.5 py-2.5 ${
-								guildMeta?.bg ?? "bg-primary"
-							}`}>
+							className={`flex-row items-center justify-between border-b-2 border-border ${
+								isWideViewport ? "px-5 py-3" : "px-3.5 py-2.5"
+							} ${guildMeta?.bg ?? "bg-primary"}`}>
 							<View className="min-w-0 flex-1 flex-row items-center gap-2 pr-2">
 								<Radio
 									size={14}
@@ -208,7 +210,10 @@ function DispatchCardComponent({
 							</View>
 						</View>
 					) : (
-						<View className="flex-row items-center justify-between border-b-2 border-border bg-primary px-3.5 py-2.5">
+						<View
+							className={`flex-row items-center justify-between border-b-2 border-border bg-primary ${
+								isWideViewport ? "px-5 py-3" : "px-3.5 py-2.5"
+							}`}>
 							<View className="min-w-0 flex-1 flex-row items-center gap-2 pr-2">
 								<Radio
 									size={14}
@@ -230,7 +235,10 @@ function DispatchCardComponent({
 					)}
 
 					{/* Author / Timestamp Strip */}
-					<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-3.5 py-2">
+					<View
+						className={`flex-row items-center justify-between border-b-2 border-border bg-surface ${
+							isWideViewport ? "px-5 py-2.5" : "px-3.5 py-2"
+						}`}>
 						<Pressable
 							accessibilityRole="button"
 							accessibilityLabel={`View profile of @${authorUsername}`}
@@ -252,7 +260,7 @@ function DispatchCardComponent({
 									}
 								}
 							}}
-							className="min-w-0 flex-1 flex-row items-center gap-2.5 pr-2 active:opacity-75">
+							className="min-w-0 flex-1 cursor-pointer flex-row items-center gap-2.5 pr-2 hover:opacity-80 active:opacity-75">
 							<View
 								className={`size-7 shrink-0 items-center justify-center overflow-hidden border-2 border-border ${
 									guildMeta?.bg ?? "bg-primary"
@@ -305,7 +313,7 @@ function DispatchCardComponent({
 										triggerHaptic();
 										setIsMenuOpen(true);
 									}}
-									className="size-7 items-center justify-center active:bg-secondary">
+									className="size-9 cursor-pointer items-center justify-center hover:bg-secondary active:bg-secondary">
 									<MoreHorizontal
 										size={16}
 										color="#000000"
@@ -319,7 +327,9 @@ function DispatchCardComponent({
 					{/* Editorial Body */}
 					<Pressable
 						onPress={handleCardPress}
-						className="bg-card px-4 py-4 active:opacity-95">
+						className={`cursor-pointer bg-card active:opacity-95 ${
+							isWideViewport ? "px-5 py-5" : "px-4 py-4"
+						}`}>
 						<Text className="mb-2 font-display text-2xl leading-tight tracking-tight text-foreground uppercase">
 							{post.title}
 						</Text>
@@ -341,7 +351,9 @@ function DispatchCardComponent({
 									setMeasuredOverflowPostId(post.id);
 								}
 							}}
-							className={`${isTruncatable ? "mb-2" : "mb-3"} font-sans text-sm leading-relaxed text-foreground`}>
+							className={`${isTruncatable ? "mb-2" : "mb-3"} font-sans leading-relaxed text-foreground ${
+								isWideViewport ? "text-[15px]" : "text-sm"
+							}`}>
 							{post.content}
 						</LinkifiedText>
 
@@ -361,7 +373,7 @@ function DispatchCardComponent({
 										isExpanded ? null : post.id,
 									);
 								}}
-								className="mb-3 self-start border border-border bg-surface px-2 py-0.5 active:bg-neo-green">
+								className="mb-3 cursor-pointer self-start border border-border bg-surface px-2.5 py-1 hover:bg-secondary active:bg-neo-green">
 								<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
 									{isExpanded ? "SHOW LESS" : "READ MORE"}
 								</Text>
@@ -385,7 +397,7 @@ function DispatchCardComponent({
 						{mediaUrls.length > 0 && (
 							<PostMediaCarousel
 								mediaUrls={mediaUrls}
-								height={220}
+								height={isWideViewport ? 320 : 220}
 								onMediaPress={(index) =>
 									setLightboxIndex(index)
 								}
@@ -411,7 +423,7 @@ function DispatchCardComponent({
 													params: { q: formattedTag },
 												} as any);
 											}}
-											className="border border-border/60 bg-surface px-2 py-0.5 active:bg-neo-green">
+											className="cursor-pointer border border-border/60 bg-surface px-2 py-0.5 hover:bg-neo-green active:bg-neo-green">
 											<Text className="font-mono text-2xs tracking-wider text-foreground uppercase">
 												{formattedTag}
 											</Text>
@@ -424,7 +436,10 @@ function DispatchCardComponent({
 
 					{/* Docked Event Logistics Strip */}
 					{(post.event_date || post.event_location) && (
-						<View className="flex-row flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-border bg-neo-surface-active px-4 py-2.5">
+						<View
+							className={`flex-row flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-border bg-neo-surface-active py-2.5 ${
+								isWideViewport ? "px-5" : "px-4"
+							}`}>
 							{post.event_date && (
 								<View className="flex-row items-center gap-1.5">
 									<Calendar
@@ -462,10 +477,10 @@ function DispatchCardComponent({
 									triggerHaptic();
 									onVote?.(post, 1);
 								}}
-								className={`h-11 w-11 items-center justify-center border-r-2 border-border ${
+								className={`h-11 w-11 cursor-pointer items-center justify-center border-r-2 border-border ${
 									isUpvoted
-										? "bg-neo-green"
-										: "active:bg-secondary"
+										? "bg-neo-green hover:opacity-90"
+										: "hover:bg-secondary active:bg-secondary"
 								}`}>
 								<ArrowUp
 									size={16}
@@ -487,10 +502,10 @@ function DispatchCardComponent({
 									triggerHaptic();
 									onVote?.(post, -1);
 								}}
-								className={`h-11 w-11 items-center justify-center border-r-2 border-border ${
+								className={`h-11 w-11 cursor-pointer items-center justify-center border-r-2 border-border ${
 									isDownvoted
-										? "bg-primary"
-										: "active:bg-secondary"
+										? "bg-primary hover:opacity-90"
+										: "hover:bg-secondary active:bg-secondary"
 								}`}>
 								<ArrowDown
 									size={16}
@@ -512,7 +527,7 @@ function DispatchCardComponent({
 										handleCardPress();
 									}
 								}}
-								className="h-11 flex-row items-center gap-1.5 border-l-2 border-border px-3.5 active:bg-secondary">
+								className="h-11 cursor-pointer flex-row items-center gap-1.5 border-l-2 border-border px-3.5 hover:bg-secondary active:bg-secondary">
 								<MessageSquare
 									size={15}
 									color="#000000"
@@ -521,6 +536,13 @@ function DispatchCardComponent({
 								<Text className="font-bold text-xs text-foreground tabular-nums">
 									{post.comments_count}
 								</Text>
+								{isWideViewport && (
+									<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+										{post.comments_count === 1
+											? "COMMENT"
+											: "COMMENTS"}
+									</Text>
+								)}
 							</Pressable>
 
 							<Pressable
@@ -530,12 +552,19 @@ function DispatchCardComponent({
 									triggerHaptic();
 									setIsShareOpen(true);
 								}}
-								className="h-11 w-11 items-center justify-center border-l-2 border-border active:bg-secondary">
+								className={`h-11 cursor-pointer flex-row items-center justify-center gap-1.5 border-l-2 border-border hover:bg-secondary active:bg-secondary ${
+									isWideViewport ? "px-3.5" : "w-11"
+								}`}>
 								<Share2
 									size={15}
 									color="#000000"
 									strokeWidth={2.2}
 								/>
+								{isWideViewport && (
+									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+										SHARE
+									</Text>
+								)}
 							</Pressable>
 						</View>
 					</View>

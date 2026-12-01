@@ -1,9 +1,15 @@
 import * as Haptics from "expo-haptics";
-import { Image as ExpoImage } from "expo-image";
+import { Image as ExpoImage, type ImageLoadEventData } from "expo-image";
 import { AlertCircle, Pin, RefreshCw, Reply } from "lucide-react-native";
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+
+import {
+	getFeedMediaUrl,
+	getOriginalMediaUrl,
+} from "@/features/posts/utils/media-variants";
+import { useResponsiveLayout } from "@/lib/responsive";
 
 import type {
 	ConversationParticipant,
@@ -48,53 +54,114 @@ function MediaCollage({
 	onMediaPress,
 	onLongPress,
 }: MediaCollageProps) {
+	const { isWideViewport } = useResponsiveLayout();
+	const [singleAspectRatio, setSingleAspectRatio] = useState<number | null>(
+		null,
+	);
+	const [fallbackToOriginal, setFallbackToOriginal] = useState<
+		Record<string, true>
+	>({});
+
 	if (urls.length === 0) return null;
+
+	const collageWidth = isWideViewport ? 380 : 260;
+
+	const resolveDisplayUri = (uri: string) =>
+		fallbackToOriginal[uri]
+			? getOriginalMediaUrl(uri)
+			: getFeedMediaUrl(uri);
+
+	const markFallback = (uri: string) => {
+		const feedUri = getFeedMediaUrl(uri);
+		const originalUri = getOriginalMediaUrl(uri);
+		if (feedUri === originalUri) return;
+		setFallbackToOriginal((prev) =>
+			prev[uri] ? prev : { ...prev, [uri]: true },
+		);
+	};
+
+	const handleSingleLoad = (event: ImageLoadEventData) => {
+		const naturalW = event?.source?.width;
+		const naturalH = event?.source?.height;
+		if (!naturalW || !naturalH || naturalW <= 0 || naturalH <= 0) return;
+		const ratio = naturalW / naturalH;
+		setSingleAspectRatio((prev) => (prev === ratio ? prev : ratio));
+	};
 
 	const renderTile = (
 		url: string,
 		index: number,
 		styleClass: string,
 		extraCount = 0,
-	) => (
-		<Pressable
-			key={`${messageId}-media-${index}`}
-			accessibilityRole="button"
-			accessibilityLabel={`View media ${index + 1} of ${urls.length} fullscreen`}
-			onPress={() => onMediaPress?.(urls, index)}
-			onLongPress={onLongPress}
-			delayLongPress={300}
-			className={`relative overflow-hidden border-2 border-border bg-secondary ${styleClass}`}>
-			<ExpoImage
-				source={{ uri: url }}
-				style={{ width: "100%", height: "100%" }}
-				contentFit="cover"
-			/>
-			{extraCount > 0 ? (
-				<View className="absolute inset-0 items-center justify-center bg-black/65">
-					<Text className="font-display text-lg text-white">
-						+{extraCount}
-					</Text>
-				</View>
-			) : null}
-		</Pressable>
-	);
+		tileStyle?: { width?: number; height?: number },
+	) => {
+		const displayUri = resolveDisplayUri(url);
+		return (
+			<Pressable
+				key={`${messageId}-media-${index}`}
+				accessibilityRole="imagebutton"
+				accessibilityLabel={`View media ${index + 1} of ${urls.length} fullscreen`}
+				onPress={() => onMediaPress?.(urls, index)}
+				onLongPress={onLongPress}
+				delayLongPress={300}
+				style={tileStyle}
+				className={`relative cursor-pointer overflow-hidden border-2 border-border bg-primary hover:opacity-95 active:opacity-90 ${styleClass}`}>
+				<ExpoImage
+					source={{ uri: displayUri }}
+					recyclingKey={displayUri}
+					style={{ width: "100%", height: "100%" }}
+					contentFit="cover"
+					contentPosition="center"
+					onLoad={urls.length === 1 ? handleSingleLoad : undefined}
+					onError={() => markFallback(url)}
+				/>
+				{extraCount > 0 ? (
+					<View className="absolute inset-0 items-center justify-center bg-black/65">
+						<Text className="font-display text-lg text-white">
+							+{extraCount}
+						</Text>
+					</View>
+				) : null}
+			</Pressable>
+		);
+	};
 
 	if (urls.length === 1) {
-		return renderTile(urls[0], 0, "h-[176px] w-[232px]");
+		const minHeight = 140;
+		const maxHeight = isWideViewport ? 360 : 280;
+		const fallbackHeight = isWideViewport ? 240 : 184;
+		const singleHeight = singleAspectRatio
+			? Math.max(
+					minHeight,
+					Math.min(
+						maxHeight,
+						Math.round(collageWidth / singleAspectRatio),
+					),
+				)
+			: fallbackHeight;
+
+		return renderTile(urls[0], 0, "", 0, {
+			width: collageWidth,
+			height: singleHeight,
+		});
 	}
 
 	if (urls.length === 2) {
+		const tileHeight = isWideViewport ? 192 : 144;
 		return (
-			<View className="w-[232px] flex-row gap-1">
-				{renderTile(urls[0], 0, "h-32 flex-1")}
-				{renderTile(urls[1], 1, "h-32 flex-1")}
+			<View style={{ width: collageWidth }} className="flex-row gap-1">
+				{renderTile(urls[0], 0, "flex-1", 0, { height: tileHeight })}
+				{renderTile(urls[1], 1, "flex-1", 0, { height: tileHeight })}
 			</View>
 		);
 	}
 
 	if (urls.length === 3) {
+		const collageHeight = isWideViewport ? 260 : 196;
 		return (
-			<View className="h-[176px] w-[232px] flex-row gap-1">
+			<View
+				style={{ width: collageWidth, height: collageHeight }}
+				className="flex-row gap-1">
 				{renderTile(urls[0], 0, "h-full flex-1")}
 				<View className="flex-1 gap-1">
 					{renderTile(urls[1], 1, "flex-1")}
@@ -105,16 +172,19 @@ function MediaCollage({
 	}
 
 	const extraCount = urls.length > 4 ? urls.length - 4 : 0;
+	const rowHeight = isWideViewport ? 144 : 112;
 
 	return (
-		<View className="w-[232px] gap-1">
+		<View style={{ width: collageWidth }} className="gap-1">
 			<View className="flex-row gap-1">
-				{renderTile(urls[0], 0, "h-24 flex-1")}
-				{renderTile(urls[1], 1, "h-24 flex-1")}
+				{renderTile(urls[0], 0, "flex-1", 0, { height: rowHeight })}
+				{renderTile(urls[1], 1, "flex-1", 0, { height: rowHeight })}
 			</View>
 			<View className="flex-row gap-1">
-				{renderTile(urls[2], 2, "h-24 flex-1")}
-				{renderTile(urls[3], 3, "h-24 flex-1", extraCount)}
+				{renderTile(urls[2], 2, "flex-1", 0, { height: rowHeight })}
+				{renderTile(urls[3], 3, "flex-1", extraCount, {
+					height: rowHeight,
+				})}
 			</View>
 		</View>
 	);

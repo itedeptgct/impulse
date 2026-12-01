@@ -6,7 +6,6 @@ import { StatusBar } from "expo-status-bar";
 import { Calendar, Plus, Radio } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-	ActivityIndicator,
 	FlatList,
 	Platform,
 	Pressable,
@@ -16,6 +15,7 @@ import {
 	View,
 } from "react-native";
 
+import { FeedColumn } from "@/components/layout";
 import { MobileTopBar, NetworkErrorCard } from "@/components/ui";
 import { canCreateDispatch } from "@/features/auth/permissions";
 import { DispatchCard } from "@/features/dispatch/components/DispatchCard";
@@ -25,7 +25,9 @@ import {
 	filterDispatches,
 } from "@/features/dispatch/utils/filter";
 import { fetchFeedPosts, votePost } from "@/features/posts/api";
+import { FeedSkeleton } from "@/features/posts/components/FeedSkeleton";
 import type { Post } from "@/features/posts/types";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { useTabReselect } from "@/lib/tab-events";
 import { toast } from "@/lib/toast";
 
@@ -38,7 +40,7 @@ const HOUSE_FILTERS: {
 }[] = [
 	{
 		id: "octagram",
-		label: "OCTOGRAM",
+		label: "OCTAGRAM",
 		accessibilityLabel: "Filter Octagram dispatches",
 	},
 	{
@@ -63,6 +65,7 @@ export default function DispatchScreen() {
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
 	const refreshUserData = useAuthStore((state) => state.refreshUserData);
+	const { isWideViewport, showDesktopNav } = useResponsiveLayout();
 	const listRef = useRef<FlatList<Post>>(null);
 
 	const [posts, setPosts] = useState<Post[]>([]);
@@ -340,153 +343,174 @@ export default function DispatchScreen() {
 	};
 
 	const renderEmpty = () => {
-		if (isLoading) return null;
+		if (isLoading) {
+			return (
+				<FeedColumn>
+					<FeedSkeleton count={3} />
+				</FeedColumn>
+			);
+		}
 
 		if (error) {
 			return (
-				<View className="py-4">
-					<NetworkErrorCard
-						message={error}
-						onRetry={handleRetry}
-						isRetrying={isRetrying}
-					/>
-				</View>
+				<FeedColumn>
+					<View className="py-4">
+						<NetworkErrorCard
+							message={error}
+							onRetry={handleRetry}
+							isRetrying={isRetrying}
+						/>
+					</View>
+				</FeedColumn>
 			);
 		}
 
 		const emptyState = getEmptyState();
 
 		return (
-			<View className="my-8 items-center border-2 border-border bg-surface p-6 text-center shadow-neo">
-				<View className="mb-3.5 size-12 items-center justify-center border-2 border-border bg-neo-yellow shadow-neo-xs">
-					{eventsOnly ? (
-						<Calendar size={22} color="#000000" strokeWidth={2.4} />
-					) : (
-						<Radio size={22} color="#000000" strokeWidth={2.4} />
+			<FeedColumn>
+				<View className="my-8 items-center border-2 border-border bg-surface p-6 text-center shadow-neo">
+					<View className="mb-3.5 size-12 items-center justify-center border-2 border-border bg-neo-yellow shadow-neo-xs">
+						{eventsOnly ? (
+							<Calendar
+								size={22}
+								color="#000000"
+								strokeWidth={2.4}
+							/>
+						) : (
+							<Radio
+								size={22}
+								color="#000000"
+								strokeWidth={2.4}
+							/>
+						)}
+					</View>
+					<Text className="mb-2 text-center font-display text-base tracking-tight text-foreground uppercase">
+						{emptyState.title}
+					</Text>
+					<Text className="mb-4 text-center font-mono text-xs leading-relaxed text-foreground/70">
+						{emptyState.subtitle}
+					</Text>
+
+					{canAuthor && (
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Issue official dispatch"
+							onPress={() => {
+								triggerHaptic();
+								setIsComposerOpen(true);
+							}}
+							className="cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-4 py-2.5 shadow-neo-xs hover:opacity-95 active:translate-x-px active:translate-y-px">
+							<Plus size={14} color="#000000" strokeWidth={2.8} />
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								ISSUE FIRST DISPATCH
+							</Text>
+						</Pressable>
 					)}
 				</View>
-				<Text className="mb-2 text-center font-display text-base tracking-tight text-foreground uppercase">
-					{emptyState.title}
-				</Text>
-				<Text className="mb-4 text-center font-mono text-xs leading-relaxed text-foreground/70">
-					{emptyState.subtitle}
-				</Text>
-
-				{canAuthor && (
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Issue official dispatch"
-						onPress={() => {
-							triggerHaptic();
-							setIsComposerOpen(true);
-						}}
-						className="flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-4 py-2.5 shadow-neo-xs active:translate-x-px active:translate-y-px">
-						<Plus size={14} color="#000000" strokeWidth={2.8} />
-						<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-							ISSUE FIRST DISPATCH
-						</Text>
-					</Pressable>
-				)}
-			</View>
+			</FeedColumn>
 		);
 	};
 
 	const renderHeader = () => {
-		return (
-			<View className="mb-4 border-b border-border/25 pb-3">
-				{/* Filter Chips Horizontal Scroller */}
-				<ScrollView
-					horizontal
-					showsHorizontalScrollIndicator={false}
-					contentContainerStyle={{ gap: 8 }}
-					className="py-1">
-					{/* ALL */}
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Filter all dispatches"
-						onPress={() => {
-							triggerHaptic();
-							setSelectedFilter("all");
-						}}
-						className={`border-2 border-border px-3 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px ${
+		const channelChips = (
+			<>
+				{/* ALL */}
+				<Pressable
+					accessibilityRole="button"
+					accessibilityState={{ selected: effectiveFilter === "all" }}
+					accessibilityLabel="Filter all dispatches"
+					onPress={() => {
+						triggerHaptic();
+						setSelectedFilter("all");
+					}}
+					className={`min-h-10 cursor-pointer items-center justify-center border-2 border-border px-3 py-2 shadow-neo-xs active:translate-x-px active:translate-y-px ${
+						effectiveFilter === "all"
+							? "bg-primary"
+							: "bg-surface hover:bg-secondary"
+					}`}>
+					<Text
+						className={`font-bold text-xs tracking-wider uppercase ${
 							effectiveFilter === "all"
-								? "bg-primary"
-								: "bg-surface"
+								? "text-primary-foreground"
+								: "text-foreground"
 						}`}>
-						<Text
-							className={`font-bold text-xs tracking-wider uppercase ${
-								effectiveFilter === "all"
-									? "text-primary-foreground"
-									: "text-foreground"
-							}`}>
-							ALL
-						</Text>
-					</Pressable>
+						ALL
+					</Text>
+				</Pressable>
 
-					{/* GLOBAL */}
+				{/* GLOBAL */}
+				<Pressable
+					accessibilityRole="button"
+					accessibilityState={{
+						selected: effectiveFilter === "global",
+					}}
+					accessibilityLabel="Filter global dispatches"
+					onPress={() => {
+						triggerHaptic();
+						setSelectedFilter("global");
+					}}
+					className={`min-h-10 cursor-pointer items-center justify-center border-2 border-border px-3 py-2 shadow-neo-xs active:translate-x-px active:translate-y-px ${
+						effectiveFilter === "global"
+							? "bg-primary"
+							: "bg-surface hover:bg-secondary"
+					}`}>
+					<Text
+						className={`font-bold text-xs tracking-wider uppercase ${
+							effectiveFilter === "global"
+								? "text-primary-foreground"
+								: "text-foreground"
+						}`}>
+						GLOBAL
+					</Text>
+				</Pressable>
+
+				{/* MY HOUSE (if aligned) */}
+				{userGuild && (
 					<Pressable
 						accessibilityRole="button"
-						accessibilityLabel="Filter global dispatches"
+						accessibilityState={{
+							selected: effectiveFilter === "my_house",
+						}}
+						accessibilityLabel="Filter my house dispatches"
 						onPress={() => {
 							triggerHaptic();
-							setSelectedFilter("global");
+							setSelectedFilter("my_house");
 						}}
-						className={`border-2 border-border px-3 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px ${
-							effectiveFilter === "global"
+						className={`min-h-10 cursor-pointer items-center justify-center border-2 border-border px-3 py-2 shadow-neo-xs active:translate-x-px active:translate-y-px ${
+							effectiveFilter === "my_house"
 								? "bg-primary"
-								: "bg-surface"
+								: "bg-surface hover:bg-secondary"
 						}`}>
 						<Text
 							className={`font-bold text-xs tracking-wider uppercase ${
-								effectiveFilter === "global"
+								effectiveFilter === "my_house"
 									? "text-primary-foreground"
 									: "text-foreground"
 							}`}>
-							GLOBAL
+							MY HOUSE
 						</Text>
 					</Pressable>
+				)}
 
-					{/* MY HOUSE (if aligned) */}
-					{userGuild && (
-						<Pressable
-							accessibilityRole="button"
-							accessibilityLabel="Filter my house dispatches"
-							onPress={() => {
-								triggerHaptic();
-								setSelectedFilter("my_house");
-							}}
-							className={`border-2 border-border px-3 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px ${
-								effectiveFilter === "my_house"
-									? "bg-primary"
-									: "bg-surface"
-							}`}>
-							<Text
-								className={`font-bold text-xs tracking-wider uppercase ${
-									effectiveFilter === "my_house"
-										? "text-primary-foreground"
-										: "text-foreground"
-								}`}>
-								MY HOUSE
-							</Text>
-						</Pressable>
-					)}
-
-					{/* OTHER HOUSES (exclude user's own house when aligned) */}
-					{HOUSE_FILTERS.filter(
-						(house) => house.id !== userGuild,
-					).map((house) => (
+				{/* OTHER HOUSES (exclude user's own house when aligned) */}
+				{HOUSE_FILTERS.filter((house) => house.id !== userGuild).map(
+					(house) => (
 						<Pressable
 							key={house.id}
 							accessibilityRole="button"
+							accessibilityState={{
+								selected: effectiveFilter === house.id,
+							}}
 							accessibilityLabel={house.accessibilityLabel}
 							onPress={() => {
 								triggerHaptic();
 								setSelectedFilter(house.id);
 							}}
-							className={`border-2 border-border px-3 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px ${
+							className={`min-h-10 cursor-pointer items-center justify-center border-2 border-border px-3 py-2 shadow-neo-xs active:translate-x-px active:translate-y-px ${
 								effectiveFilter === house.id
 									? "bg-primary"
-									: "bg-surface"
+									: "bg-surface hover:bg-secondary"
 							}`}>
 							<Text
 								className={`font-bold text-xs tracking-wider uppercase ${
@@ -497,38 +521,89 @@ export default function DispatchScreen() {
 								{house.label}
 							</Text>
 						</Pressable>
-					))}
-
-					{/* EVENTS ONLY Toggle Chip */}
-					<Pressable
-						accessibilityRole="button"
-						accessibilityState={{ selected: eventsOnly }}
-						accessibilityLabel="Toggle events only filter"
-						onPress={() => {
-							triggerHaptic();
-							setEventsOnly((prev) => !prev);
-						}}
-						className={`flex-row items-center gap-1.5 border-2 border-border px-3 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px ${
-							eventsOnly ? "bg-neo-yellow" : "bg-surface"
-						}`}>
-						<Calendar size={13} color="#000000" strokeWidth={2.5} />
-						<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-							EVENTS ONLY
-						</Text>
-					</Pressable>
-				</ScrollView>
-
-				{error && posts.length > 0 && (
-					<View className="mt-3">
-						<NetworkErrorCard
-							compact
-							message={error}
-							onRetry={handleRetry}
-							isRetrying={isRetrying}
-						/>
-					</View>
+					),
 				)}
-			</View>
+			</>
+		);
+
+		const eventsChip = (
+			<Pressable
+				accessibilityRole="button"
+				accessibilityState={{ selected: eventsOnly }}
+				accessibilityLabel="Toggle events only filter"
+				onPress={() => {
+					triggerHaptic();
+					setEventsOnly((prev) => !prev);
+				}}
+				className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 border-2 border-border px-3 py-2 shadow-neo-xs active:translate-x-px active:translate-y-px ${
+					eventsOnly
+						? "bg-neo-yellow hover:opacity-90"
+						: "bg-surface hover:bg-secondary"
+				}`}>
+				<Calendar size={13} color="#000000" strokeWidth={2.5} />
+				<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+					EVENTS ONLY
+				</Text>
+			</Pressable>
+		);
+
+		return (
+			<FeedColumn>
+				<View
+					className={`border-b border-border/25 ${
+						isWideViewport ? "mb-5 pb-3.5" : "mb-4 pb-3"
+					}`}>
+					{isWideViewport ? (
+						<View className="flex-row flex-wrap items-center justify-between gap-2">
+							<View className="flex-row flex-wrap items-center gap-2">
+								{channelChips}
+							</View>
+							<View className="flex-row items-center gap-2">
+								{eventsChip}
+								{canAuthor && showDesktopNav && (
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel="Create official dispatch"
+										onPress={() => {
+											triggerHaptic();
+											setIsComposerOpen(true);
+										}}
+										className="min-h-10 cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-3.5 py-2 shadow-neo-xs hover:opacity-95 active:translate-x-px active:translate-y-px">
+										<Plus
+											size={14}
+											color="#000000"
+											strokeWidth={3}
+										/>
+										<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+											DISPATCH
+										</Text>
+									</Pressable>
+								)}
+							</View>
+						</View>
+					) : (
+						<ScrollView
+							horizontal
+							showsHorizontalScrollIndicator={false}
+							contentContainerStyle={{ gap: 8 }}
+							className="py-1">
+							{channelChips}
+							{eventsChip}
+						</ScrollView>
+					)}
+
+					{error && posts.length > 0 && (
+						<View className="mt-3">
+							<NetworkErrorCard
+								compact
+								message={error}
+								onRetry={handleRetry}
+								isRetrying={isRetrying}
+							/>
+						</View>
+					)}
+				</View>
+			</FeedColumn>
 		);
 	};
 
@@ -537,16 +612,12 @@ export default function DispatchScreen() {
 			<StatusBar style="dark" />
 			<MobileTopBar sector="DISPATCH" dotColor="#FFE600" />
 
-			{isLoading ? (
-				<View className="flex-1 items-center justify-center">
-					<ActivityIndicator color="#000000" size="large" />
-				</View>
-			) : (
-				<FlatList
-					ref={listRef}
-					data={filteredPosts}
-					keyExtractor={(item) => item.id}
-					renderItem={({ item }) => (
+			<FlatList
+				ref={listRef}
+				data={isLoading ? [] : filteredPosts}
+				keyExtractor={(item) => item.id}
+				renderItem={({ item }) => (
+					<FeedColumn>
 						<DispatchCard
 							post={item}
 							onVote={handleVote}
@@ -554,29 +625,26 @@ export default function DispatchScreen() {
 							onPostUpdated={handlePostUpdated}
 							onPostDeleted={handlePostDeleted}
 						/>
-					)}
-					ListHeaderComponent={renderHeader}
-					ListEmptyComponent={renderEmpty}
-					contentContainerStyle={{
-						paddingTop: 12,
-						paddingBottom: 96,
-						paddingHorizontal: 16,
-						maxWidth: 672,
-						width: "100%",
-						alignSelf: "center",
-					}}
-					refreshControl={
-						<RefreshControl
-							refreshing={isRefreshing}
-							onRefresh={handleRefresh}
-							tintColor="#000000"
-						/>
-					}
-					showsVerticalScrollIndicator={false}
-				/>
-			)}
+					</FeedColumn>
+				)}
+				ListHeaderComponent={renderHeader}
+				ListEmptyComponent={renderEmpty}
+				contentContainerStyle={{
+					paddingTop: isWideViewport ? 16 : 12,
+					paddingBottom: showDesktopNav ? 40 : 96,
+					paddingHorizontal: isWideViewport ? 24 : 16,
+				}}
+				refreshControl={
+					<RefreshControl
+						refreshing={isRefreshing}
+						onRefresh={handleRefresh}
+						tintColor="#000000"
+					/>
+				}
+				showsVerticalScrollIndicator={false}
+			/>
 
-			{canAuthor && (
+			{canAuthor && !showDesktopNav && (
 				<Pressable
 					accessibilityRole="button"
 					accessibilityLabel="Create official dispatch"
@@ -584,7 +652,7 @@ export default function DispatchScreen() {
 						triggerHaptic();
 						setIsComposerOpen(true);
 					}}
-					className="absolute right-4 bottom-6 z-20 flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-4 py-3 shadow-neo active:translate-x-0.5 active:translate-y-0.5">
+					className="absolute right-4 bottom-6 z-20 cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-4 py-3 shadow-neo active:translate-x-0.5 active:translate-y-0.5">
 					<Plus size={16} color="#000000" strokeWidth={3} />
 					<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
 						[DISPATCH]

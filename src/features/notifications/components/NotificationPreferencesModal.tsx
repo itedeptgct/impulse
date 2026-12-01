@@ -9,6 +9,7 @@ import {
 	ExternalLink,
 	Mail,
 	MessageSquare,
+	Radio,
 	Settings,
 } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
@@ -65,6 +66,12 @@ const CATEGORY_ROWS: CategoryRowConfig[] = [
 		label: "Direct & group messages",
 		description: "When you receive new chat messages.",
 		icon: Mail,
+	},
+	{
+		key: "dispatches_enabled",
+		label: "Official dispatches",
+		description: "When campus-wide or house dispatches are broadcast.",
+		icon: Radio,
 	},
 ];
 

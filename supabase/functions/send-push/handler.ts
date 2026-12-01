@@ -9,7 +9,13 @@ export interface NotificationRow {
 	id: string;
 	recipient_id: string;
 	actor_id?: string | null;
-	type: "comment" | "reply" | "mention" | "message" | "moderation";
+	type:
+		| "comment"
+		| "reply"
+		| "mention"
+		| "message"
+		| "moderation"
+		| "dispatch";
 	title: string;
 	body: string;
 	post_id?: string | null;
@@ -158,6 +164,10 @@ export async function handleSendPush(
 		);
 	}
 
+	if (record.data && record.data.send_push === false) {
+		return jsonResponse({ skipped: "push_opted_out" }, 200);
+	}
+
 	const client = deps.supabase;
 
 	// 3. Query notification_preferences (push_enabled) for record.recipient_id
@@ -207,7 +217,12 @@ export async function handleSendPush(
 		}
 	}
 
-	const channelId = record.type === "message" ? "messages" : "default";
+	const channelId =
+		record.type === "message"
+			? "messages"
+			: record.type === "dispatch"
+				? "dispatches"
+				: "default";
 
 	const pushData = {
 		notificationId: record.id,

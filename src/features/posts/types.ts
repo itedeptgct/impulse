@@ -76,6 +76,7 @@ export interface CreatePostInput {
 	post_type?: PostType;
 	event_date?: string | null;
 	event_location?: string | null;
+	send_push?: boolean;
 }
 
 export type UpdatePostInput = Partial<CreatePostInput>;

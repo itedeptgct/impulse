@@ -612,11 +612,31 @@ export async function createPost(
 		downvotes_count: 0,
 	};
 
+	if (newPost.post_type === "dispatch" && input.send_push !== undefined) {
+		insertPayload.send_push = input.send_push;
+	}
+
 	let insertResult = await supabase
 		.from("posts")
 		.insert(insertPayload)
 		.select("*, author:author_id(*)")
 		.single();
+
+	if (insertResult.error && "send_push" in insertPayload) {
+		// If remote database does not yet have send_push column, retry keeping dispatch columns
+		const withoutSendPush = { ...insertPayload };
+		delete withoutSendPush.send_push;
+
+		const sendPushRetry = await supabase
+			.from("posts")
+			.insert(withoutSendPush)
+			.select("*, author:author_id(*)")
+			.single();
+
+		if (!sendPushRetry.error) {
+			insertResult = sendPushRetry;
+		}
+	}
 
 	if (insertResult.error) {
 		// If remote database does not yet have post_type / event columns, fallback gracefully
@@ -624,6 +644,7 @@ export async function createPost(
 		delete basePayload.post_type;
 		delete basePayload.event_date;
 		delete basePayload.event_location;
+		delete basePayload.send_push;
 
 		const retryResult = await supabase
 			.from("posts")

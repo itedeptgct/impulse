@@ -3,7 +3,8 @@ export type NotificationType =
 	| "reply"
 	| "mention"
 	| "message"
-	| "moderation";
+	| "moderation"
+	| "dispatch";
 
 export interface NotificationActor {
 	id: string;
@@ -36,6 +37,7 @@ export interface NotificationPreferences {
 	replies_enabled: boolean;
 	mentions_enabled: boolean;
 	messages_enabled: boolean;
+	dispatches_enabled: boolean;
 	push_enabled: boolean;
 	updated_at: string;
 }

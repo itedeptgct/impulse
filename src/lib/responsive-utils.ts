@@ -7,6 +7,7 @@ export const WEB_BREAKPOINTS = {
 export const LAYOUT_WIDTHS = {
 	sidebarExpanded: 248,
 	sidebarCompact: 72,
+	feedColumn: 660,
 	contentStandard: 780,
 	contentWide: 1160,
 	authCard: 460,
@@ -18,6 +19,8 @@ export interface ResponsiveLayoutState {
 	isWeb: boolean;
 	/** Phone-sized web browser (< 768px) or native mobile. */
 	isCompactViewport: boolean;
+	/** Tablet or desktop viewport (>= 768px) on any platform (native tablet or web). */
+	isWideViewport: boolean;
 	/** Tablet-sized web viewport (768px - 1023px): shows compact icon rail. */
 	isTabletWeb: boolean;
 	/** Desktop-sized web viewport (>= 1024px): shows full sidebar. */
@@ -56,6 +59,7 @@ export function getResponsiveLayoutState(
 	height: number,
 ): ResponsiveLayoutState {
 	const isWeb = platformOS === "web";
+	const isWideViewport = width >= WEB_BREAKPOINTS.tablet;
 	const showDesktopNav = isWeb && width >= WEB_BREAKPOINTS.tablet;
 	const isTabletWeb =
 		isWeb &&
@@ -70,6 +74,7 @@ export function getResponsiveLayoutState(
 		height,
 		isWeb,
 		isCompactViewport,
+		isWideViewport,
 		isTabletWeb,
 		isDesktopWeb,
 		isWideWeb,

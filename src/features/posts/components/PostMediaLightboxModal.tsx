@@ -26,6 +26,7 @@ import {
 	getOriginalMediaUrl,
 	shouldRenderCarouselSlide,
 } from "@/features/posts/utils/media-variants";
+import { useResponsiveLayout } from "@/lib/responsive";
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -48,6 +49,7 @@ export function PostMediaLightboxModal({
 	onClose,
 	inlineOverlay = false,
 }: PostMediaLightboxModalProps) {
+	const { isWideViewport } = useResponsiveLayout();
 	const [activeIndex, setActiveIndex] = useState(initialIndex);
 	const [viewportWidth, setViewportWidth] = useState(0);
 	const [isDownloading, setIsDownloading] = useState(false);
@@ -97,12 +99,56 @@ export function PostMediaLightboxModal({
 		}
 	}, [visible, initialIndex, safeMediaUrls.length, viewportWidth]);
 
-	if (!visible || safeMediaUrls.length === 0) return null;
-
 	const safeIndex = Math.max(
 		0,
 		Math.min(activeIndex, Math.max(0, safeMediaUrls.length - 1)),
 	);
+
+	useEffect(() => {
+		if (
+			!visible ||
+			Platform.OS !== "web" ||
+			typeof window === "undefined"
+		) {
+			return;
+		}
+		const handleKeyDown = (event: KeyboardEvent) => {
+			if (event.key === "Escape") {
+				onClose();
+			} else if (event.key === "ArrowLeft" && hasMultiple) {
+				const prev = Math.max(0, safeIndex - 1);
+				setActiveIndex(prev);
+				if (viewportWidth > 0) {
+					scrollRef.current?.scrollTo({
+						x: prev * viewportWidth,
+						animated: true,
+					});
+				}
+			} else if (event.key === "ArrowRight" && hasMultiple) {
+				const next = Math.min(safeMediaUrls.length - 1, safeIndex + 1);
+				setActiveIndex(next);
+				if (viewportWidth > 0) {
+					scrollRef.current?.scrollTo({
+						x: next * viewportWidth,
+						animated: true,
+					});
+				}
+			}
+		};
+		window.addEventListener("keydown", handleKeyDown);
+		return () => {
+			window.removeEventListener("keydown", handleKeyDown);
+		};
+	}, [
+		visible,
+		hasMultiple,
+		safeIndex,
+		safeMediaUrls.length,
+		viewportWidth,
+		onClose,
+	]);
+
+	if (!visible || safeMediaUrls.length === 0) return null;
 
 	const handleMomentumScrollEnd = (
 		e: NativeSyntheticEvent<NativeScrollEvent>,
@@ -136,68 +182,73 @@ export function PostMediaLightboxModal({
 			className="flex-1 bg-[#050505]"
 			edges={["top", "bottom"]}>
 			{/* Dark Minimal Top HUD */}
-			<View className="flex-row items-center justify-between border-b border-white/15 bg-black/90 px-4 py-3">
-				<View className="flex-row items-center gap-2">
-					<View className="size-2 bg-neo-green" />
-					<Text className="font-ndot-caps text-xs tracking-widest text-white uppercase tabular-nums">
-						{hasMultiple
-							? `${String(safeIndex + 1).padStart(2, "0")} / ${String(safeMediaUrls.length).padStart(2, "0")}`
-							: "MEDIA VIEW"}
-					</Text>
-				</View>
+			<View className="border-b border-white/15 bg-black/90 px-4 py-3">
+				<View className="w-full max-w-5xl flex-row items-center justify-between self-center">
+					<View className="flex-row items-center gap-2">
+						<View className="size-2 bg-neo-green" />
+						<Text className="font-ndot-caps text-xs tracking-widest text-white uppercase tabular-nums">
+							{hasMultiple
+								? `${String(safeIndex + 1).padStart(2, "0")} / ${String(safeMediaUrls.length).padStart(2, "0")}`
+								: "MEDIA VIEW"}
+						</Text>
+					</View>
 
-				<View className="flex-row items-center gap-2">
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Download active media"
-						disabled={isDownloading}
-						onPress={() => {
-							triggerHaptic();
-							void handleDownload();
-						}}
-						className={`h-9 flex-row items-center gap-1.5 border px-3 active:opacity-80 ${
-							downloadSuccess
-								? "border-neo-green bg-neo-green"
-								: "border-white/30 bg-white/10"
-						}`}>
-						{isDownloading ? (
-							<ActivityIndicator size="small" color="#ffffff" />
-						) : downloadSuccess ? (
-							<>
-								<Check
-									size={14}
-									color="#000000"
-									strokeWidth={2.8}
-								/>
-								<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
-									SAVED
-								</Text>
-							</>
-						) : (
-							<>
-								<Download
-									size={14}
+					<View className="flex-row items-center gap-2">
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Download active media"
+							disabled={isDownloading}
+							onPress={() => {
+								triggerHaptic();
+								void handleDownload();
+							}}
+							className={`h-9 cursor-pointer flex-row items-center gap-1.5 border px-3 active:opacity-80 ${
+								downloadSuccess
+									? "border-neo-green bg-neo-green"
+									: "border-white/30 bg-white/10 hover:bg-white/20"
+							}`}>
+							{isDownloading ? (
+								<ActivityIndicator
+									size="small"
 									color="#ffffff"
-									strokeWidth={2.2}
 								/>
-								<Text className="font-bold text-2xs tracking-widest text-white uppercase">
-									SAVE
-								</Text>
-							</>
-						)}
-					</Pressable>
+							) : downloadSuccess ? (
+								<>
+									<Check
+										size={14}
+										color="#000000"
+										strokeWidth={2.8}
+									/>
+									<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
+										SAVED
+									</Text>
+								</>
+							) : (
+								<>
+									<Download
+										size={14}
+										color="#ffffff"
+										strokeWidth={2.2}
+									/>
+									<Text className="font-bold text-2xs tracking-widest text-white uppercase">
+										SAVE
+									</Text>
+								</>
+							)}
+						</Pressable>
 
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Close maximized media"
-						hitSlop={8}
-						onPress={() => {
-							triggerHaptic();
-							onClose();
-						}}
-						className="size-9 items-center justify-center border border-white/30 bg-white/10 active:bg-white/20">
-						<X size={16} color="#ffffff" strokeWidth={2.5} />
-					</Pressable>
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Close maximized media"
+							hitSlop={8}
+							onPress={() => {
+								triggerHaptic();
+								onClose();
+							}}
+							className="size-9 cursor-pointer items-center justify-center border border-white/30 bg-white/10 hover:bg-white/20 active:bg-white/20">
+							<X size={16} color="#ffffff" strokeWidth={2.5} />
+						</Pressable>
+					</View>
 				</View>
 			</View>
 
@@ -227,11 +278,17 @@ export function PostMediaLightboxModal({
 								<View
 									key={`${uri}-${idx}`}
 									style={{ width: viewportWidth }}
-									className="h-full items-center justify-center">
+									className={`h-full items-center justify-center ${
+										isWideViewport
+											? hasMultiple
+												? "px-16 py-6"
+												: "px-8 py-6"
+											: ""
+									}`}>
 									<Pressable
 										accessibilityLabel="Dismiss maximized media"
 										onPress={onClose}
-										className="absolute inset-0"
+										className="absolute inset-0 cursor-pointer"
 									/>
 									{shouldLoadOriginal && (
 										<ExpoImage
@@ -257,7 +314,7 @@ export function PostMediaLightboxModal({
 							triggerHaptic();
 							handleSelectThumbnail(safeIndex - 1);
 						}}
-						className="absolute top-1/2 left-3 -mt-5 size-10 items-center justify-center border border-white/25 bg-black/70 active:bg-white/20">
+						className="absolute top-1/2 left-3 -mt-5 size-10 cursor-pointer items-center justify-center border border-white/25 bg-black/70 hover:bg-white/20 active:bg-white/20">
 						<ChevronLeft
 							size={18}
 							color="#ffffff"
@@ -274,7 +331,7 @@ export function PostMediaLightboxModal({
 							triggerHaptic();
 							handleSelectThumbnail(safeIndex + 1);
 						}}
-						className="absolute top-1/2 right-3 -mt-5 size-10 items-center justify-center border border-white/25 bg-black/70 active:bg-white/20">
+						className="absolute top-1/2 right-3 -mt-5 size-10 cursor-pointer items-center justify-center border border-white/25 bg-black/70 hover:bg-white/20 active:bg-white/20">
 						<ChevronRight
 							size={18}
 							color="#ffffff"
@@ -310,10 +367,10 @@ export function PostMediaLightboxModal({
 										handleSelectThumbnail(idx);
 									}}
 									style={{ width: 52, height: 52 }}
-									className={`overflow-hidden border-2 bg-black ${
+									className={`cursor-pointer overflow-hidden border-2 bg-black ${
 										isSelected
 											? "border-neo-green"
-											: "border-white/20 opacity-45"
+											: "border-white/20 opacity-45 hover:opacity-85"
 									}`}>
 									<ExpoImage
 										source={{ uri: thumbUri }}

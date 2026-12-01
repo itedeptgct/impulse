@@ -8,6 +8,8 @@ import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import {
 	AlertCircle,
+	Bell,
+	BellOff,
 	Calendar,
 	Check,
 	Image as ImageIcon,
@@ -24,6 +26,7 @@ import {
 	Platform,
 	Pressable,
 	ScrollView,
+	Switch,
 	Text,
 	TextInput,
 	View,
@@ -97,6 +100,7 @@ export function DispatchComposerModal({
 	const [showIosPicker, setShowIosPicker] = useState(false);
 	const [mediaUrls, setMediaUrls] = useState<string[]>([]);
 	const [eventLocation, setEventLocation] = useState("");
+	const [sendPush, setSendPush] = useState(true);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -109,6 +113,7 @@ export function DispatchComposerModal({
 		setShowIosPicker(false);
 		setMediaUrls([]);
 		setEventLocation("");
+		setSendPush(true);
 		setError(null);
 		setIsSubmitting(false);
 	};
@@ -260,6 +265,7 @@ export function DispatchComposerModal({
 					event_location: eventLocation.trim() || null,
 					image_url: serializePostMediaUrl(mediaUrls),
 					image_urls: mediaUrls,
+					send_push: sendPush,
 				},
 				authorObj,
 			);
@@ -540,6 +546,62 @@ export function DispatchComposerModal({
 												</View>
 											</View>
 										)}
+
+										{/* Push Notification Delivery Toggle */}
+										<View className="flex-row items-center justify-between gap-3 border-t-2 border-border bg-card px-4 py-3">
+											<View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+												<View
+													className={`size-8 shrink-0 items-center justify-center border-2 border-border ${
+														sendPush
+															? "bg-neo-yellow"
+															: "bg-secondary"
+													}`}>
+													{sendPush ? (
+														<Bell
+															size={14}
+															color="#000000"
+															strokeWidth={2.5}
+														/>
+													) : (
+														<BellOff
+															size={14}
+															color="#4c4546"
+															strokeWidth={2.5}
+														/>
+													)}
+												</View>
+												<View className="min-w-0 flex-1">
+													<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+														SEND PUSH NOTIFICATION
+													</Text>
+													<Text className="mt-0.5 font-mono text-2xs leading-snug text-muted-foreground">
+														{sendPush
+															? (
+																	isHouseMod
+																		? userGuild
+																		: targetGuild
+																)
+																? `Pushes alert to ${(isHouseMod ? userGuild : targetGuild)?.replace("_", " ").toUpperCase()} members' devices.`
+																: "Pushes alert to all campus members' devices."
+															: "Posts to the dispatch feed without sending a device push."}
+													</Text>
+												</View>
+											</View>
+											<Switch
+												value={sendPush}
+												disabled={isSubmitting}
+												trackColor={{
+													false: "#d4d4d8",
+													true: "#ffe600",
+												}}
+												thumbColor="#000000"
+												accessibilityLabel="Send push notification"
+												onValueChange={(nextValue) => {
+													triggerHaptic();
+													setSendPush(nextValue);
+												}}
+											/>
+										</View>
 									</View>
 								</View>
 

@@ -45,6 +45,12 @@ export function resolveNotificationRoute(
 		}
 	}
 
+	if (type === "dispatch") {
+		const rawPostId = payload.postId ?? (payload as any).post_id;
+		const postId = typeof rawPostId === "string" ? rawPostId.trim() : "";
+		return postId.length > 0 ? `/post/${postId}` : "/(tabs)/dispatch";
+	}
+
 	if (type === "moderation") {
 		return "/notifications";
 	}

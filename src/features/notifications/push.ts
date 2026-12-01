@@ -98,6 +98,12 @@ export async function registerForPushNotificationsAsync(
 				vibrationPattern: [0, 200, 150, 200],
 				lightColor: "#00FF66",
 			});
+			await Notifications.setNotificationChannelAsync("dispatches", {
+				name: "Official Dispatches",
+				importance: Notifications.AndroidImportance.MAX,
+				vibrationPattern: [0, 250, 150, 250],
+				lightColor: "#FFE600",
+			});
 		}
 
 		const { status: existingStatus } =

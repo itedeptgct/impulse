@@ -32,6 +32,7 @@ import { canManagePost } from "@/features/auth/permissions";
 import { SharePostModal } from "@/features/messages/components/SharePostModal";
 import { ReportModal } from "@/features/moderation/components/ReportModal";
 import { ActiveDot } from "@/features/presence";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 
 import { deletePost, normalizePostMedia, normalizePostTags } from "../api";
@@ -92,6 +93,7 @@ function PostCardComponent({
 }: PostCardProps) {
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
+	const { isWideViewport } = useResponsiveLayout();
 	const isBookmarked = useBookmarksStore((s) =>
 		Boolean(s.bookmarkedIds[post.id]),
 	);
@@ -170,7 +172,10 @@ function PostCardComponent({
 			<View className="bg-card shadow-neo">
 				<View className="overflow-hidden border-2 border-border bg-card">
 					{/* Author Header Strip */}
-					<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-3.5 py-2.5">
+					<View
+						className={`flex-row items-center justify-between border-b-2 border-border bg-surface ${
+							isWideViewport ? "px-5 py-3" : "px-3.5 py-2.5"
+						}`}>
 						<Pressable
 							accessibilityRole="button"
 							accessibilityLabel={`View profile of @${authorUsername}`}
@@ -192,7 +197,7 @@ function PostCardComponent({
 									}
 								}
 							}}
-							className="min-w-0 flex-1 flex-row items-center gap-2.5 pr-2 active:opacity-75">
+							className="min-w-0 flex-1 cursor-pointer flex-row items-center gap-2.5 pr-2 hover:opacity-80 active:opacity-75">
 							<View className="relative shrink-0">
 								<View
 									className={`size-8 items-center justify-center overflow-hidden border-2 border-border ${guildMeta?.bg ?? "bg-primary"}`}>
@@ -271,7 +276,7 @@ function PostCardComponent({
 										triggerHaptic();
 										setIsMenuOpen(true);
 									}}
-									className="size-8 items-center justify-center active:bg-secondary">
+									className="size-9 cursor-pointer items-center justify-center hover:bg-secondary active:bg-secondary">
 									<MoreHorizontal
 										size={16}
 										color="#000000"
@@ -285,7 +290,9 @@ function PostCardComponent({
 					{/* Editorial Body */}
 					<Pressable
 						onPress={handleCardPress}
-						className="bg-card px-4 py-4 active:opacity-95">
+						className={`cursor-pointer bg-card active:opacity-95 ${
+							isWideViewport ? "px-5 py-5" : "px-4 py-4"
+						}`}>
 						<Text className="mb-2 font-display text-2xl leading-tight tracking-tight text-foreground uppercase">
 							{post.title}
 						</Text>
@@ -307,7 +314,9 @@ function PostCardComponent({
 									setMeasuredOverflowPostId(post.id);
 								}
 							}}
-							className={`${isTruncatable ? "mb-2" : "mb-3"} font-sans text-sm leading-relaxed text-foreground`}>
+							className={`${isTruncatable ? "mb-2" : "mb-3"} font-sans leading-relaxed text-foreground ${
+								isWideViewport ? "text-[15px]" : "text-sm"
+							}`}>
 							{post.content}
 						</LinkifiedText>
 
@@ -327,7 +336,7 @@ function PostCardComponent({
 										isExpanded ? null : post.id,
 									);
 								}}
-								className="mb-3 self-start border border-border bg-surface px-2 py-0.5 active:bg-neo-green">
+								className="mb-3 cursor-pointer self-start border border-border bg-surface px-2.5 py-1 hover:bg-secondary active:bg-neo-green">
 								<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
 									{isExpanded ? "SHOW LESS" : "READ MORE"}
 								</Text>
@@ -351,7 +360,7 @@ function PostCardComponent({
 						{mediaUrls.length > 0 && (
 							<PostMediaCarousel
 								mediaUrls={mediaUrls}
-								height={220}
+								height={isWideViewport ? 320 : 220}
 								onMediaPress={(index) =>
 									setLightboxIndex(index)
 								}
@@ -377,7 +386,7 @@ function PostCardComponent({
 													params: { q: formattedTag },
 												} as any);
 											}}
-											className="border border-border/60 bg-surface px-2 py-0.5 active:bg-neo-green">
+											className="cursor-pointer border border-border/60 bg-surface px-2 py-0.5 hover:bg-neo-green active:bg-neo-green">
 											<Text className="font-mono text-2xs tracking-wider text-foreground uppercase">
 												{formattedTag}
 											</Text>
@@ -398,10 +407,10 @@ function PostCardComponent({
 									triggerHaptic();
 									onVote(post, 1);
 								}}
-								className={`h-11 w-11 items-center justify-center border-r-2 border-border ${
+								className={`h-11 w-11 cursor-pointer items-center justify-center border-r-2 border-border ${
 									isUpvoted
-										? "bg-neo-green"
-										: "active:bg-secondary"
+										? "bg-neo-green hover:opacity-90"
+										: "hover:bg-secondary active:bg-secondary"
 								}`}>
 								<ArrowUp
 									size={16}
@@ -423,10 +432,10 @@ function PostCardComponent({
 									triggerHaptic();
 									onVote(post, -1);
 								}}
-								className={`h-11 w-11 items-center justify-center border-r-2 border-border ${
+								className={`h-11 w-11 cursor-pointer items-center justify-center border-r-2 border-border ${
 									isDownvoted
-										? "bg-primary"
-										: "active:bg-secondary"
+										? "bg-primary hover:opacity-90"
+										: "hover:bg-secondary active:bg-secondary"
 								}`}>
 								<ArrowDown
 									size={16}
@@ -444,7 +453,7 @@ function PostCardComponent({
 									triggerHaptic();
 									onOpenComments(post);
 								}}
-								className="h-11 flex-row items-center gap-1.5 border-l-2 border-border px-3.5 active:bg-secondary">
+								className="h-11 cursor-pointer flex-row items-center gap-1.5 border-l-2 border-border px-3.5 hover:bg-secondary active:bg-secondary">
 								<MessageSquare
 									size={15}
 									color="#000000"
@@ -453,6 +462,13 @@ function PostCardComponent({
 								<Text className="font-bold text-xs text-foreground tabular-nums">
 									{post.comments_count}
 								</Text>
+								{isWideViewport && (
+									<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+										{post.comments_count === 1
+											? "COMMENT"
+											: "COMMENTS"}
+									</Text>
+								)}
 							</Pressable>
 
 							<Pressable
@@ -479,10 +495,12 @@ function PostCardComponent({
 										},
 									);
 								}}
-								className={`h-11 w-11 items-center justify-center border-l-2 border-border ${
+								className={`h-11 cursor-pointer flex-row items-center justify-center gap-1.5 border-l-2 border-border ${
+									isWideViewport ? "px-3.5" : "w-11"
+								} ${
 									isBookmarked
-										? "bg-neo-yellow"
-										: "active:bg-secondary"
+										? "bg-neo-yellow hover:opacity-90"
+										: "hover:bg-secondary active:bg-secondary"
 								}`}>
 								<Bookmark
 									size={15}
@@ -490,6 +508,11 @@ function PostCardComponent({
 									fill={isBookmarked ? "#000000" : "none"}
 									strokeWidth={2.2}
 								/>
+								{isWideViewport && (
+									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+										{isBookmarked ? "SAVED" : "SAVE"}
+									</Text>
+								)}
 							</Pressable>
 
 							<Pressable
@@ -499,12 +522,19 @@ function PostCardComponent({
 									triggerHaptic();
 									setIsShareOpen(true);
 								}}
-								className="h-11 w-11 items-center justify-center border-l-2 border-border active:bg-secondary">
+								className={`h-11 cursor-pointer flex-row items-center justify-center gap-1.5 border-l-2 border-border hover:bg-secondary active:bg-secondary ${
+									isWideViewport ? "px-3.5" : "w-11"
+								}`}>
 								<Share2
 									size={15}
 									color="#000000"
 									strokeWidth={2.2}
 								/>
+								{isWideViewport && (
+									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+										SHARE
+									</Text>
+								)}
 							</Pressable>
 						</View>
 					</View>

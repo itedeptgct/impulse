@@ -24,6 +24,7 @@ import {
 	View,
 } from "react-native";
 
+import { FeedColumn } from "@/components/layout";
 import { MobileTopBar, NetworkErrorCard } from "@/components/ui";
 import type { GuildId } from "@/features/guilds/types";
 import { votePost } from "@/features/posts/api";
@@ -38,6 +39,7 @@ import {
 } from "@/features/posts/queries";
 import { useComposerStore } from "@/features/posts/store";
 import type { FeedGuildFilter, FeedSort, Post } from "@/features/posts/types";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { useTabReselect } from "@/lib/tab-events";
 import { toast } from "@/lib/toast";
 
@@ -67,6 +69,7 @@ export default function FeedScreen() {
 	const loadedUserId = useAuthStore((state) => state.loadedUserId);
 	const refreshUserData = useAuthStore((state) => state.refreshUserData);
 	const openComposer = useComposerStore((state) => state.openComposer);
+	const { isWideViewport, showDesktopNav } = useResponsiveLayout();
 	const listRef = useRef<FlashListRef<Post>>(null);
 	const isRefreshingRef = useRef(false);
 
@@ -227,13 +230,15 @@ export default function FeedScreen() {
 
 	const renderItem = useCallback(
 		({ item }: { item: Post }) => (
-			<PostCard
-				post={item}
-				onVote={handleVote}
-				onOpenComments={handleOpenComments}
-				onPostUpdated={handlePostUpdated}
-				onPostDeleted={handlePostDeleted}
-			/>
+			<FeedColumn>
+				<PostCard
+					post={item}
+					onVote={handleVote}
+					onOpenComments={handleOpenComments}
+					onPostUpdated={handlePostUpdated}
+					onPostDeleted={handlePostDeleted}
+				/>
+			</FeedColumn>
 		),
 		[handleVote, handleOpenComments, handlePostUpdated, handlePostDeleted],
 	);
@@ -244,230 +249,274 @@ export default function FeedScreen() {
 			currentHouse && activeFilter === currentHouse,
 		);
 
-		return (
-			<View className="mb-2.5 border-b border-border/25 pb-2.5">
-				{showVerificationNotice && (
-					<View
-						className={`mb-2.5 flex-row items-start gap-2.5 border-2 p-3 shadow-neo-sm ${
-							isVerificationRejected
-								? "border-destructive bg-destructive-subtle"
-								: "border-border bg-card"
+		const scopeSwitcher = (
+			<View
+				className={`flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs ${
+					isWideViewport ? "shrink-0" : "w-full"
+				}`}>
+				<Pressable
+					accessibilityRole="tab"
+					accessibilityState={{ selected: isPublicSelected }}
+					accessibilityLabel="Public feed"
+					onPress={() => {
+						triggerHaptic();
+						setSelectedGuild("all");
+					}}
+					className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 px-3.5 py-2 active:opacity-85 ${
+						isWideViewport ? "" : "flex-1"
+					} ${
+						isPublicSelected
+							? "bg-primary"
+							: "bg-transparent hover:bg-secondary"
+					}`}>
+					<Globe
+						size={12}
+						color={isPublicSelected ? "#FAF9F5" : "#000000"}
+						strokeWidth={2.5}
+					/>
+					<Text
+						className={`font-bold text-xs tracking-wider uppercase ${
+							isPublicSelected
+								? "text-primary-foreground"
+								: "text-foreground"
 						}`}>
-						<View className="mt-0.5 shrink-0">
-							{isVerificationRejected ? (
-								<AlertCircle
-									size={16}
-									color="#ff2a00"
-									strokeWidth={2.5}
-								/>
-							) : (
-								<Clock
-									size={16}
-									color="#000000"
-									strokeWidth={2.5}
-								/>
-							)}
-						</View>
-						<Pressable
-							accessibilityRole="button"
-							accessibilityLabel="View verification status in profile"
-							onPress={() => {
-								triggerHaptic();
-								router.push("/(tabs)/profile");
-							}}
-							className="min-w-0 flex-1">
-							<Text
-								className={`font-bold text-xs tracking-wider uppercase ${
-									isVerificationRejected
-										? "text-destructive"
-										: "text-foreground"
-								}`}>
-								{isVerificationRejected
-									? "VERIFICATION REJECTED"
-									: "VERIFICATION PENDING"}
-							</Text>
-							<Text className="mt-0.5 font-mono text-2xs leading-relaxed text-muted-foreground">
-								{isVerificationRejected
-									? verification?.rejection_reason?.trim()
-										? `${verification.rejection_reason.trim()} Tap to resubmit your student ID.`
-										: "Your student ID was rejected. Tap to resubmit in Profile."
-									: "Your student ID is under review. House features will unlock once approved — we'll email you when it's ready."}
-							</Text>
-						</Pressable>
-						<Pressable
-							accessibilityRole="button"
-							accessibilityLabel="Dismiss verification notice"
-							hitSlop={8}
-							onPress={() => {
-								triggerHaptic();
-								setIsVerificationNoticeDismissed(true);
-							}}
-							className="border border-border bg-surface p-1 active:bg-secondary">
-							<X size={12} color="#000000" strokeWidth={2.5} />
-						</Pressable>
-					</View>
-				)}
+						PUBLIC
+					</Text>
+				</Pressable>
 
-				<View className="w-full flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs">
+				{currentHouse && (
 					<Pressable
 						accessibilityRole="tab"
-						accessibilityState={{ selected: isPublicSelected }}
-						accessibilityLabel="Public feed"
+						accessibilityState={{ selected: isHouseSelected }}
+						accessibilityLabel={`${houseMeta?.label ?? "House"} feed`}
 						onPress={() => {
 							triggerHaptic();
-							setSelectedGuild("all");
+							setSelectedGuild(currentHouse);
 						}}
-						className={`flex-1 flex-row items-center justify-center gap-1.5 px-3 py-1.5 active:opacity-85 ${
-							isPublicSelected ? "bg-primary" : "bg-transparent"
+						className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 px-3.5 py-2 active:opacity-85 ${
+							isWideViewport ? "" : "flex-1"
+						} ${
+							isHouseSelected
+								? "bg-primary"
+								: "bg-transparent hover:bg-secondary"
 						}`}>
-						<Globe
-							size={12}
-							color={isPublicSelected ? "#FAF9F5" : "#000000"}
-							strokeWidth={2.5}
+						<View
+							className={`size-2 border ${
+								isHouseSelected
+									? "border-primary-foreground/60"
+									: "border-border"
+							} ${HOUSE_META[currentHouse]?.dotClass ?? "bg-neo-green"}`}
 						/>
 						<Text
 							className={`font-bold text-xs tracking-wider uppercase ${
-								isPublicSelected
+								isHouseSelected
 									? "text-primary-foreground"
 									: "text-foreground"
 							}`}>
-							PUBLIC
+							{houseMeta ? "HOUSE FEED" : "NO HOUSE"}
 						</Text>
 					</Pressable>
-
-					{currentHouse && (
-						<Pressable
-							accessibilityRole="tab"
-							accessibilityState={{ selected: isHouseSelected }}
-							accessibilityLabel={`${houseMeta?.label ?? "House"} feed`}
-							onPress={() => {
-								triggerHaptic();
-								setSelectedGuild(currentHouse);
-							}}
-							className={`flex-1 flex-row items-center justify-center gap-1.5 px-3 py-1.5 active:opacity-85 ${
-								isHouseSelected
-									? "bg-primary"
-									: "bg-transparent"
-							}`}>
-							<View
-								className={`size-2 border ${
-									isHouseSelected
-										? "border-primary-foreground/60"
-										: "border-border"
-								} ${HOUSE_META[currentHouse]?.dotClass ?? "bg-neo-green"}`}
-							/>
-							<Text
-								className={`font-bold text-xs tracking-wider uppercase ${
-									isHouseSelected
-										? "text-primary-foreground"
-										: "text-foreground"
-								}`}>
-								{houseMeta ? "HOUSE FEED" : "NO HOUSE"}
-							</Text>
-						</Pressable>
-					)}
-				</View>
-
-				<ScrollView
-					horizontal
-					showsHorizontalScrollIndicator={false}
-					contentContainerStyle={{
-						flexGrow: 1,
-						gap: 6,
-						paddingVertical: 1,
-					}}
-					className="mt-1.5 w-full">
-					{SORT_TABS.map((tab) => {
-						const active = selectedSort === tab.key;
-						const Icon = tab.icon;
-						return (
-							<Pressable
-								key={tab.key}
-								accessibilityRole="tab"
-								accessibilityState={{ selected: active }}
-								accessibilityLabel={`Sort by ${tab.label.toLowerCase()}`}
-								onPress={() => {
-									triggerHaptic();
-									setSelectedSort(tab.key);
-								}}
-								className={`min-w-20 flex-1 flex-row items-center justify-center gap-1.5 border-2 border-border px-2.5 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px ${
-									active ? "bg-primary" : "bg-surface"
-								}`}>
-								<Icon
-									size={12}
-									color={active ? "#00FF66" : "#000000"}
-									strokeWidth={2.5}
-								/>
-								<Text
-									className={`font-bold text-xs tracking-wider uppercase ${
-										active
-											? "text-primary-foreground"
-											: "text-foreground"
-									}`}>
-									{tab.label}
-								</Text>
-							</Pressable>
-						);
-					})}
-				</ScrollView>
-
-				{error && posts.length > 0 && (
-					<View className="mt-3">
-						<NetworkErrorCard
-							compact
-							message={error}
-							onRetry={handleRetry}
-							isRetrying={isRetrying}
-						/>
-					</View>
 				)}
 			</View>
+		);
+
+		const sortButtons = SORT_TABS.map((tab) => {
+			const active = selectedSort === tab.key;
+			const Icon = tab.icon;
+			return (
+				<Pressable
+					key={tab.key}
+					accessibilityRole="tab"
+					accessibilityState={{ selected: active }}
+					accessibilityLabel={`Sort by ${tab.label.trim().toLowerCase()}`}
+					onPress={() => {
+						triggerHaptic();
+						setSelectedSort(tab.key);
+					}}
+					className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 border-2 border-border px-3 py-2 shadow-neo-xs active:translate-x-px active:translate-y-px ${
+						isWideViewport ? "min-w-19" : "min-w-20 flex-1"
+					} ${
+						active ? "bg-primary" : "bg-surface hover:bg-secondary"
+					}`}>
+					<Icon
+						size={12}
+						color={active ? "#00FF66" : "#000000"}
+						strokeWidth={2.5}
+					/>
+					<Text
+						className={`font-bold text-xs tracking-wider uppercase ${
+							active
+								? "text-primary-foreground"
+								: "text-foreground"
+						}`}>
+						{tab.label}
+					</Text>
+				</Pressable>
+			);
+		});
+
+		return (
+			<FeedColumn>
+				<View
+					className={`border-b border-border/25 ${
+						isWideViewport ? "mb-5 pb-3.5" : "mb-3 pb-2.5"
+					}`}>
+					{showVerificationNotice && (
+						<View
+							className={`mb-3 flex-row items-start gap-2.5 border-2 p-3 shadow-neo-sm ${
+								isVerificationRejected
+									? "border-destructive bg-destructive-subtle"
+									: "border-border bg-card"
+							}`}>
+							<View className="mt-0.5 shrink-0">
+								{isVerificationRejected ? (
+									<AlertCircle
+										size={16}
+										color="#ff2a00"
+										strokeWidth={2.5}
+									/>
+								) : (
+									<Clock
+										size={16}
+										color="#000000"
+										strokeWidth={2.5}
+									/>
+								)}
+							</View>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="View verification status in profile"
+								onPress={() => {
+									triggerHaptic();
+									router.push("/(tabs)/profile");
+								}}
+								className="min-w-0 flex-1 cursor-pointer">
+								<Text
+									className={`font-bold text-xs tracking-wider uppercase ${
+										isVerificationRejected
+											? "text-destructive"
+											: "text-foreground"
+									}`}>
+									{isVerificationRejected
+										? "VERIFICATION REJECTED"
+										: "VERIFICATION PENDING"}
+								</Text>
+								<Text className="mt-0.5 font-mono text-2xs leading-relaxed text-muted-foreground">
+									{isVerificationRejected
+										? verification?.rejection_reason?.trim()
+											? `${verification.rejection_reason.trim()} Tap to resubmit your student ID.`
+											: "Your student ID was rejected. Tap to resubmit in Profile."
+										: "Your student ID is under review. House features will unlock once approved — we'll email you when it's ready."}
+								</Text>
+							</Pressable>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Dismiss verification notice"
+								hitSlop={8}
+								onPress={() => {
+									triggerHaptic();
+									setIsVerificationNoticeDismissed(true);
+								}}
+								className="cursor-pointer border border-border bg-surface p-1 hover:bg-secondary active:bg-secondary">
+								<X
+									size={12}
+									color="#000000"
+									strokeWidth={2.5}
+								/>
+							</Pressable>
+						</View>
+					)}
+
+					{isWideViewport ? (
+						<View className="flex-row flex-wrap items-center justify-between gap-3">
+							{scopeSwitcher}
+							<View className="flex-row items-center gap-1.5">
+								{sortButtons}
+							</View>
+						</View>
+					) : (
+						<>
+							{scopeSwitcher}
+							<ScrollView
+								horizontal
+								showsHorizontalScrollIndicator={false}
+								contentContainerStyle={{
+									flexGrow: 1,
+									gap: 6,
+									paddingVertical: 1,
+								}}
+								className="mt-2 w-full">
+								{sortButtons}
+							</ScrollView>
+						</>
+					)}
+
+					{error && posts.length > 0 && (
+						<View className="mt-3">
+							<NetworkErrorCard
+								compact
+								message={error}
+								onRetry={handleRetry}
+								isRetrying={isRetrying}
+							/>
+						</View>
+					)}
+				</View>
+			</FeedColumn>
 		);
 	};
 
 	const renderEmpty = () => {
 		if (isLoading) {
-			return <FeedSkeleton count={3} />;
+			return (
+				<FeedColumn>
+					<FeedSkeleton count={3} />
+				</FeedColumn>
+			);
 		}
 
 		if (error) {
 			return (
-				<View className="py-4">
-					<NetworkErrorCard
-						message={error}
-						onRetry={handleRetry}
-						isRetrying={isRetrying}
-					/>
-				</View>
+				<FeedColumn>
+					<View className="py-4">
+						<NetworkErrorCard
+							message={error}
+							onRetry={handleRetry}
+							isRetrying={isRetrying}
+						/>
+					</View>
+				</FeedColumn>
 			);
 		}
 
 		return (
-			<View className="my-6 items-center justify-center border-2 border-border bg-surface p-8 shadow-neo">
-				<View className="size-12 items-center justify-center border-2 border-border bg-secondary shadow-neo-xs">
-					<Flame size={24} color="#000000" strokeWidth={2.5} />
-				</View>
-				<Text className="mt-4 font-display text-lg tracking-tight text-foreground uppercase">
-					NO POSTS YET
-				</Text>
-				<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-foreground/70">
-					yo, its ur chance to say &quot;first&quot; like a yt comment
-					HAHAHAHA
-				</Text>
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel="Create first post"
-					onPress={() => {
-						triggerHaptic();
-						openComposer();
-					}}
-					className="mt-5 flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-4 py-2.5 shadow-neo-sm active:translate-x-0.5 active:translate-y-0.5">
-					<Plus size={14} color="#000000" strokeWidth={3} />
-					<Text className="font-bold text-xs text-foreground uppercase">
-						[ CREATE FIRST POST ]
+			<FeedColumn>
+				<View className="my-6 items-center justify-center border-2 border-border bg-surface p-8 shadow-neo">
+					<View className="size-12 items-center justify-center border-2 border-border bg-secondary shadow-neo-xs">
+						<Flame size={24} color="#000000" strokeWidth={2.5} />
+					</View>
+					<Text className="mt-4 font-display text-lg tracking-tight text-foreground uppercase">
+						NO POSTS YET
 					</Text>
-				</Pressable>
-			</View>
+					<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-foreground/70">
+						yo, its ur chance to say &quot;first&quot; like a yt
+						comment HAHAHAHA
+					</Text>
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Create first post"
+						onPress={() => {
+							triggerHaptic();
+							openComposer();
+						}}
+						className="mt-5 cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-4 py-2.5 shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5">
+						<Plus size={14} color="#000000" strokeWidth={3} />
+						<Text className="font-bold text-xs text-foreground uppercase">
+							[ CREATE FIRST POST ]
+						</Text>
+					</Pressable>
+				</View>
+			</FeedColumn>
 		);
 	};
 
@@ -485,17 +534,19 @@ export default function FeedScreen() {
 				ListEmptyComponent={renderEmpty}
 				ListFooterComponent={
 					isLoadingMore ? (
-						<View className="py-4">
-							<ActivityIndicator color="#000000" />
-						</View>
+						<FeedColumn>
+							<View className="py-4">
+								<ActivityIndicator color="#000000" />
+							</View>
+						</FeedColumn>
 					) : null
 				}
 				onEndReached={loadMore}
 				onEndReachedThreshold={0.5}
 				contentContainerStyle={{
-					paddingTop: 8,
-					paddingBottom: 92,
-					paddingHorizontal: 16,
+					paddingTop: isWideViewport ? 16 : 8,
+					paddingBottom: showDesktopNav ? 40 : 92,
+					paddingHorizontal: isWideViewport ? 24 : 16,
 				}}
 				refreshControl={
 					<RefreshControl
@@ -507,21 +558,23 @@ export default function FeedScreen() {
 				showsVerticalScrollIndicator={false}
 			/>
 
-			<View className="absolute right-4 bottom-4 z-20">
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel="Create new post"
-					onPress={() => {
-						triggerHaptic();
-						openComposer();
-					}}
-					className="flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-4 py-3 shadow-neo active:translate-x-0.5 active:translate-y-0.5 active:shadow-neo-xs">
-					<Plus size={16} color="#000000" strokeWidth={3} />
-					<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-						[NEW POST]
-					</Text>
-				</Pressable>
-			</View>
+			{!showDesktopNav && (
+				<View className="absolute right-4 bottom-4 z-20">
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Create new post"
+						onPress={() => {
+							triggerHaptic();
+							openComposer();
+						}}
+						className="cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-4 py-3 shadow-neo active:translate-x-0.5 active:translate-y-0.5 active:shadow-neo-xs">
+						<Plus size={16} color="#000000" strokeWidth={3} />
+						<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+							[NEW POST]
+						</Text>
+					</Pressable>
+				</View>
+			)}
 		</View>
 	);
 }
