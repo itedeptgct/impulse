@@ -28,7 +28,7 @@ function ClauseBlock({ clause }: { clause: string }) {
 				{lines.map((line, index) => (
 					<View key={index} className="flex-row items-start gap-2.5">
 						<View className="mt-2 size-1.5 shrink-0 bg-primary" />
-						<Text className="flex-1 font-mono text-[13px] leading-6 text-foreground">
+						<Text className="flex-1 font-mono text-sm leading-6 text-foreground">
 							{line.replace(/^-\s*/, "")}
 						</Text>
 					</View>
@@ -38,7 +38,7 @@ function ClauseBlock({ clause }: { clause: string }) {
 	}
 
 	return (
-		<Text className="font-mono text-[13px] leading-6 text-foreground">
+		<Text className="font-mono text-sm leading-6 text-foreground">
 			{clause}
 		</Text>
 	);
@@ -95,7 +95,7 @@ export function LegalDocumentView({
 							isTerms ? "bg-primary" : "bg-surface"
 						}`}>
 						<Text
-							className={`font-bold text-2xs tracking-wider uppercase ${
+							className={`font-bold text-xs tracking-wider uppercase ${
 								isTerms
 									? "text-primary-foreground"
 									: "text-foreground"
@@ -114,7 +114,7 @@ export function LegalDocumentView({
 							!isTerms ? "bg-primary" : "bg-surface"
 						}`}>
 						<Text
-							className={`font-bold text-2xs tracking-wider uppercase ${
+							className={`font-bold text-xs tracking-wider uppercase ${
 								!isTerms
 									? "text-primary-foreground"
 									: "text-foreground"
@@ -144,22 +144,22 @@ export function LegalDocumentView({
 
 					<View className="mt-3 flex-row flex-wrap items-center gap-2">
 						<View className="border-2 border-border bg-surface px-2.5 py-1">
-							<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
 								{document.version}
 							</Text>
 						</View>
-						<Text className="font-mono text-2xs text-muted-foreground uppercase">
+						<Text className="font-mono text-xs text-muted-foreground uppercase">
 							UPDATED {document.lastUpdated}
 						</Text>
 					</View>
 
-					<Text className="mt-3 font-mono text-xs leading-relaxed text-muted-foreground">
+					<Text className="mt-3 font-mono text-sm leading-relaxed text-muted-foreground">
 						{document.subtitle}
 					</Text>
 				</View>
 
 				<View className="mb-7 border-2 border-border bg-card p-3.5 shadow-neo-xs">
-					<Text className="mb-2.5 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+					<Text className="mb-2.5 font-bold text-xs tracking-wider text-muted-foreground uppercase">
 						SECTIONS
 					</Text>
 					<View className="gap-1.5">
@@ -169,12 +169,12 @@ export function LegalDocumentView({
 								accessibilityRole="button"
 								onPress={() => handleJumpToSection(section.id)}
 								className="min-h-9 flex-row items-center gap-2.5 py-1 active:opacity-70">
-								<Text className="font-bold text-2xs text-destructive tabular-nums">
+								<Text className="font-bold text-xs text-destructive tabular-nums">
 									{section.id}
 								</Text>
 								<Text
 									numberOfLines={1}
-									className="flex-1 font-mono text-xs text-foreground">
+									className="flex-1 font-mono text-sm text-foreground">
 									{stripSectionPrefix(section.title)}
 								</Text>
 							</Pressable>
@@ -196,7 +196,7 @@ export function LegalDocumentView({
 							className="border-t-2 border-border pt-5 pb-7">
 							<View className="mb-3.5 flex-row items-center gap-2.5">
 								<View className="border-2 border-border bg-primary px-2 py-0.5">
-									<Text className="font-bold text-2xs text-primary-foreground tabular-nums">
+									<Text className="font-bold text-xs text-primary-foreground tabular-nums">
 										{section.id}
 									</Text>
 								</View>
@@ -215,7 +215,7 @@ export function LegalDocumentView({
 				</View>
 
 				<View className="border-t-2 border-border pt-6">
-					<Text className="mb-3 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+					<Text className="mb-3 font-bold text-xs tracking-wider text-muted-foreground uppercase">
 						QUESTIONS OR REQUESTS
 					</Text>
 					<Pressable
@@ -227,7 +227,7 @@ export function LegalDocumentView({
 						className="min-h-12 flex-row items-center justify-between border-2 border-border bg-surface px-4 py-3 shadow-neo-xs active:bg-secondary">
 						<View className="flex-row items-center gap-2.5">
 							<Mail size={16} color="#000000" strokeWidth={2.3} />
-							<Text className="font-mono text-xs text-foreground">
+							<Text className="font-mono text-sm text-foreground">
 								support@impulse.rocks
 							</Text>
 						</View>
@@ -246,7 +246,7 @@ export function LegalDocumentView({
 								void Linking.openURL("https://privacy.gov.ph/")
 							}
 							className="mt-2.5 min-h-11 flex-row items-center justify-between border-2 border-border bg-card px-4 py-2.5 active:bg-secondary">
-							<Text className="font-mono text-xs text-muted-foreground">
+							<Text className="font-mono text-sm text-muted-foreground">
 								National Privacy Commission (privacy.gov.ph)
 							</Text>
 							<ArrowUpRight

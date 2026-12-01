@@ -37,7 +37,7 @@ export function GuildBadge({
 				</Text>
 				{showTagline && info.tagline ? (
 					<Text
-						className={`ml-1 font-mono text-[10px] opacity-80 ${info.badgeTextColor}`}>
+						className={`ml-1 font-mono text-3xs opacity-80 ${info.badgeTextColor}`}>
 						// {info.tagline}
 					</Text>
 				) : null}
@@ -61,7 +61,7 @@ export function GuildBadge({
 		<View
 			className={`flex-row items-center justify-center rounded-none border border-border px-1.5 py-0.5 ${info.badgeBgColor} ${className}`}>
 			<Text
-				className={`font-bold text-[10px] tracking-wider uppercase ${info.badgeTextColor}`}>
+				className={`font-bold text-3xs tracking-wider uppercase ${info.badgeTextColor}`}>
 				{symbol}
 			</Text>
 		</View>

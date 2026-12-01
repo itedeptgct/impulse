@@ -223,7 +223,7 @@ export default function AdminScreen() {
 											strokeWidth={2.5}
 										/>
 										<Text
-											className={`font-bold text-2xs tracking-wider uppercase ${
+											className={`font-bold text-xs tracking-wider uppercase ${
 												isActive
 													? "text-primary-foreground"
 													: "text-foreground"
@@ -238,7 +238,7 @@ export default function AdminScreen() {
 														: "bg-secondary"
 												}`}>
 												<Text
-													className={`font-bold text-3xs leading-none tabular-nums ${
+													className={`font-bold text-xs leading-none tabular-nums ${
 														isActive
 															? "text-primary-foreground"
 															: "text-foreground"
@@ -302,7 +302,7 @@ export default function AdminScreen() {
 														: "bg-secondary"
 												}`}>
 												<Text
-													className={`font-bold text-[10px] tabular-nums ${
+													className={`font-bold text-xs tabular-nums ${
 														activeSection ===
 														"queue"
 															? "text-primary-foreground"
@@ -345,7 +345,7 @@ export default function AdminScreen() {
 													: "bg-secondary"
 											}`}>
 											<Text
-												className={`font-bold text-[10px] tabular-nums ${
+												className={`font-bold text-xs tabular-nums ${
 													activeSection === "reports"
 														? "text-primary-foreground"
 														: "text-foreground"
@@ -386,7 +386,7 @@ export default function AdminScreen() {
 													: "bg-secondary"
 											}`}>
 											<Text
-												className={`font-bold text-[10px] tabular-nums ${
+												className={`font-bold text-xs tabular-nums ${
 													activeSection === "appeals"
 														? "text-primary-foreground"
 														: "text-foreground"

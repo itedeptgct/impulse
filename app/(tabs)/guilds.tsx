@@ -366,7 +366,7 @@ export default function GuildsScreen() {
 					</Text>
 					<Text
 						numberOfLines={1}
-						className="mt-1.5 font-mono text-[10px] tracking-widest text-white/80 uppercase">
+						className="mt-1.5 font-mono text-3xs tracking-widest text-white/80 uppercase">
 						{guild.sector || guild.tagline}
 					</Text>
 				</View>

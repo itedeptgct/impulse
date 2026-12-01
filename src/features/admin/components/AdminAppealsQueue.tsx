@@ -449,7 +449,7 @@ export function AdminAppealsQueue() {
 												color="#000000"
 												strokeWidth={2.4}
 											/>
-											<Text className="font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
+											<Text className="font-bold text-3xs tracking-wider text-muted-foreground uppercase">
 												APPEAL STATEMENT
 											</Text>
 										</View>
@@ -461,7 +461,7 @@ export function AdminAppealsQueue() {
 									{/* Original Public Explanation */}
 									{appeal.action?.public_explanation ? (
 										<View className="border-2 border-border bg-secondary p-3">
-											<Text className="mb-1 font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
+											<Text className="mb-1 font-bold text-3xs tracking-wider text-muted-foreground uppercase">
 												ORIGINAL PUBLIC EXPLANATION
 											</Text>
 											<Text className="font-mono text-xs leading-relaxed text-foreground">
@@ -482,7 +482,7 @@ export function AdminAppealsQueue() {
 													color="#000000"
 													strokeWidth={2.4}
 												/>
-												<Text className="font-bold text-[10px] tracking-wider text-foreground uppercase">
+												<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
 													INTERNAL MOD NOTE
 												</Text>
 											</View>

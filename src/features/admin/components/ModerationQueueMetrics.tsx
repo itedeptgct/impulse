@@ -59,7 +59,7 @@ export function ModerationQueueMetrics({
 				{/* Top 3-column summary strip */}
 				<View className="flex-row">
 					<View className="flex-1 border-r-2 border-border px-3 py-2.5">
-						<Text className="font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
+						<Text className="font-bold text-3xs tracking-wider text-muted-foreground uppercase">
 							OPEN TARGETS
 						</Text>
 						<Text className="mt-0.5 font-display text-2xl text-foreground tabular-nums">
@@ -68,7 +68,7 @@ export function ModerationQueueMetrics({
 					</View>
 
 					<View className="flex-1 border-r-2 border-border px-3 py-2.5">
-						<Text className="font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
+						<Text className="font-bold text-3xs tracking-wider text-muted-foreground uppercase">
 							UNASSIGNED
 						</Text>
 						<Text className="mt-0.5 font-display text-2xl text-foreground tabular-nums">
@@ -77,7 +77,7 @@ export function ModerationQueueMetrics({
 					</View>
 
 					<View className="flex-1 px-3 py-2.5">
-						<Text className="font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
+						<Text className="font-bold text-3xs tracking-wider text-muted-foreground uppercase">
 							&gt;3D AGING
 						</Text>
 						<Text
@@ -101,11 +101,11 @@ export function ModerationQueueMetrics({
 					accessibilityState={{ expanded }}
 					accessibilityLabel="Toggle queue telemetry breakdown"
 					className="flex-row items-center justify-between border-t-2 border-border bg-secondary px-3 py-2 active:bg-card">
-					<Text className="font-bold text-[11px] tracking-wider text-foreground uppercase">
+					<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
 						QUEUE BREAKDOWN · {metrics.totalOpen} OPEN
 					</Text>
 					<View className="flex-row items-center gap-1">
-						<Text className="font-mono text-[11px] text-muted-foreground uppercase">
+						<Text className="font-mono text-2xs text-muted-foreground uppercase">
 							{expanded ? "HIDE" : "DETAILS"}
 						</Text>
 						{expanded ? (
@@ -137,7 +137,7 @@ export function ModerationQueueMetrics({
 									? "flex-1 border-r-2 border-border"
 									: ""
 							}`}>
-							<Text className="font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
+							<Text className="font-bold text-3xs tracking-wider text-muted-foreground uppercase">
 								AGE BUCKETS
 							</Text>
 							<View className="mt-1.5 flex-row flex-wrap gap-x-4 gap-y-1">
@@ -165,7 +165,7 @@ export function ModerationQueueMetrics({
 									? `flex-1 ${!isHouseScoped ? "border-r-2 border-border" : ""}`
 									: "border-t-2 border-border"
 							}`}>
-							<Text className="font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
+							<Text className="font-bold text-3xs tracking-wider text-muted-foreground uppercase">
 								TOP REASONS
 							</Text>
 							{nonZeroReasons.length === 0 ? (
@@ -193,7 +193,7 @@ export function ModerationQueueMetrics({
 										? "flex-1"
 										: "border-t-2 border-border"
 								}`}>
-								<Text className="font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
+								<Text className="font-bold text-3xs tracking-wider text-muted-foreground uppercase">
 									BY HOUSE
 								</Text>
 								<View className="mt-1.5 flex-row flex-wrap gap-x-4 gap-y-1">

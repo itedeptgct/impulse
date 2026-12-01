@@ -1404,7 +1404,7 @@ export default function PostDetailScreen() {
 
 													<View className="flex-row items-center gap-2">
 														<View className="flex-row items-center gap-1">
-															<Text className="font-mono text-[10px] text-muted-foreground">
+															<Text className="font-mono text-3xs text-muted-foreground">
 																{formatRelativeTime(
 																	comment.created_at,
 																)}
@@ -1413,7 +1413,7 @@ export default function PostDetailScreen() {
 																comment.updated_at &&
 																comment.updated_at !==
 																	comment.created_at && (
-																	<Text className="font-mono text-[10px] text-muted-foreground">
+																	<Text className="font-mono text-3xs text-muted-foreground">
 																		(edited)
 																	</Text>
 																)}
@@ -1427,7 +1427,7 @@ export default function PostDetailScreen() {
 																}
 																hitSlop={6}
 																className="border border-border bg-secondary px-1.5 py-0.5 active:opacity-75">
-																<Text className="font-bold text-[10px] text-foreground">
+																<Text className="font-bold text-3xs text-foreground">
 																	{isCollapsed
 																		? `+${hiddenReplyCount}`
 																		: "−"}
@@ -1445,7 +1445,7 @@ export default function PostDetailScreen() {
 															)
 														}
 														className="mt-1.5 self-start border border-border/40 bg-secondary/60 px-2 py-0.5 active:opacity-75">
-														<Text className="font-mono text-[10px] text-muted-foreground">
+														<Text className="font-mono text-3xs text-muted-foreground">
 															Thread collapsed (
 															{hiddenReplyCount}{" "}
 															{hiddenReplyCount ===
@@ -1471,7 +1471,7 @@ export default function PostDetailScreen() {
 																		}
 																		color="#000000"
 																	/>
-																	<Text className="font-bold text-[11px] text-foreground">
+																	<Text className="font-bold text-2xs text-foreground">
 																		@
 																		{
 																			comment.reply_to_username
@@ -1575,7 +1575,7 @@ export default function PostDetailScreen() {
 																			}
 																			color="#000000"
 																		/>
-																		<Text className="font-bold text-[10px] text-foreground uppercase">
+																		<Text className="font-bold text-3xs text-foreground uppercase">
 																			REPLY
 																		</Text>
 																	</Pressable>
@@ -1599,7 +1599,7 @@ export default function PostDetailScreen() {
 																					}
 																					color="#000000"
 																				/>
-																				<Text className="font-bold text-[10px] text-foreground uppercase">
+																				<Text className="font-bold text-3xs text-foreground uppercase">
 																					EDIT
 																				</Text>
 																			</Pressable>
@@ -1618,7 +1618,7 @@ export default function PostDetailScreen() {
 																					}
 																					color="#DC2626"
 																				/>
-																				<Text className="font-bold text-[10px] text-destructive uppercase">
+																				<Text className="font-bold text-3xs text-destructive uppercase">
 																					DELETE
 																				</Text>
 																			</Pressable>
@@ -1646,7 +1646,7 @@ export default function PostDetailScreen() {
 																						2.4
 																					}
 																				/>
-																				<Text className="font-bold text-[10px] text-foreground uppercase">
+																				<Text className="font-bold text-3xs text-foreground uppercase">
 																					REPORT
 																				</Text>
 																			</Pressable>

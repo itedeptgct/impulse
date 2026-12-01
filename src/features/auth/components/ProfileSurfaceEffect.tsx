@@ -169,7 +169,7 @@ function CodeRainColumn({
 								color: isHead ? headColor : accentColor,
 								opacity: charOpacity,
 							}}
-							className="font-code text-[10px] leading-[13px]">
+							className="font-code text-3xs leading-[13px]">
 							{char}
 						</Text>
 					);

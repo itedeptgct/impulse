@@ -62,7 +62,7 @@ const sizeContainerClasses: Record<NeoBadgeSize, string> = {
 };
 
 const sizeTextClasses: Record<NeoBadgeSize, string> = {
-	sm: "text-[10px]",
+	sm: "text-3xs",
 	md: "text-xs",
 };
 

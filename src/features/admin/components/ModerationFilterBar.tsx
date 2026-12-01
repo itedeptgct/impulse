@@ -86,7 +86,7 @@ function FilterChipRow<T extends string>({
 			className={`flex-row items-center gap-2 px-3 py-2 ${
 				isFirst ? "" : "border-t-2 border-border"
 			}`}>
-			<Text className="w-16 shrink-0 font-bold text-[10px] tracking-wider text-muted-foreground uppercase">
+			<Text className="w-16 shrink-0 font-bold text-3xs tracking-wider text-muted-foreground uppercase">
 				{label}
 			</Text>
 			<ScrollView
@@ -111,7 +111,7 @@ function FilterChipRow<T extends string>({
 									: "bg-card active:bg-secondary"
 							}`}>
 							<Text
-								className={`font-bold text-[11px] tracking-wider uppercase ${
+								className={`font-bold text-2xs tracking-wider uppercase ${
 									isActive
 										? "text-primary-foreground"
 										: "text-foreground"

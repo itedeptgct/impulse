@@ -912,29 +912,29 @@ export default function ProfileScreen() {
 								onPress={() => router.push("/legal/terms")}
 								hitSlop={6}
 								className="active:opacity-70">
-								<Text className="font-mono text-[11px] text-muted-foreground uppercase underline">
+								<Text className="font-mono text-2xs text-muted-foreground uppercase underline">
 									Terms of Service
 								</Text>
 							</Pressable>
-							<Text className="font-mono text-[11px] text-muted-foreground">
+							<Text className="font-mono text-2xs text-muted-foreground">
 								•
 							</Text>
 							<Pressable
 								onPress={() => router.push("/legal/privacy")}
 								hitSlop={6}
 								className="active:opacity-70">
-								<Text className="font-mono text-[11px] text-muted-foreground uppercase underline">
+								<Text className="font-mono text-2xs text-muted-foreground uppercase underline">
 									Privacy Policy
 								</Text>
 							</Pressable>
-							<Text className="font-mono text-[11px] text-muted-foreground">
+							<Text className="font-mono text-2xs text-muted-foreground">
 								•
 							</Text>
 							<Pressable
 								onPress={() => router.push("/developers")}
 								hitSlop={6}
 								className="active:opacity-70">
-								<Text className="font-mono text-[11px] text-muted-foreground uppercase underline">
+								<Text className="font-mono text-2xs text-muted-foreground uppercase underline">
 									Developers
 								</Text>
 							</Pressable>

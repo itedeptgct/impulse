@@ -291,7 +291,7 @@ export default function TabsLayout() {
 															) : null}
 														</View>
 														<Text
-															className={`mt-1 font-ndot text-[10px] tracking-wider uppercase ${
+															className={`mt-1 font-ndot text-3xs tracking-wider uppercase ${
 																item.active
 																	? "text-primary-foreground"
 																	: "text-foreground"

@@ -646,7 +646,7 @@ export function AdminVerificationDesk({
 							</NeoBadge>
 						</View>
 
-						<Text className="font-mono text-[11px] text-muted-foreground">
+						<Text className="font-mono text-2xs text-muted-foreground">
 							{currentIntakeMode === "auto_approve"
 								? "Incoming student IDs are automatically approved upon submission."
 								: currentIntakeMode === "auto_reject"
@@ -694,7 +694,7 @@ export function AdminVerificationDesk({
 											: "bg-card active:bg-secondary"
 									}`}>
 									<Text
-										className={`font-bold text-[10px] tracking-wider uppercase ${
+										className={`font-bold text-3xs tracking-wider uppercase ${
 											isActive
 												? activeTextClass
 												: "text-foreground"
@@ -763,7 +763,7 @@ export function AdminVerificationDesk({
 														: "bg-primary/10"
 												}`}>
 												<Text
-													className={`font-mono text-[10px] tabular-nums ${
+													className={`font-mono text-3xs tabular-nums ${
 														isActive
 															? "text-primary-foreground"
 															: "text-foreground"
@@ -1256,7 +1256,7 @@ export function AdminVerificationDesk({
 				]}>
 				{pendingIntakeMode === "auto_reject" ? (
 					<View className="gap-1.5">
-						<Text className="font-bold text-[11px] tracking-wider text-foreground uppercase">
+						<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
 							Auto-Reject Reason
 						</Text>
 						<TextInput
@@ -1345,7 +1345,7 @@ export function AdminVerificationDesk({
 										}
 									}}
 									className="rounded-none border-2 border-border bg-card p-2.5 active:translate-x-px active:translate-y-px">
-									<Text className="font-mono text-[11px] text-foreground">
+									<Text className="font-mono text-2xs text-foreground">
 										{preset}
 									</Text>
 								</Pressable>
@@ -1412,7 +1412,7 @@ export function AdminVerificationDesk({
 									Also permanently delete user accounts
 								</Text>
 								{bulkRejectDeleteAccounts ? (
-									<Text className="mt-1 font-mono text-[11px] leading-relaxed text-destructive">
+									<Text className="mt-1 font-mono text-2xs leading-relaxed text-destructive">
 										WARNING: Sends rejection emails first,
 										then permanently deletes each unverified
 										user account, profile, and stored ID

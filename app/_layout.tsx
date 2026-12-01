@@ -226,7 +226,7 @@ export default function RootLayout() {
 						{supabaseConfigError}
 					</Text>
 					<View className="mt-4 w-full border-t border-border/20 pt-4">
-						<Text className="text-center font-mono text-[11px] leading-relaxed text-muted-foreground">
+						<Text className="text-center font-mono text-2xs leading-relaxed text-muted-foreground">
 							Please add the required variables to your .env file
 							and restart the development server.
 						</Text>

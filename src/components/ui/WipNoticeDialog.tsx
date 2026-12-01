@@ -13,6 +13,8 @@ import { NeoButton } from "./NeoButton";
 export const WIP_NOTICE_STORAGE_KEY = "app_wip_notice_dismissed_v1";
 export const IMPULSE_GITHUB_URL = "https://github.com/itedeptgct/impulse";
 
+let dismissedForSession = false;
+
 interface WipNoticeDialogProps {
 	/** Delay displaying the dialog when another blocking modal (e.g. session expired) is active. */
 	suppressed?: boolean;
@@ -31,7 +33,7 @@ export function WipNoticeDialog({ suppressed = false }: WipNoticeDialogProps) {
 	const appVersion = Constants.expoConfig?.version ?? "1.0.0";
 
 	useEffect(() => {
-		if (suppressed) return;
+		if (suppressed || dismissedForSession) return;
 		let cancelled = false;
 		let showTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -40,15 +42,19 @@ export function WipNoticeDialog({ suppressed = false }: WipNoticeDialogProps) {
 				const dismissed = await AsyncStorage.getItem(
 					WIP_NOTICE_STORAGE_KEY,
 				);
-				if (!cancelled && dismissed !== "true") {
+				if (
+					!cancelled &&
+					!dismissedForSession &&
+					dismissed !== "true"
+				) {
 					showTimer = setTimeout(() => {
-						if (!cancelled) {
+						if (!cancelled && !dismissedForSession) {
 							setVisible(true);
 						}
 					}, 350);
 				}
 			} catch {
-				if (!cancelled) {
+				if (!cancelled && !dismissedForSession) {
 					setVisible(true);
 				}
 			}
@@ -65,6 +71,7 @@ export function WipNoticeDialog({ suppressed = false }: WipNoticeDialogProps) {
 	}, [suppressed]);
 
 	const handleClose = useCallback(async () => {
+		dismissedForSession = true;
 		triggerHaptic();
 		setVisible(false);
 		if (dontShowAgain) {

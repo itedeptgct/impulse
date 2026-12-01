@@ -286,7 +286,7 @@ export default function FeedScreen() {
 									? "VERIFICATION REJECTED"
 									: "VERIFICATION PENDING"}
 							</Text>
-							<Text className="mt-0.5 font-mono text-[11px] leading-relaxed text-muted-foreground">
+							<Text className="mt-0.5 font-mono text-2xs leading-relaxed text-muted-foreground">
 								{isVerificationRejected
 									? verification?.rejection_reason?.trim()
 										? `${verification.rejection_reason.trim()} Tap to resubmit your student ID.`
