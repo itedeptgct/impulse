@@ -1,6 +1,15 @@
+export * from "./KeyboardAvoidingContainer";
+export * from "./KeyboardAwareScrollView";
+export {
+	KeyboardAwareScrollContext,
+	useKeyboardAwareScroll,
+	type KeyboardAwareScrollContextValue,
+	type KeyboardScrollMode,
+} from "@/lib/keyboard";
 export * from "./LinkifiedText";
 export * from "./LinkPreviewCard";
 export { shouldShowLinkPreview } from "@/lib/link-preview";
+export * from "./ModalSurface";
 export * from "./NeoBadge";
 export * from "./NeoButton";
 export * from "./NeoCard";

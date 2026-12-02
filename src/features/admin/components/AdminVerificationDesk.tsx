@@ -1271,6 +1271,7 @@ export function AdminVerificationDesk({
 							placeholderTextColor="#767676"
 							multiline
 							numberOfLines={3}
+							textAlignVertical="top"
 							className="min-h-20 rounded-none border-2 border-border bg-card p-3 font-mono text-xs text-foreground"
 						/>
 						{autoRejectReasonError ? (
@@ -1328,7 +1329,7 @@ export function AdminVerificationDesk({
 					effectiveSelectedIds.length === 1 ? "" : "S"
 				}`}
 				subtitle="Select a preset or write custom feedback sent to each applicant.">
-				<ScrollView
+				<MobileSheet.Body
 					showsVerticalScrollIndicator={false}
 					keyboardShouldPersistTaps="handled"
 					className="max-h-115">
@@ -1364,6 +1365,7 @@ export function AdminVerificationDesk({
 							placeholderTextColor="#767676"
 							multiline
 							numberOfLines={3}
+							textAlignVertical="top"
 							className="min-h-20 rounded-none border-2 border-border bg-card p-3 font-mono text-xs text-foreground"
 						/>
 
@@ -1448,7 +1450,7 @@ export function AdminVerificationDesk({
 							</NeoButton>
 						</View>
 					</View>
-				</ScrollView>
+				</MobileSheet.Body>
 			</MobileSheet>
 
 			{/* Bulk Delete Rejected Accounts Confirmation */}

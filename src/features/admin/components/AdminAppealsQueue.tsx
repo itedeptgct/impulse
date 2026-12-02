@@ -17,7 +17,6 @@ import {
 import { useMemo, useState } from "react";
 import {
 	ActivityIndicator,
-	KeyboardAvoidingView,
 	Platform,
 	Pressable,
 	ScrollView,
@@ -615,126 +614,119 @@ export function AdminAppealsQueue() {
 							}`
 						: undefined
 				}>
-				<KeyboardAvoidingView
-					behavior={Platform.OS === "ios" ? "padding" : undefined}
-					className="flex-1">
-					<MobileSheet.Body
-						keyboardShouldPersistTaps="handled"
-						automaticallyAdjustKeyboardInsets
-						contentContainerStyle={{ paddingBottom: 16 }}>
-						<View className="gap-4 pt-1">
-							{showRestrictionLiftNotice ? (
-								<View className="bg-card shadow-neo-xs">
-									<View className="gap-1.5 overflow-hidden border-2 border-border bg-neo-green/20 p-3">
-										<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-											{targetHasActiveRestriction
-												? "ACTIVE RESTRICTION WILL BE LIFTED"
-												: "RESTRICTION LIFT INCLUDED"}
-										</Text>
-										<Text className="font-mono text-xs leading-relaxed text-foreground">
-											{targetHasActiveRestriction
-												? `Approving this appeal will automatically lift @${
-														reviewTarget?.appeal
-															.appellant
-															?.username ||
-														"student"
-													}'s active posting restriction and record a lift_restriction entry in the audit log.`
-												: "Approving this appeal will automatically clear any remaining posting restriction from this action and log a lift_restriction audit entry."}
-										</Text>
-									</View>
-								</View>
-							) : null}
-
+				<MobileSheet.Body
+					keyboardShouldPersistTaps="handled"
+					contentContainerStyle={{ paddingBottom: 16 }}>
+					<View className="gap-4 pt-1">
+						{showRestrictionLiftNotice ? (
 							<View className="bg-card shadow-neo-xs">
-								<View className="gap-1.5 overflow-hidden border-2 border-border bg-secondary p-3">
+								<View className="gap-1.5 overflow-hidden border-2 border-border bg-neo-green/20 p-3">
 									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-										APPEAL REASON
+										{targetHasActiveRestriction
+											? "ACTIVE RESTRICTION WILL BE LIFTED"
+											: "RESTRICTION LIFT INCLUDED"}
 									</Text>
 									<Text className="font-mono text-xs leading-relaxed text-foreground">
-										{reviewTarget?.appeal.reason}
+										{targetHasActiveRestriction
+											? `Approving this appeal will automatically lift @${
+													reviewTarget?.appeal
+														.appellant?.username ||
+													"student"
+												}'s active posting restriction and record a lift_restriction entry in the audit log.`
+											: "Approving this appeal will automatically clear any remaining posting restriction from this action and log a lift_restriction audit entry."}
 									</Text>
 								</View>
 							</View>
+						) : null}
 
-							<View className="bg-card shadow-neo-sm">
-								<View className="overflow-hidden border-2 border-border bg-card p-3">
-									<Text className="mb-2 font-bold text-xs tracking-wider text-foreground uppercase">
-										REVIEW NOTE (OPTIONAL)
-									</Text>
-									<TextInput
-										value={reviewNote}
-										onChangeText={setReviewNote}
-										placeholder={
-											reviewTarget?.decision ===
-											"approved"
-												? "Explain why this appeal is being approved (optional)..."
-												: "Explain why this appeal is being rejected (optional)..."
-										}
-										placeholderTextColor="rgba(0, 0, 0, 0.45)"
-										multiline
-										maxLength={1000}
-										editable={!reviewMutation.isPending}
-										accessibilityLabel="Optional appeal review note"
-										style={{
-											minHeight: 88,
-											textAlignVertical: "top",
-										}}
-										className="border-2 border-border bg-surface p-3 font-mono text-xs leading-relaxed text-foreground"
+						<View className="bg-card shadow-neo-xs">
+							<View className="gap-1.5 overflow-hidden border-2 border-border bg-secondary p-3">
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									APPEAL REASON
+								</Text>
+								<Text className="font-mono text-xs leading-relaxed text-foreground">
+									{reviewTarget?.appeal.reason}
+								</Text>
+							</View>
+						</View>
+
+						<View className="bg-card shadow-neo-sm">
+							<View className="overflow-hidden border-2 border-border bg-card p-3">
+								<Text className="mb-2 font-bold text-xs tracking-wider text-foreground uppercase">
+									REVIEW NOTE (OPTIONAL)
+								</Text>
+								<TextInput
+									value={reviewNote}
+									onChangeText={setReviewNote}
+									placeholder={
+										reviewTarget?.decision === "approved"
+											? "Explain why this appeal is being approved (optional)..."
+											: "Explain why this appeal is being rejected (optional)..."
+									}
+									placeholderTextColor="rgba(0, 0, 0, 0.45)"
+									multiline
+									maxLength={1000}
+									editable={!reviewMutation.isPending}
+									accessibilityLabel="Optional appeal review note"
+									style={{
+										minHeight: 88,
+										textAlignVertical: "top",
+									}}
+									className="border-2 border-border bg-surface p-3 font-mono text-xs leading-relaxed text-foreground"
+								/>
+								<Text className="mt-1.5 font-mono text-xs text-muted-foreground">
+									Included in the outcome notification sent to
+									the appellant.
+								</Text>
+							</View>
+						</View>
+					</View>
+				</MobileSheet.Body>
+
+				<MobileSheet.Footer className="pt-3 pb-2">
+					<View className="flex-row gap-2">
+						<NeoButton
+							variant="outline"
+							disabled={reviewMutation.isPending}
+							onPress={closeReviewSheet}>
+							CANCEL
+						</NeoButton>
+						<NeoButton
+							variant={
+								reviewTarget?.decision === "approved"
+									? "primary"
+									: "destructive"
+							}
+							className="flex-1"
+							loading={reviewMutation.isPending}
+							disabled={reviewMutation.isPending}
+							textClassName={
+								reviewTarget?.decision === "rejected"
+									? "text-primary-foreground"
+									: undefined
+							}
+							startContent={
+								reviewTarget?.decision === "approved" ? (
+									<CheckCircle2
+										size={15}
+										color="#faf9f5"
+										strokeWidth={2.5}
 									/>
-									<Text className="mt-1.5 font-mono text-xs text-muted-foreground">
-										Included in the outcome notification
-										sent to the appellant.
-									</Text>
-								</View>
-							</View>
-						</View>
-					</MobileSheet.Body>
-
-					<MobileSheet.Footer className="pt-3 pb-2">
-						<View className="flex-row gap-2">
-							<NeoButton
-								variant="outline"
-								disabled={reviewMutation.isPending}
-								onPress={closeReviewSheet}>
-								CANCEL
-							</NeoButton>
-							<NeoButton
-								variant={
-									reviewTarget?.decision === "approved"
-										? "primary"
-										: "destructive"
-								}
-								className="flex-1"
-								loading={reviewMutation.isPending}
-								disabled={reviewMutation.isPending}
-								textClassName={
-									reviewTarget?.decision === "rejected"
-										? "text-primary-foreground"
-										: undefined
-								}
-								startContent={
-									reviewTarget?.decision === "approved" ? (
-										<CheckCircle2
-											size={15}
-											color="#faf9f5"
-											strokeWidth={2.5}
-										/>
-									) : (
-										<XCircle
-											size={15}
-											color="#ffffff"
-											strokeWidth={2.5}
-										/>
-									)
-								}
-								onPress={() => void handleSubmitReview()}>
-								{reviewTarget?.decision === "approved"
-									? "CONFIRM APPROVE"
-									: "CONFIRM REJECT"}
-							</NeoButton>
-						</View>
-					</MobileSheet.Footer>
-				</KeyboardAvoidingView>
+								) : (
+									<XCircle
+										size={15}
+										color="#ffffff"
+										strokeWidth={2.5}
+									/>
+								)
+							}
+							onPress={() => void handleSubmitReview()}>
+							{reviewTarget?.decision === "approved"
+								? "CONFIRM APPROVE"
+								: "CONFIRM REJECT"}
+						</NeoButton>
+					</View>
+				</MobileSheet.Footer>
 			</MobileSheet>
 		</View>
 	);

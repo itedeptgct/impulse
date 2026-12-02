@@ -18,7 +18,7 @@ import {
 	Text,
 	View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { downloadMedia } from "@/features/posts/utils/downloadMedia";
 import {
@@ -426,8 +426,9 @@ export function PostMediaLightboxModal({
 			transparent
 			animationType="fade"
 			statusBarTranslucent
+			navigationBarTranslucent
 			onRequestClose={onClose}>
-			{content}
+			<SafeAreaProvider>{content}</SafeAreaProvider>
 		</Modal>
 	);
 }

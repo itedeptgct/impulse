@@ -1,12 +1,24 @@
+import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ArrowUpRight, Mail } from "lucide-react-native";
-import { useRef } from "react";
-import { Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { useRef, useState } from "react";
+import {
+	Linking,
+	Platform,
+	Pressable,
+	ScrollView,
+	Text,
+	View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MobileTopBar } from "@/components/ui";
-import type { LegalDocument } from "@/features/legal/constants";
+import {
+	type LegalDocument,
+	PRIVACY_POLICY,
+	TERMS_OF_SERVICE,
+} from "@/features/legal/constants";
 
 interface LegalDocumentViewProps {
 	document: LegalDocument;
@@ -52,6 +64,22 @@ export function LegalDocumentView({
 	const scrollRef = useRef<ScrollView>(null);
 	const sectionsTopRef = useRef(0);
 	const sectionOffsetsRef = useRef<Record<string, number>>({});
+	const [selectedTab, setSelectedTab] = useState<"terms" | "privacy">(
+		activeTab,
+	);
+	const [prevActiveTab, setPrevActiveTab] = useState(activeTab);
+
+	if (activeTab !== prevActiveTab) {
+		setPrevActiveTab(activeTab);
+		setSelectedTab(activeTab);
+	}
+
+	const activeDocument =
+		selectedTab === activeTab
+			? document
+			: selectedTab === "terms"
+				? TERMS_OF_SERVICE
+				: PRIVACY_POLICY;
 
 	const handleBack = () => {
 		if (router.canGoBack()) {
@@ -59,6 +87,24 @@ export function LegalDocumentView({
 		} else {
 			router.replace("/(tabs)");
 		}
+	};
+
+	const handleSwitchTab = (nextTab: "terms" | "privacy") => {
+		if (nextTab === selectedTab) return;
+		if (Platform.OS !== "web") {
+			Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+				() => {},
+			);
+		}
+		sectionOffsetsRef.current = {};
+		scrollRef.current?.scrollTo({ y: 0, animated: false });
+		if (Platform.OS === "web") {
+			router.replace(
+				nextTab === "terms" ? "/legal/terms" : "/legal/privacy",
+			);
+			return;
+		}
+		setSelectedTab(nextTab);
 	};
 
 	const handleJumpToSection = (sectionId: string) => {
@@ -71,7 +117,7 @@ export function LegalDocumentView({
 		}
 	};
 
-	const isTerms = activeTab === "terms";
+	const isTerms = selectedTab === "terms";
 
 	return (
 		<View className="flex-1 bg-background">
@@ -88,9 +134,7 @@ export function LegalDocumentView({
 					<Pressable
 						accessibilityRole="tab"
 						accessibilityState={{ selected: isTerms }}
-						onPress={() => {
-							if (!isTerms) router.replace("/legal/terms");
-						}}
+						onPress={() => handleSwitchTab("terms")}
 						className={`min-h-10 flex-1 items-center justify-center border-r-2 border-border py-2 ${
 							isTerms ? "bg-primary" : "bg-surface"
 						}`}>
@@ -107,9 +151,7 @@ export function LegalDocumentView({
 					<Pressable
 						accessibilityRole="tab"
 						accessibilityState={{ selected: !isTerms }}
-						onPress={() => {
-							if (isTerms) router.replace("/legal/privacy");
-						}}
+						onPress={() => handleSwitchTab("privacy")}
 						className={`min-h-10 flex-1 items-center justify-center py-2 ${
 							!isTerms ? "bg-primary" : "bg-surface"
 						}`}>
@@ -130,7 +172,7 @@ export function LegalDocumentView({
 				className="flex-1"
 				contentContainerStyle={{
 					paddingTop: 20,
-					paddingBottom: Math.max(insets.bottom, 20) + 32,
+					paddingBottom: insets.bottom + 32,
 					paddingHorizontal: 20,
 					maxWidth: 672,
 					width: "100%",
@@ -139,22 +181,22 @@ export function LegalDocumentView({
 				showsVerticalScrollIndicator={false}>
 				<View className="pb-6">
 					<Text className="font-display text-4xl leading-none tracking-tight text-foreground uppercase">
-						{document.title}
+						{activeDocument.title}
 					</Text>
 
 					<View className="mt-3 flex-row flex-wrap items-center gap-2">
 						<View className="border-2 border-border bg-surface px-2.5 py-1">
 							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-								{document.version}
+								{activeDocument.version}
 							</Text>
 						</View>
 						<Text className="font-mono text-xs text-muted-foreground uppercase">
-							UPDATED {document.lastUpdated}
+							UPDATED {activeDocument.lastUpdated}
 						</Text>
 					</View>
 
 					<Text className="mt-3 font-mono text-sm leading-relaxed text-muted-foreground">
-						{document.subtitle}
+						{activeDocument.subtitle}
 					</Text>
 				</View>
 
@@ -163,7 +205,7 @@ export function LegalDocumentView({
 						SECTIONS
 					</Text>
 					<View className="gap-1.5">
-						{document.sections.map((section) => (
+						{activeDocument.sections.map((section) => (
 							<Pressable
 								key={section.id}
 								accessibilityRole="button"
@@ -186,7 +228,7 @@ export function LegalDocumentView({
 					onLayout={(e) => {
 						sectionsTopRef.current = e.nativeEvent.layout.y;
 					}}>
-					{document.sections.map((section) => (
+					{activeDocument.sections.map((section) => (
 						<View
 							key={section.id}
 							onLayout={(e) => {

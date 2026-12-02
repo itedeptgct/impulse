@@ -12,14 +12,7 @@ import {
 	XCircle,
 } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
-import {
-	KeyboardAvoidingView,
-	Platform,
-	Pressable,
-	Text,
-	TextInput,
-	View,
-} from "react-native";
+import { Platform, Pressable, Text, TextInput, View } from "react-native";
 
 import { MobileSheet, NeoButton } from "@/components/ui";
 import { GuildBadge } from "@/features/guilds/components/GuildBadge";
@@ -245,12 +238,9 @@ function ModerationDecisionForm({
 	const submitButtonVariant = isPurgeSelected ? "destructive" : "primary";
 
 	return (
-		<KeyboardAvoidingView
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-			className="flex-1">
+		<>
 			<MobileSheet.Body
 				keyboardShouldPersistTaps="handled"
-				automaticallyAdjustKeyboardInsets
 				contentContainerStyle={{ paddingBottom: 20 }}>
 				<View className="gap-4 pt-1">
 					{/* Target Report Summary */}
@@ -684,7 +674,7 @@ function ModerationDecisionForm({
 					</NeoButton>
 				</View>
 			</MobileSheet.Footer>
-		</KeyboardAvoidingView>
+		</>
 	);
 }
 

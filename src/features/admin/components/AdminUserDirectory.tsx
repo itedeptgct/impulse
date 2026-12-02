@@ -19,15 +19,7 @@ import {
 	XCircle,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import {
-	KeyboardAvoidingView,
-	Platform,
-	Pressable,
-	ScrollView,
-	Text,
-	TextInput,
-	View,
-} from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import {
 	MobileAlertSheet,
@@ -834,133 +826,124 @@ export function AdminUserDirectory({
 						? `@${restrictTarget.username || "student"}`
 						: undefined
 				}>
-				<KeyboardAvoidingView
-					behavior={Platform.OS === "ios" ? "padding" : undefined}
-					className="flex-1">
-					<MobileSheet.Body
-						keyboardShouldPersistTaps="handled"
-						automaticallyAdjustKeyboardInsets
-						contentContainerStyle={{ paddingBottom: 16 }}>
-						<View className="gap-4 pt-1">
-							<View className="gap-2">
-								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-									RESTRICTION DURATION
-								</Text>
-								<View className="flex-row gap-2">
-									{RESTRICTION_DURATIONS.map((opt) => {
-										const isSelected =
-											restrictDuration === opt.value;
-										return (
-											<Pressable
-												key={opt.value}
-												accessibilityRole="button"
-												accessibilityLabel={`Select ${opt.label} restriction`}
-												disabled={
-													restrictUserMutation.isPending
-												}
-												onPress={() =>
-													setRestrictDuration(
-														opt.value,
-													)
-												}
-												className={`flex-1 border-2 p-3 ${
-													isSelected
-														? "border-destructive bg-destructive/10 shadow-neo-xs"
-														: "border-border bg-card"
-												}`}>
-												<Text className="font-bold text-sm text-foreground">
-													{opt.label}
-												</Text>
-												<Text className="mt-0.5 font-mono text-2xs text-muted-foreground">
-													{opt.desc}
-												</Text>
-											</Pressable>
-										);
-									})}
-								</View>
-							</View>
-
-							<View className="bg-card shadow-neo-sm">
-								<View className="overflow-hidden border-2 border-border bg-card p-3">
-									<Text className="mb-2 font-bold text-xs tracking-wider text-foreground uppercase">
-										REASON (REQUIRED)
-									</Text>
-									<TextInput
-										value={restrictReason}
-										onChangeText={(text) => {
-											setRestrictReason(text);
-											if (restrictError) {
-												setRestrictError(null);
+				<MobileSheet.Body
+					keyboardShouldPersistTaps="handled"
+					contentContainerStyle={{ paddingBottom: 16 }}>
+					<View className="gap-4 pt-1">
+						<View className="gap-2">
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								RESTRICTION DURATION
+							</Text>
+							<View className="flex-row gap-2">
+								{RESTRICTION_DURATIONS.map((opt) => {
+									const isSelected =
+										restrictDuration === opt.value;
+									return (
+										<Pressable
+											key={opt.value}
+											accessibilityRole="button"
+											accessibilityLabel={`Select ${opt.label} restriction`}
+											disabled={
+												restrictUserMutation.isPending
 											}
-										}}
-										placeholder="Explain why this student's posting privileges are being restricted..."
-										placeholderTextColor="rgba(0, 0, 0, 0.45)"
-										multiline
-										maxLength={500}
-										editable={
-											!restrictUserMutation.isPending
-										}
-										accessibilityLabel="Restriction reason"
-										style={{
-											minHeight: 88,
-											textAlignVertical: "top",
-										}}
-										className="border-2 border-border bg-surface p-3 font-mono text-xs leading-relaxed text-foreground"
-									/>
-									<Text className="mt-1.5 font-mono text-xs text-muted-foreground">
-										Recorded in the moderation audit log and
-										shared in the user notification.
-									</Text>
-								</View>
+											onPress={() =>
+												setRestrictDuration(opt.value)
+											}
+											className={`flex-1 border-2 p-3 ${
+												isSelected
+													? "border-destructive bg-destructive/10 shadow-neo-xs"
+													: "border-border bg-card"
+											}`}>
+											<Text className="font-bold text-sm text-foreground">
+												{opt.label}
+											</Text>
+											<Text className="mt-0.5 font-mono text-2xs text-muted-foreground">
+												{opt.desc}
+											</Text>
+										</Pressable>
+									);
+								})}
 							</View>
-
-							{restrictError && (
-								<View className="flex-row items-center gap-2 border-2 border-destructive bg-destructive/10 p-2.5">
-									<AlertTriangle
-										size={16}
-										color="#ff2a00"
-										strokeWidth={2.5}
-									/>
-									<Text className="flex-1 font-mono text-xs text-destructive">
-										{restrictError}
-									</Text>
-								</View>
-							)}
 						</View>
-					</MobileSheet.Body>
 
-					<MobileSheet.Footer className="pt-3 pb-2">
-						<View className="flex-row gap-2">
-							<NeoButton
-								variant="outline"
-								disabled={restrictUserMutation.isPending}
-								onPress={handleCloseRestrictSheet}>
-								CANCEL
-							</NeoButton>
-							<NeoButton
-								variant="destructive"
-								className="flex-1"
-								loading={restrictUserMutation.isPending}
-								disabled={
-									restrictUserMutation.isPending ||
-									!restrictReason.trim()
-								}
-								textClassName="font-bold text-primary-foreground"
-								startContent={
-									<Lock
-										size={14}
-										color="#ffffff"
-										strokeWidth={2.5}
-									/>
-								}
-								onPress={() => void handleConfirmRestrict()}>
-								{restrictDuration === "24h"
-									? "RESTRICT 24 HOURS"
-									: "RESTRICT 7 DAYS"}
-							</NeoButton>
+						<View className="bg-card shadow-neo-sm">
+							<View className="overflow-hidden border-2 border-border bg-card p-3">
+								<Text className="mb-2 font-bold text-xs tracking-wider text-foreground uppercase">
+									REASON (REQUIRED)
+								</Text>
+								<TextInput
+									value={restrictReason}
+									onChangeText={(text) => {
+										setRestrictReason(text);
+										if (restrictError) {
+											setRestrictError(null);
+										}
+									}}
+									placeholder="Explain why this student's posting privileges are being restricted..."
+									placeholderTextColor="rgba(0, 0, 0, 0.45)"
+									multiline
+									maxLength={500}
+									editable={!restrictUserMutation.isPending}
+									accessibilityLabel="Restriction reason"
+									style={{
+										minHeight: 88,
+										textAlignVertical: "top",
+									}}
+									className="border-2 border-border bg-surface p-3 font-mono text-xs leading-relaxed text-foreground"
+								/>
+								<Text className="mt-1.5 font-mono text-xs text-muted-foreground">
+									Recorded in the moderation audit log and
+									shared in the user notification.
+								</Text>
+							</View>
 						</View>
-					</MobileSheet.Footer>
-				</KeyboardAvoidingView>
+
+						{restrictError && (
+							<View className="flex-row items-center gap-2 border-2 border-destructive bg-destructive/10 p-2.5">
+								<AlertTriangle
+									size={16}
+									color="#ff2a00"
+									strokeWidth={2.5}
+								/>
+								<Text className="flex-1 font-mono text-xs text-destructive">
+									{restrictError}
+								</Text>
+							</View>
+						)}
+					</View>
+				</MobileSheet.Body>
+
+				<MobileSheet.Footer className="pt-3 pb-2">
+					<View className="flex-row gap-2">
+						<NeoButton
+							variant="outline"
+							disabled={restrictUserMutation.isPending}
+							onPress={handleCloseRestrictSheet}>
+							CANCEL
+						</NeoButton>
+						<NeoButton
+							variant="destructive"
+							className="flex-1"
+							loading={restrictUserMutation.isPending}
+							disabled={
+								restrictUserMutation.isPending ||
+								!restrictReason.trim()
+							}
+							textClassName="font-bold text-primary-foreground"
+							startContent={
+								<Lock
+									size={14}
+									color="#ffffff"
+									strokeWidth={2.5}
+								/>
+							}
+							onPress={() => void handleConfirmRestrict()}>
+							{restrictDuration === "24h"
+								? "RESTRICT 24 HOURS"
+								: "RESTRICT 7 DAYS"}
+						</NeoButton>
+					</View>
+				</MobileSheet.Footer>
 			</MobileSheet>
 
 			<MobileAlertSheet

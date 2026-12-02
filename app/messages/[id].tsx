@@ -19,8 +19,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	FlatList,
-	KeyboardAvoidingView,
-	Platform,
 	Pressable,
 	Text,
 	TextInput,
@@ -28,7 +26,12 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { MobileSheet, NeoButton, NetworkErrorCard } from "@/components/ui";
+import {
+	KeyboardAvoidingContainer,
+	MobileSheet,
+	NeoButton,
+	NetworkErrorCard,
+} from "@/components/ui";
 import {
 	applyReactionToggle,
 	editMessage,
@@ -919,9 +922,7 @@ export default function ChatThreadScreen() {
 			: otherLastSeen || "OFFLINE";
 
 	return (
-		<KeyboardAvoidingView
-			behavior={Platform.OS === "ios" ? "padding" : "height"}
-			className="flex-1 bg-background">
+		<KeyboardAvoidingContainer className="flex-1 bg-background">
 			<StatusBar style="dark" />
 
 			<View
@@ -1381,16 +1382,19 @@ export default function ChatThreadScreen() {
 				open={editSheetOpen}
 				onOpenChange={setEditSheetOpen}
 				title="EDIT MESSAGE">
-				<View className="gap-4 pb-4">
+				<MobileSheet.Body className="pb-4">
 					<TextInput
 						value={editDraft}
 						onChangeText={setEditDraft}
 						multiline
 						autoFocus
+						textAlignVertical="top"
 						placeholder="Update message..."
 						placeholderTextColor="rgba(0, 0, 0, 0.45)"
 						className="min-h-28 border-2 border-border bg-surface p-3.5 font-mono text-[13px] leading-5 text-foreground"
 					/>
+				</MobileSheet.Body>
+				<MobileSheet.Footer className="border-t-2 border-border pt-3 pb-1">
 					<View className="flex-row gap-3">
 						<NeoButton
 							variant="outline"
@@ -1409,7 +1413,7 @@ export default function ChatThreadScreen() {
 							SAVE CHANGES
 						</NeoButton>
 					</View>
-				</View>
+				</MobileSheet.Footer>
 			</MobileSheet>
 
 			<PostMediaLightboxModal
@@ -1418,6 +1422,6 @@ export default function ChatThreadScreen() {
 				initialIndex={lightboxState?.index ?? 0}
 				onClose={() => setLightboxState(null)}
 			/>
-		</KeyboardAvoidingView>
+		</KeyboardAvoidingContainer>
 	);
 }

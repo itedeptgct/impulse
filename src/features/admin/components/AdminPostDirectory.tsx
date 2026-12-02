@@ -23,7 +23,6 @@ import {
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import {
-	KeyboardAvoidingView,
 	Platform,
 	Pressable,
 	ScrollView,
@@ -954,112 +953,104 @@ export function AdminPostDirectory() {
 				subtitle={`${selectedPosts.length} POST${
 					selectedPosts.length === 1 ? "" : "S"
 				} SELECTED`}>
-				<KeyboardAvoidingView
-					behavior={Platform.OS === "ios" ? "padding" : undefined}
-					className="flex-1">
-					<MobileSheet.Body
-						keyboardShouldPersistTaps="handled"
-						automaticallyAdjustKeyboardInsets
-						contentContainerStyle={{ paddingBottom: 16 }}>
-						<View className="gap-4 pt-1">
-							<View className="bg-card shadow-neo-xs">
-								<View className="gap-1.5 overflow-hidden border-2 border-destructive bg-destructive/10 p-3">
-									<Text className="font-bold text-xs tracking-wider text-destructive uppercase">
-										PERMANENT DELETION WARNING
-									</Text>
-									<Text className="font-mono text-xs leading-relaxed text-foreground">
-										This will permanently delete{" "}
-										{selectedPosts.length} selected post
-										{selectedPosts.length === 1
-											? ""
-											: "s"}{" "}
-										and record each removal in the
-										moderation audit log. This action cannot
-										be undone.
-									</Text>
-								</View>
+				<MobileSheet.Body
+					keyboardShouldPersistTaps="handled"
+					contentContainerStyle={{ paddingBottom: 16 }}>
+					<View className="gap-4 pt-1">
+						<View className="bg-card shadow-neo-xs">
+							<View className="gap-1.5 overflow-hidden border-2 border-destructive bg-destructive/10 p-3">
+								<Text className="font-bold text-xs tracking-wider text-destructive uppercase">
+									PERMANENT DELETION WARNING
+								</Text>
+								<Text className="font-mono text-xs leading-relaxed text-foreground">
+									This will permanently delete{" "}
+									{selectedPosts.length} selected post
+									{selectedPosts.length === 1 ? "" : "s"} and
+									record each removal in the moderation audit
+									log. This action cannot be undone.
+								</Text>
 							</View>
+						</View>
 
-							{/* Internal Audit Note — Staff Only */}
-							<View className="bg-card shadow-neo-sm">
-								<View className="overflow-hidden border-2 border-border bg-card p-3">
-									<View className="mb-2 flex-row items-center justify-between gap-2">
-										<View className="flex-1 flex-row items-center gap-1.5">
-											<Lock
-												size={14}
-												color="#000000"
-												strokeWidth={2.5}
-											/>
-											<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-												INTERNAL MOD NOTE — STAFF ONLY
-											</Text>
-										</View>
-										<View className="border border-border bg-neo-yellow px-1.5 py-0.5">
-											<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
-												PRIVATE
-											</Text>
-										</View>
+						{/* Internal Audit Note — Staff Only */}
+						<View className="bg-card shadow-neo-sm">
+							<View className="overflow-hidden border-2 border-border bg-card p-3">
+								<View className="mb-2 flex-row items-center justify-between gap-2">
+									<View className="flex-1 flex-row items-center gap-1.5">
+										<Lock
+											size={14}
+											color="#000000"
+											strokeWidth={2.5}
+										/>
+										<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+											INTERNAL MOD NOTE — STAFF ONLY
+										</Text>
 									</View>
-
-									<TextInput
-										value={bulkNote}
-										onChangeText={setBulkNote}
-										placeholder="Add internal audit context for this bulk deletion (optional)..."
-										placeholderTextColor="rgba(0, 0, 0, 0.45)"
-										multiline
-										maxLength={1000}
-										editable={
-											!bulkDeletePostsMutation.isPending
-										}
-										accessibilityLabel="Internal moderator note, staff only"
-										style={{
-											minHeight: 84,
-											textAlignVertical: "top",
-										}}
-										className="border-2 border-border bg-surface p-3 font-mono text-xs leading-relaxed text-foreground"
-									/>
-
-									<Text className="mt-1.5 font-mono text-2xs text-muted-foreground">
-										Never sent to post authors. Visible only
-										to moderation staff in the audit log.
-									</Text>
+									<View className="border border-border bg-neo-yellow px-1.5 py-0.5">
+										<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+											PRIVATE
+										</Text>
+									</View>
 								</View>
+
+								<TextInput
+									value={bulkNote}
+									onChangeText={setBulkNote}
+									placeholder="Add internal audit context for this bulk deletion (optional)..."
+									placeholderTextColor="rgba(0, 0, 0, 0.45)"
+									multiline
+									maxLength={1000}
+									editable={
+										!bulkDeletePostsMutation.isPending
+									}
+									accessibilityLabel="Internal moderator note, staff only"
+									style={{
+										minHeight: 84,
+										textAlignVertical: "top",
+									}}
+									className="border-2 border-border bg-surface p-3 font-mono text-xs leading-relaxed text-foreground"
+								/>
+
+								<Text className="mt-1.5 font-mono text-2xs text-muted-foreground">
+									Never sent to post authors. Visible only to
+									moderation staff in the audit log.
+								</Text>
 							</View>
 						</View>
-					</MobileSheet.Body>
+					</View>
+				</MobileSheet.Body>
 
-					<MobileSheet.Footer className="pt-3 pb-2">
-						<View className="flex-row gap-2">
-							<NeoButton
-								variant="outline"
-								disabled={bulkDeletePostsMutation.isPending}
-								onPress={() => setBulkConfirmOpen(false)}>
-								CANCEL
-							</NeoButton>
-							<NeoButton
-								variant="destructive"
-								className="flex-1"
-								loading={bulkDeletePostsMutation.isPending}
-								disabled={
-									bulkDeletePostsMutation.isPending ||
-									selectedPosts.length === 0
-								}
-								textClassName="text-primary-foreground font-bold"
-								startContent={
-									<Trash2
-										size={15}
-										color="#ffffff"
-										strokeWidth={2.5}
-									/>
-								}
-								onPress={() => void handleConfirmBulkDelete()}>
-								{`DELETE ${selectedPosts.length} POST${
-									selectedPosts.length === 1 ? "" : "S"
-								}`}
-							</NeoButton>
-						</View>
-					</MobileSheet.Footer>
-				</KeyboardAvoidingView>
+				<MobileSheet.Footer className="pt-3 pb-2">
+					<View className="flex-row gap-2">
+						<NeoButton
+							variant="outline"
+							disabled={bulkDeletePostsMutation.isPending}
+							onPress={() => setBulkConfirmOpen(false)}>
+							CANCEL
+						</NeoButton>
+						<NeoButton
+							variant="destructive"
+							className="flex-1"
+							loading={bulkDeletePostsMutation.isPending}
+							disabled={
+								bulkDeletePostsMutation.isPending ||
+								selectedPosts.length === 0
+							}
+							textClassName="text-primary-foreground font-bold"
+							startContent={
+								<Trash2
+									size={15}
+									color="#ffffff"
+									strokeWidth={2.5}
+								/>
+							}
+							onPress={() => void handleConfirmBulkDelete()}>
+							{`DELETE ${selectedPosts.length} POST${
+								selectedPosts.length === 1 ? "" : "S"
+							}`}
+						</NeoButton>
+					</View>
+				</MobileSheet.Footer>
 			</MobileSheet>
 		</View>
 	);

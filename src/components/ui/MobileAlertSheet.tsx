@@ -6,7 +6,10 @@ import {
 } from "lucide-react-native";
 import { BottomSheet } from "panelui-native";
 import React from "react";
-import { Text, View } from "react-native";
+import { Platform, Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { computeKeyboardOverlap, useKeyboardState } from "@/lib/keyboard";
 
 import { NeoButton } from "./NeoButton";
 
@@ -38,6 +41,35 @@ export function MobileAlertSheet({
 	actions,
 	children,
 }: MobileAlertSheetProps) {
+	const insets = useSafeAreaInsets();
+	const { height: windowHeight } = useWindowDimensions();
+	const keyboard = useKeyboardState(open);
+
+	const keyboardOverlap =
+		open && Platform.OS !== "web" && keyboard.isVisible
+			? computeKeyboardOverlap({
+					containerBottomY: windowHeight,
+					keyboardScreenY: keyboard.screenY,
+					keyboardHeight: keyboard.height,
+				})
+			: 0;
+
+	const visibleBottomY =
+		keyboard.screenY > 0
+			? keyboard.screenY
+			: windowHeight - keyboardOverlap;
+
+	const contentStyle =
+		open && keyboard.isVisible
+			? {
+					marginBottom: keyboardOverlap,
+					paddingBottom: 16,
+					maxHeight: Math.max(220, visibleBottomY - insets.top - 16),
+				}
+			: {
+					paddingBottom: insets.bottom + 20,
+				};
+
 	const defaultIcon = () => {
 		if (icon) return icon;
 		switch (type) {
@@ -94,6 +126,7 @@ export function MobileAlertSheet({
 				size="auto"
 				showClose={false}
 				showGrabber={true}
+				style={contentStyle}
 				className="w-full self-center rounded-none border-x-2 border-t-2 border-border bg-background p-5 shadow-neo-lg md:max-w-lg">
 				<View className="mb-4 flex-row items-start gap-3.5">
 					<View

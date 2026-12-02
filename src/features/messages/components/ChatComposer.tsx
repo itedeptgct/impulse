@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MentionAutocomplete } from "@/features/posts/components/MentionAutocomplete";
+import { useKeyboardState } from "@/lib/keyboard";
 import {
 	validateBatchFileSizes,
 	validateUploadFileSize,
@@ -61,6 +62,7 @@ export function ChatComposer({
 	disabled = false,
 }: ChatComposerProps) {
 	const insets = useSafeAreaInsets();
+	const { isVisible: isKeyboardVisible } = useKeyboardState();
 	const [localText, setLocalText] = useState("");
 	const [textCursor, setTextCursor] = useState<number | undefined>(undefined);
 	const storeDraft = useMessagesStore((s) =>
@@ -234,7 +236,9 @@ export function ChatComposer({
 
 	return (
 		<View
-			style={{ paddingBottom: Math.max(insets.bottom, 10) }}
+			style={{
+				paddingBottom: isKeyboardVisible ? 10 : insets.bottom + 10,
+			}}
 			className="border-t-2 border-border bg-card px-3 pt-2.5">
 			{replyingTo ? (
 				<View className="mb-2.5 flex-row items-center justify-between border-2 border-border bg-surface px-3 py-2">

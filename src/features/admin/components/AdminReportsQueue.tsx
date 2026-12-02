@@ -14,7 +14,6 @@ import {
 import { useMemo, useState } from "react";
 import {
 	ActivityIndicator,
-	KeyboardAvoidingView,
 	Platform,
 	Pressable,
 	Text,
@@ -850,112 +849,104 @@ export function AdminReportsQueue() {
 				} · ${selectedReportIds.length} OPEN REPORT${
 					selectedReportIds.length === 1 ? "" : "S"
 				}`}>
-				<KeyboardAvoidingView
-					behavior={Platform.OS === "ios" ? "padding" : undefined}
-					className="flex-1">
-					<MobileSheet.Body
-						keyboardShouldPersistTaps="handled"
-						automaticallyAdjustKeyboardInsets
-						contentContainerStyle={{ paddingBottom: 16 }}>
-						<View className="gap-4 pt-1">
-							<View className="bg-card shadow-neo-xs">
-								<View className="gap-1.5 overflow-hidden border-2 border-border bg-secondary p-3">
-									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-										CONFIRM BULK DISMISSAL
-									</Text>
-									<Text className="font-mono text-xs leading-relaxed text-foreground">
-										This will dismiss{" "}
-										{selectedReportIds.length} open report
-										{selectedReportIds.length === 1
-											? ""
-											: "s"}{" "}
-										across {selectedGroups.length} target
-										{selectedGroups.length === 1 ? "" : "s"}
-										, log each decision in the moderation
-										audit trail, and notify reporters.
-									</Text>
-								</View>
+				<MobileSheet.Body
+					keyboardShouldPersistTaps="handled"
+					contentContainerStyle={{ paddingBottom: 16 }}>
+					<View className="gap-4 pt-1">
+						<View className="bg-card shadow-neo-xs">
+							<View className="gap-1.5 overflow-hidden border-2 border-border bg-secondary p-3">
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									CONFIRM BULK DISMISSAL
+								</Text>
+								<Text className="font-mono text-xs leading-relaxed text-foreground">
+									This will dismiss {selectedReportIds.length}{" "}
+									open report
+									{selectedReportIds.length === 1
+										? ""
+										: "s"}{" "}
+									across {selectedGroups.length} target
+									{selectedGroups.length === 1 ? "" : "s"},
+									log each decision in the moderation audit
+									trail, and notify reporters.
+								</Text>
 							</View>
+						</View>
 
-							{/* Internal Audit Note — Staff Only */}
-							<View className="bg-card shadow-neo-sm">
-								<View className="overflow-hidden border-2 border-border bg-card p-3">
-									<View className="mb-2 flex-row items-center justify-between gap-2">
-										<View className="flex-1 flex-row items-center gap-1.5">
-											<Lock
-												size={14}
-												color="#000000"
-												strokeWidth={2.5}
-											/>
-											<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-												INTERNAL MOD NOTE — STAFF ONLY
-											</Text>
-										</View>
-										<View className="border border-border bg-neo-yellow px-1.5 py-0.5">
-											<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
-												PRIVATE
-											</Text>
-										</View>
+						{/* Internal Audit Note — Staff Only */}
+						<View className="bg-card shadow-neo-sm">
+							<View className="overflow-hidden border-2 border-border bg-card p-3">
+								<View className="mb-2 flex-row items-center justify-between gap-2">
+									<View className="flex-1 flex-row items-center gap-1.5">
+										<Lock
+											size={14}
+											color="#000000"
+											strokeWidth={2.5}
+										/>
+										<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+											INTERNAL MOD NOTE — STAFF ONLY
+										</Text>
 									</View>
-
-									<TextInput
-										value={bulkNote}
-										onChangeText={setBulkNote}
-										placeholder="Add internal audit context for this bulk dismissal (optional)..."
-										placeholderTextColor="rgba(0, 0, 0, 0.45)"
-										multiline
-										maxLength={1000}
-										editable={
-											!bulkDismissMutation.isPending
-										}
-										accessibilityLabel="Internal moderator note, staff only"
-										style={{
-											minHeight: 84,
-											textAlignVertical: "top",
-										}}
-										className="border-2 border-border bg-surface p-3 font-mono text-xs leading-relaxed text-foreground"
-									/>
-
-									<Text className="mt-1.5 font-mono text-2xs text-muted-foreground">
-										Never sent to reporters or reported
-										authors. Visible only to moderation
-										staff.
-									</Text>
+									<View className="border border-border bg-neo-yellow px-1.5 py-0.5">
+										<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+											PRIVATE
+										</Text>
+									</View>
 								</View>
+
+								<TextInput
+									value={bulkNote}
+									onChangeText={setBulkNote}
+									placeholder="Add internal audit context for this bulk dismissal (optional)..."
+									placeholderTextColor="rgba(0, 0, 0, 0.45)"
+									multiline
+									maxLength={1000}
+									editable={!bulkDismissMutation.isPending}
+									accessibilityLabel="Internal moderator note, staff only"
+									style={{
+										minHeight: 84,
+										textAlignVertical: "top",
+									}}
+									className="border-2 border-border bg-surface p-3 font-mono text-xs leading-relaxed text-foreground"
+								/>
+
+								<Text className="mt-1.5 font-mono text-2xs text-muted-foreground">
+									Never sent to reporters or reported authors.
+									Visible only to moderation staff.
+								</Text>
 							</View>
 						</View>
-					</MobileSheet.Body>
+					</View>
+				</MobileSheet.Body>
 
-					<MobileSheet.Footer className="pt-3 pb-2">
-						<View className="flex-row gap-2">
-							<NeoButton
-								variant="outline"
-								disabled={bulkDismissMutation.isPending}
-								onPress={() => setBulkConfirmOpen(false)}>
-								CANCEL
-							</NeoButton>
-							<NeoButton
-								variant="primary"
-								className="flex-1"
-								loading={bulkDismissMutation.isPending}
-								disabled={
-									bulkDismissMutation.isPending ||
-									selectedReportIds.length === 0
-								}
-								startContent={
-									<XCircle
-										size={15}
-										color="#faf9f5"
-										strokeWidth={2.5}
-									/>
-								}
-								onPress={() => void handleConfirmBulkDismiss()}>
-								DISMISS {selectedReportIds.length} REPORT
-								{selectedReportIds.length === 1 ? "" : "S"}
-							</NeoButton>
-						</View>
-					</MobileSheet.Footer>
-				</KeyboardAvoidingView>
+				<MobileSheet.Footer className="pt-3 pb-2">
+					<View className="flex-row gap-2">
+						<NeoButton
+							variant="outline"
+							disabled={bulkDismissMutation.isPending}
+							onPress={() => setBulkConfirmOpen(false)}>
+							CANCEL
+						</NeoButton>
+						<NeoButton
+							variant="primary"
+							className="flex-1"
+							loading={bulkDismissMutation.isPending}
+							disabled={
+								bulkDismissMutation.isPending ||
+								selectedReportIds.length === 0
+							}
+							startContent={
+								<XCircle
+									size={15}
+									color="#faf9f5"
+									strokeWidth={2.5}
+								/>
+							}
+							onPress={() => void handleConfirmBulkDismiss()}>
+							DISMISS {selectedReportIds.length} REPORT
+							{selectedReportIds.length === 1 ? "" : "S"}
+						</NeoButton>
+					</View>
+				</MobileSheet.Footer>
 			</MobileSheet>
 		</View>
 	);

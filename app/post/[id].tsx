@@ -28,11 +28,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Keyboard,
-	KeyboardAvoidingView,
 	Platform,
 	Pressable,
 	RefreshControl,
-	ScrollView,
+	type ScrollView,
 	Text,
 	TextInput,
 	View,
@@ -40,6 +39,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
+	KeyboardAvoidingContainer,
+	KeyboardAwareScrollView,
 	LinkifiedText,
 	LinkPreviewList,
 	MobileAlertSheet,
@@ -770,8 +771,7 @@ export default function PostDetailScreen() {
 	const guildMeta = guildId ? GUILD_META[guildId] : undefined;
 
 	return (
-		<KeyboardAvoidingView
-			behavior={Platform.OS === "ios" ? "padding" : "height"}
+		<KeyboardAvoidingContainer
 			style={{ flex: 1, backgroundColor: "#faf9f5" }}
 			className="flex-1 bg-background">
 			<StatusBar style="dark" />
@@ -841,8 +841,9 @@ export default function PostDetailScreen() {
 				</View>
 			) : post ? (
 				<View style={{ flex: 1 }} className="flex-1">
-					<ScrollView
+					<KeyboardAwareScrollView
 						ref={scrollViewRef}
+						avoidKeyboard={false}
 						style={{ flex: 1 }}
 						className="flex-1"
 						contentContainerStyle={{
@@ -1700,14 +1701,14 @@ export default function PostDetailScreen() {
 								})}
 							</View>
 						)}
-					</ScrollView>
+					</KeyboardAwareScrollView>
 
 					{/* Fixed Sticky Reply Input Bar */}
 					<View
 						style={{
 							paddingBottom: isKeyboardVisible
 								? 10
-								: Math.max(insets.bottom, 10),
+								: insets.bottom + 10,
 						}}
 						className="border-t-2 border-border bg-surface px-3 pt-2.5">
 						{replyingTo && (
@@ -2078,6 +2079,6 @@ export default function PostDetailScreen() {
 					post={post}
 				/>
 			) : null}
-		</KeyboardAvoidingView>
+		</KeyboardAvoidingContainer>
 	);
 }

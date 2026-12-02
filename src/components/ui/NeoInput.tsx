@@ -1,5 +1,14 @@
 import React, { useState } from "react";
-import { Text, TextInput, type TextInputProps, View } from "react-native";
+import {
+	type NativeSyntheticEvent,
+	Text,
+	TextInput,
+	type TextInputContentSizeChangeEventData,
+	type TextInputProps,
+	View,
+} from "react-native";
+
+import { useKeyboardAwareScroll } from "@/lib/keyboard";
 
 export interface NeoInputProps extends TextInputProps {
 	label?: string;
@@ -30,6 +39,7 @@ export const NeoInput = React.forwardRef(function NeoInput(
 		placeholderTextColor = "rgba(0, 0, 0, 0.4)",
 		onFocus,
 		onBlur,
+		onContentSizeChange,
 		editable = true,
 		multiline = false,
 		numberOfLines,
@@ -38,15 +48,26 @@ export const NeoInput = React.forwardRef(function NeoInput(
 	ref: React.ForwardedRef<TextInput>,
 ) {
 	const [isFocused, setIsFocused] = useState(false);
+	const keyboardScroll = useKeyboardAwareScroll();
 
 	const handleFocus: TextInputProps["onFocus"] = (e) => {
 		setIsFocused(true);
+		keyboardScroll?.scrollFocusedIntoView("focus");
 		onFocus?.(e);
 	};
 
 	const handleBlur: TextInputProps["onBlur"] = (e) => {
 		setIsFocused(false);
 		onBlur?.(e);
+	};
+
+	const handleContentSizeChange = (
+		e: NativeSyntheticEvent<TextInputContentSizeChangeEventData>,
+	) => {
+		if (multiline && isFocused) {
+			keyboardScroll?.scrollFocusedIntoView("growth");
+		}
+		onContentSizeChange?.(e);
 	};
 
 	const hasError = Boolean(error);
@@ -104,6 +125,8 @@ export const NeoInput = React.forwardRef(function NeoInput(
 					numberOfLines={multiline ? numberOfLines : 1}
 					onFocus={handleFocus}
 					onBlur={handleBlur}
+					onContentSizeChange={handleContentSizeChange}
+					textAlignVertical={multiline ? "top" : undefined}
 					placeholderTextColor={placeholderTextColor}
 					className={textInputClasses}
 					{...rest}

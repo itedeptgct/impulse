@@ -24,7 +24,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { NeoButton } from "@/components/ui";
+import { KeyboardAvoidingContainer, NeoButton } from "@/components/ui";
 import { GuildBadge } from "@/features/guilds/components/GuildBadge";
 import {
 	createGroupConversation,
@@ -32,11 +32,13 @@ import {
 } from "@/features/messages/api";
 import { canCreateGroupChat } from "@/features/messages/utils";
 import { ActiveDot } from "@/features/presence";
+import { useKeyboardState } from "@/lib/keyboard";
 
 type ComposeMode = "direct" | "group";
 
 export default function NewConversationModal() {
 	const insets = useSafeAreaInsets();
+	const { isVisible: isKeyboardVisible } = useKeyboardState();
 	const currentUserId = useAuthStore((s) => s.user?.id);
 
 	const [mode, setMode] = useState<ComposeMode>("direct");
@@ -123,7 +125,7 @@ export default function NewConversationModal() {
 	const canSubmitGroup = canCreateGroupChat(groupTitle, selectedUserIds);
 
 	return (
-		<View className="flex-1 bg-background">
+		<KeyboardAvoidingContainer className="flex-1 bg-background">
 			<StatusBar style="dark" />
 
 			<View
@@ -422,7 +424,11 @@ export default function NewConversationModal() {
 
 			{mode === "group" ? (
 				<View
-					style={{ paddingBottom: Math.max(insets.bottom, 12) }}
+					style={{
+						paddingBottom: isKeyboardVisible
+							? 12
+							: insets.bottom + 12,
+					}}
 					className="border-t-2 border-border bg-card px-4 pt-3">
 					<NeoButton
 						variant="primary"
@@ -437,6 +443,6 @@ export default function NewConversationModal() {
 					</NeoButton>
 				</View>
 			) : null}
-		</View>
+		</KeyboardAvoidingContainer>
 	);
 }
