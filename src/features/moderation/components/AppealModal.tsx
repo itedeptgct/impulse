@@ -25,7 +25,7 @@ const triggerHaptic = () => {
 	}
 };
 
-export function validateAppealReason(reason: string): string | null {
+function validateAppealReason(reason: string): string | null {
 	const trimmed = reason.trim();
 	if (trimmed.length < MIN_APPEAL_LENGTH) {
 		return `Please provide at least ${MIN_APPEAL_LENGTH} characters explaining your appeal.`;

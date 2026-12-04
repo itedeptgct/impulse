@@ -474,7 +474,7 @@ function DiscussionSection({
 				(c) => c.id === targetComment.parent_id,
 			) ?? null
 		);
-	}, [context.nearbyComments, targetComment?.parent_id]);
+	}, [context.nearbyComments, targetComment]);
 
 	const siblingComments = useMemo(() => {
 		const excludedIds = new Set<string>();
@@ -483,7 +483,7 @@ function DiscussionSection({
 		return context.nearbyComments
 			.filter((c) => !excludedIds.has(c.id))
 			.slice(0, 5);
-	}, [context.nearbyComments, parentComment?.id, targetComment?.id]);
+	}, [context.nearbyComments, parentComment, targetComment]);
 
 	if (isCommentReport) {
 		const resolvedPostId = targetPost?.id ?? null;

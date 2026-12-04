@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ArrowRight, LogIn, UserPlus } from "lucide-react-native";
-import { useCallback, useMemo, useRef } from "react";
+import { useMemo, useState } from "react";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,57 +14,55 @@ import {
 import { MAZE_SWIPE_REBUILD_RATIO } from "@/features/onboarding/maze-engine";
 import { LAYOUT_WIDTHS, useResponsiveLayout } from "@/lib/responsive";
 
+function createMazeGesture(
+	mazeHandle: MazeBackgroundHandle | null,
+	width: number,
+) {
+	let dragAnchor = 0;
+
+	const tap = Gesture.Tap()
+		.runOnJS(true)
+		.onEnd((event, success) => {
+			if (!success) return;
+			mazeHandle?.dropAt(event.absoluteX, event.absoluteY);
+		});
+
+	const pan = Gesture.Pan()
+		.runOnJS(true)
+		.activeOffsetX([-20, 20])
+		.failOffsetY([-15, 15])
+		.onBegin(() => {
+			dragAnchor = 0;
+		})
+		.onUpdate((event) => {
+			if (width <= 0) return;
+			const threshold = width * MAZE_SWIPE_REBUILD_RATIO;
+			if (Math.abs(event.translationX - dragAnchor) >= threshold) {
+				dragAnchor = event.translationX;
+				mazeHandle?.rebuild();
+			}
+		});
+
+	return Gesture.Race(pan, tap);
+}
+
 export default function OnboardingScreen() {
 	const insets = useSafeAreaInsets();
 	const { width } = useWindowDimensions();
 	const { showDesktopNav } = useResponsiveLayout();
-	const mazeRef = useRef<MazeBackgroundHandle>(null);
-	const dragAnchorRef = useRef(0);
-
-	const handleMazeTap = useCallback((x: number, y: number) => {
-		mazeRef.current?.dropAt(x, y);
-	}, []);
-
-	const handlePanBegin = useCallback(() => {
-		dragAnchorRef.current = 0;
-	}, []);
-
-	const handlePanUpdate = useCallback(
-		(translationX: number) => {
-			if (width <= 0) return;
-			const threshold = width * MAZE_SWIPE_REBUILD_RATIO;
-			if (Math.abs(translationX - dragAnchorRef.current) >= threshold) {
-				dragAnchorRef.current = translationX;
-				mazeRef.current?.rebuild();
-			}
-		},
-		[width],
+	const [mazeHandle, setMazeHandle] = useState<MazeBackgroundHandle | null>(
+		null,
 	);
 
-	const mazeGesture = useMemo(() => {
-		const tap = Gesture.Tap()
-			.runOnJS(true)
-			.onEnd((event, success) => {
-				if (!success) return;
-				handleMazeTap(event.absoluteX, event.absoluteY);
-			});
-
-		const pan = Gesture.Pan()
-			.runOnJS(true)
-			.activeOffsetX([-20, 20])
-			.failOffsetY([-15, 15])
-			.onBegin(handlePanBegin)
-			.onUpdate((event) => {
-				handlePanUpdate(event.translationX);
-			});
-
-		return Gesture.Race(pan, tap);
-	}, [handleMazeTap, handlePanBegin, handlePanUpdate]);
+	const mazeGesture = useMemo(
+		() => createMazeGesture(mazeHandle, width),
+		[mazeHandle, width],
+	);
 
 	return (
 		<View className="flex-1 bg-background">
 			<StatusBar style="dark" />
-			<MazeBackground ref={mazeRef} />
+			<MazeBackground ref={setMazeHandle} />
 			<ScrollView
 				contentContainerStyle={{
 					flexGrow: 1,

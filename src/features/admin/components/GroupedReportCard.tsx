@@ -150,6 +150,7 @@ export function GroupedReportCard({
 	onAssignOther,
 }: GroupedReportCardProps) {
 	const [showAllReports, setShowAllReports] = useState(false);
+	const [nowMs] = useState(() => Date.now());
 
 	const isOpen = group.status === "open";
 	const isPost = group.target_type === "post";
@@ -183,7 +184,7 @@ export function GroupedReportCard({
 	const authorUsername = group.target_author?.username || "unknown";
 	const isAuthorRestricted = Boolean(
 		group.target_author?.restricted_until &&
-		Date.parse(group.target_author.restricted_until) > Date.now(),
+		Date.parse(group.target_author.restricted_until) > nowMs,
 	);
 
 	const resolutionActionMeta = group.resolution_action
