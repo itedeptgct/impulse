@@ -11,6 +11,8 @@
 		"build:web": "node scripts/write-assetlinks.mjs && expo export -p web",
 		"lint": "oxlint",
 		"fmt": "oxfmt",
+		"fmt:check": "oxfmt --check",
+		"typecheck": "tsc --noEmit",
 		"prepare": "husky"
 	},
 	"dependencies": {
