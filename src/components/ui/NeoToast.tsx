@@ -123,7 +123,7 @@ function ToastRow({
 
 export function NeoToastViewport() {
 	const insets = useSafeAreaInsets();
-	const { showDesktopNav } = useResponsiveLayout();
+	const { isWeb, isWideViewport } = useResponsiveLayout();
 	const toasts = useToastStore((s) => s.toasts);
 	const dismiss = useToastStore((s) => s.dismiss);
 
@@ -135,15 +135,24 @@ export function NeoToastViewport() {
 		<View
 			pointerEvents="box-none"
 			style={
-				showDesktopNav
-					? ({
-							position: "fixed",
-							bottom: 20,
-							left: 20,
-							width: 360,
-							maxWidth: "calc(100vw - 40px)",
-							zIndex: 9999,
-						} as any)
+				isWideViewport
+					? isWeb
+						? ({
+								position: "fixed",
+								bottom: 20,
+								right: 20,
+								width: 360,
+								maxWidth: "calc(100vw - 40px)",
+								zIndex: 9999,
+							} as any)
+						: {
+								position: "absolute",
+								bottom: insets.bottom + 20,
+								right: 20,
+								width: 360,
+								zIndex: 9999,
+								elevation: 9999,
+							}
 					: {
 							position: "absolute",
 							top: insets.top + 8,
@@ -158,7 +167,7 @@ export function NeoToastViewport() {
 					key={item.id}
 					item={item}
 					onDismiss={dismiss}
-					anchorBottom={showDesktopNav}
+					anchorBottom={isWideViewport}
 				/>
 			))}
 		</View>

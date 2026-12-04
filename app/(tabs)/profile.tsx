@@ -25,11 +25,13 @@ import {
 	Code2,
 	FileText,
 	LogOut,
+	Moon,
 	PenSquare,
 	Plus,
 	Settings,
 	ShieldAlert,
 	ShieldCheck,
+	Sun,
 	UploadCloud,
 } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
@@ -990,7 +992,7 @@ export default function ProfileScreen() {
 				open={isAccountActionsOpen}
 				onOpenChange={setIsAccountActionsOpen}
 				title="ACCOUNT & SETTINGS"
-				subtitle="Manage your account, privacy, and app info."
+				subtitle="Manage your account, appearance, privacy, and app info."
 				size="full">
 				<ScrollView
 					showsVerticalScrollIndicator={false}
@@ -1151,6 +1153,59 @@ export default function ProfileScreen() {
 									}
 								}}
 							/>
+						</View>
+					</View>
+
+					<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+						APPEARANCE
+					</Text>
+					{/* shortcut: dark mode option is a non-interactive stub, wire to theme store once dark palette tokens are implemented */}
+					<View className="mb-5 border-2 border-border bg-surface p-3.5 shadow-neo-xs">
+						<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+							THEME
+						</Text>
+						<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
+							Dark mode is in the works and coming soon.
+						</Text>
+
+						<View className="mt-3 flex-row items-stretch border-2 border-border bg-surface">
+							<View
+								accessibilityRole="radio"
+								accessibilityState={{ checked: true }}
+								accessibilityLabel="Light theme, currently active"
+								className="min-h-12 flex-1 flex-row items-center justify-center gap-2 border-r-2 border-border bg-primary px-3 py-2.5">
+								<Sun
+									size={15}
+									color="#faf9f5"
+									strokeWidth={2.4}
+								/>
+								<Text className="font-bold text-xs tracking-wider text-primary-foreground uppercase">
+									LIGHT
+								</Text>
+							</View>
+
+							<View
+								accessibilityRole="radio"
+								accessibilityState={{
+									checked: false,
+									disabled: true,
+								}}
+								accessibilityLabel="Dark theme, coming soon"
+								className="min-h-12 flex-1 flex-row items-center justify-center gap-2 bg-secondary px-3 py-2.5 opacity-80">
+								<Moon
+									size={15}
+									color="#4c4546"
+									strokeWidth={2.4}
+								/>
+								<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
+									DARK
+								</Text>
+								<View className="border border-border bg-neo-yellow px-1.5 py-0.5">
+									<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+										SOON
+									</Text>
+								</View>
+							</View>
 						</View>
 					</View>
 
