@@ -1,4 +1,4 @@
-name: Check/Lint Code
+name: CI
 
 on:
     push:
