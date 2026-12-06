@@ -1,4 +1,10 @@
-import type { IdVerification, Profile, UserRole } from "@auth/types";
+import type {
+	AccountType,
+	IdVerification,
+	Profile,
+	UserRole,
+	YearLevel,
+} from "@auth/types";
 import { getR2SignedDocumentUrl } from "@lib/r2-storage";
 import { supabase } from "@lib/supabase";
 
@@ -29,6 +35,7 @@ import type {
 	AdminVerificationItem,
 	BulkDeleteUsersResult,
 	PlatformSettings,
+	VerificationAccountTypeFilter,
 	VerificationFilter,
 	VerificationIntakeMode,
 } from "./types";
@@ -41,25 +48,34 @@ import {
 	buildPlatformSettingsWritePayload,
 	upsertPlatformSettings,
 } from "./utils/platform-settings";
+import {
+	DEFAULT_AUTO_REJECT_REASON,
+	normalizeVerificationAccountType,
+} from "./utils/verification";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BATCH_CHUNK_SIZE = 50;
-const DEFAULT_AUTO_REJECT_REASON =
-	"New student verifications are currently paused. Please try again later.";
 
 const VERIFICATION_PROJECTION =
-	"id, user_id, document_url, status, rejection_reason, reviewed_by, reviewed_at, created_at, updated_at";
+	"id, user_id, document_url, status, requested_account_type, rejection_reason, reviewed_by, reviewed_at, created_at, updated_at";
 const PROFILE_PROJECTION =
-	"id, username, display_name, avatar_url, role, guild, karma, restricted_until, created_at, updated_at";
+	"id, username, display_name, avatar_url, role, account_type, guild, karma, restricted_until, created_at, updated_at";
 const ADMIN_POST_PROJECTION =
-	"id, author_id, title, content, visibility, guild, code_snippet, code_language, image_url, tags, post_type, event_date, event_location, upvotes_count, downvotes_count, comments_count, is_edited, created_at, updated_at, author:author_id(id, username, display_name, avatar_url, role, guild)";
+	"id, author_id, title, content, visibility, guild, code_snippet, code_language, image_url, tags, post_type, event_date, event_location, upvotes_count, downvotes_count, comments_count, is_edited, created_at, updated_at, author:author_id(id, username, display_name, avatar_url, role, account_type, guild)";
 const LEGACY_ADMIN_POST_PROJECTION =
-	"id, author_id, title, content, visibility, guild, code_snippet, code_language, image_url, tags, upvotes_count, downvotes_count, comments_count, is_edited, created_at, updated_at, author:author_id(id, username, display_name, avatar_url, role, guild)";
+	"id, author_id, title, content, visibility, guild, code_snippet, code_language, image_url, tags, upvotes_count, downvotes_count, comments_count, is_edited, created_at, updated_at, author:author_id(id, username, display_name, avatar_url, role, account_type, guild)";
 
 const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
 
 const UUID_REGEX =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface PrivateProfileRecord {
+	user_id: string;
+	email?: string | null;
+	first_name?: string | null;
+	last_name?: string | null;
+}
 
 function sanitizePostgrestSearch(query: string): string {
 	return query
@@ -68,11 +84,49 @@ function sanitizePostgrestSearch(query: string): string {
 		.trim();
 }
 
+function buildPrivateProfileSearchFilter(safeSearch: string): string {
+	const clauses = [
+		`email.ilike.%${safeSearch}%`,
+		`first_name.ilike.%${safeSearch}%`,
+		`last_name.ilike.%${safeSearch}%`,
+	];
+	const tokens = safeSearch.split(/\s+/).filter(Boolean);
+	if (tokens.length >= 2) {
+		const maxSplits = Math.min(tokens.length - 1, 3);
+		for (let i = 1; i <= maxSplits; i++) {
+			const firstPart = tokens.slice(0, i).join(" ");
+			const lastPart = tokens.slice(i).join(" ");
+			clauses.push(
+				`and(first_name.ilike.%${firstPart}%,last_name.ilike.%${lastPart}%)`,
+			);
+		}
+	}
+	return clauses.join(",");
+}
+
+function buildPrivateProfileMap(
+	rows: PrivateProfileRecord[] | null | undefined,
+): Map<
+	string,
+	{ email: string; first_name: string | null; last_name: string | null }
+> {
+	return new Map(
+		(rows || []).map((row) => [
+			row.user_id,
+			{
+				email: row.email || "",
+				first_name: row.first_name ?? null,
+				last_name: row.last_name ?? null,
+			},
+		]),
+	);
+}
+
 async function findMatchingProfileIds(
 	safeSearch: string,
-	includeEmail = false,
+	includePrivate = false,
 ): Promise<string[]> {
-	const [profilesRes, emailsRes] = await Promise.all([
+	const [profilesRes, privateRes] = await Promise.all([
 		supabase
 			.from("profiles")
 			.select("id")
@@ -80,11 +134,11 @@ async function findMatchingProfileIds(
 				`username.ilike.%${safeSearch}%,display_name.ilike.%${safeSearch}%`,
 			)
 			.limit(200),
-		includeEmail
+		includePrivate
 			? supabase
 					.from("private_profiles")
 					.select("user_id")
-					.ilike("email", `%${safeSearch}%`)
+					.or(buildPrivateProfileSearchFilter(safeSearch))
 					.limit(200)
 			: Promise.resolve({ data: [] as Array<{ user_id: string }> }),
 	]);
@@ -93,7 +147,7 @@ async function findMatchingProfileIds(
 	for (const row of (profilesRes.data || []) as Array<{ id: string }>) {
 		if (row.id) ids.add(row.id);
 	}
-	for (const row of (emailsRes.data || []) as Array<{ user_id: string }>) {
+	for (const row of (privateRes.data || []) as Array<{ user_id: string }>) {
 		if (row.user_id) ids.add(row.user_id);
 	}
 	return Array.from(ids);
@@ -278,6 +332,7 @@ export async function fetchAdminVerifications(
 	search = "",
 	limit = 50,
 	offset = 0,
+	accountTypeFilter: VerificationAccountTypeFilter = "all",
 ): Promise<AdminVerificationItem[]> {
 	const trimmedSearch = search.trim();
 	const useLatestRpc = filter === "pending" || filter === "rejected";
@@ -285,14 +340,57 @@ export async function fetchAdminVerifications(
 	let verifications: IdVerification[] = [];
 
 	if (useLatestRpc) {
-		const { data, error } = await supabase.rpc("get_latest_verifications", {
-			p_status: filter,
-			p_search: trimmedSearch,
-			p_limit: limit,
-			p_offset: offset,
-		});
-		if (error) throw error;
-		verifications = (data || []) as IdVerification[];
+		if (accountTypeFilter === "all") {
+			const { data, error } = await supabase.rpc(
+				"get_latest_verifications",
+				{
+					p_status: filter,
+					p_search: trimmedSearch,
+					p_limit: limit,
+					p_offset: offset,
+				},
+			);
+			if (error) throw error;
+			verifications = (data || []) as IdVerification[];
+		} else {
+			// get_latest_verifications does not accept an account-type filter, so scan batches
+			// until enough matching rows are collected for accurate offset/limit pagination.
+			const safeLimit = Math.max(1, limit);
+			const safeOffset = Math.max(0, offset);
+			const targetCount = safeOffset + safeLimit;
+			const batchSize = Math.max(safeLimit, 100);
+			const matched: IdVerification[] = [];
+			let rpcOffset = 0;
+
+			for (let iteration = 0; iteration < 100; iteration++) {
+				const { data, error } = await supabase.rpc(
+					"get_latest_verifications",
+					{
+						p_status: filter,
+						p_search: trimmedSearch,
+						p_limit: batchSize,
+						p_offset: rpcOffset,
+					},
+				);
+				if (error) throw error;
+				const batch = (data || []) as IdVerification[];
+				for (const row of batch) {
+					if (
+						normalizeVerificationAccountType(
+							row.requested_account_type,
+						) === accountTypeFilter
+					) {
+						matched.push(row);
+					}
+				}
+				if (batch.length < batchSize || matched.length >= targetCount) {
+					break;
+				}
+				rpcOffset += batch.length;
+			}
+
+			verifications = matched.slice(safeOffset, targetCount);
+		}
 	} else {
 		let query = supabase
 			.from("id_verifications")
@@ -301,6 +399,10 @@ export async function fetchAdminVerifications(
 
 		if (filter !== "all") {
 			query = query.eq("status", filter);
+		}
+
+		if (accountTypeFilter !== "all") {
+			query = query.eq("requested_account_type", accountTypeFilter);
 		}
 
 		if (trimmedSearch) {
@@ -339,27 +441,29 @@ export async function fetchAdminVerifications(
 				.in("id", userIds),
 			supabase
 				.from("private_profiles")
-				.select("user_id, email")
+				.select("user_id, email, first_name, last_name")
 				.in("user_id", userIds),
 		]);
 
 	if (profErr) throw profErr;
 
-	const emailMap = new Map<string, string>(
-		(privateProfiles || []).map((e: { user_id: string; email: string }) => [
-			e.user_id,
-			e.email,
-		]),
+	const privateMap = buildPrivateProfileMap(
+		privateProfiles as PrivateProfileRecord[] | null,
 	);
 
 	const profileMap = new Map(
-		(profiles || []).map((p) => [
-			p.id,
-			{
-				...p,
-				email: emailMap.get(p.id) || "",
-			} as Profile,
-		]),
+		(profiles || []).map((p) => {
+			const priv = privateMap.get(p.id);
+			return [
+				p.id,
+				{
+					...p,
+					email: priv?.email ?? "",
+					first_name: priv?.first_name ?? null,
+					last_name: priv?.last_name ?? null,
+				} as Profile,
+			];
+		}),
 	);
 
 	return verifications.map((v) => ({
@@ -594,24 +698,36 @@ export async function fetchAdminUsers(
 		query = query.gt("restricted_until", new Date().toISOString());
 	}
 
-	if (search.trim()) {
-		const s = search.trim();
-		const { data: matchedEmails } = await supabase
+	const trimmedSearch = search.trim();
+	if (trimmedSearch) {
+		const safeSearch = sanitizePostgrestSearch(trimmedSearch);
+		if (!safeSearch) return [];
+
+		const { data: matchedPrivate } = await supabase
 			.from("private_profiles")
 			.select("user_id")
-			.ilike("email", `%${s}%`);
+			.or(buildPrivateProfileSearchFilter(safeSearch))
+			.limit(200);
 
-		const emailMatchedUserIds = (matchedEmails || []).map(
-			(m: { user_id: string }) => m.user_id,
+		const privateMatchedUserIds = Array.from(
+			new Set(
+				((matchedPrivate || []) as Array<{ user_id: string }>)
+					.map((m) => m.user_id)
+					.filter(Boolean),
+			),
 		);
 
-		if (emailMatchedUserIds.length > 0) {
-			query = query.or(
-				`username.ilike.%${s}%,display_name.ilike.%${s}%,id.in.(${emailMatchedUserIds.join(",")})`,
-			);
-		} else {
-			query = query.or(`username.ilike.%${s}%,display_name.ilike.%${s}%`);
+		const orClauses = [
+			`username.ilike.%${safeSearch}%`,
+			`display_name.ilike.%${safeSearch}%`,
+		];
+		if (UUID_REGEX.test(trimmedSearch)) {
+			orClauses.push(`id.eq.${trimmedSearch}`);
 		}
+		if (privateMatchedUserIds.length > 0) {
+			orClauses.push(`id.in.(${privateMatchedUserIds.join(",")})`);
+		}
+		query = query.or(orClauses.join(","));
 	}
 
 	query = query.range(offset, offset + limit - 1);
@@ -630,7 +746,7 @@ export async function fetchAdminUsers(
 				.order("created_at", { ascending: false }),
 			supabase
 				.from("private_profiles")
-				.select("user_id, email")
+				.select("user_id, email, first_name, last_name")
 				.in("user_id", userIds),
 		]);
 
@@ -641,20 +757,65 @@ export async function fetchAdminUsers(
 		}
 	}
 
-	const emailMap = new Map<string, string>(
-		(privateProfiles || []).map((e: { user_id: string; email: string }) => [
-			e.user_id,
-			e.email,
-		]),
+	const privateMap = buildPrivateProfileMap(
+		privateProfiles as PrivateProfileRecord[] | null,
 	);
 
-	const items: AdminUserItem[] = profiles.map((p) => ({
-		...p,
-		email: emailMap.get(p.id) || "",
-		verification: verifMap.get(p.id) || null,
-	}));
+	const items: AdminUserItem[] = profiles.map((p) => {
+		const priv = privateMap.get(p.id);
+		return {
+			...p,
+			email: priv?.email ?? "",
+			first_name: priv?.first_name ?? null,
+			last_name: priv?.last_name ?? null,
+			verification: verifMap.get(p.id) || null,
+		};
+	});
 
 	return items;
+}
+
+export async function updateUserAccountType(
+	userId: string,
+	accountType: AccountType,
+): Promise<void> {
+	const trimmedUserId = userId?.trim();
+	if (!trimmedUserId) {
+		throw new Error("Target user ID is required.");
+	}
+	if (accountType !== "student" && accountType !== "instructor") {
+		throw new Error("Invalid account type.");
+	}
+
+	const updates: {
+		account_type: AccountType;
+		year_level?: YearLevel;
+		updated_at: string;
+	} = {
+		account_type: accountType,
+		updated_at: new Date().toISOString(),
+	};
+
+	if (accountType === "instructor") {
+		const { data: profile, error: profErr } = await supabase
+			.from("profiles")
+			.select("year_level")
+			.eq("id", trimmedUserId)
+			.single();
+
+		if (profErr) throw profErr;
+
+		if (profile?.year_level === null || profile?.year_level === undefined) {
+			updates.year_level = 5;
+		}
+	}
+
+	const { error } = await supabase
+		.from("profiles")
+		.update(updates)
+		.eq("id", trimmedUserId);
+
+	if (error) throw error;
 }
 
 export async function updateUserRole(

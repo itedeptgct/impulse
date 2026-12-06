@@ -1,3 +1,4 @@
+import { formatFullLegalName } from "@auth/utils/academic";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import {
@@ -6,8 +7,10 @@ import {
 	CheckCircle2,
 	CheckSquare,
 	ExternalLink,
+	GraduationCap,
 	RotateCw,
 	Square,
+	User,
 	XCircle,
 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -32,6 +35,7 @@ import {
 
 import { getDocumentPreviewUrl } from "../api";
 import type { AdminVerificationItem } from "../types";
+import { VERIFICATION_REJECTION_PRESETS } from "../utils/verification";
 
 export interface DocumentInspectorModalProps {
 	item: AdminVerificationItem | null;
@@ -45,14 +49,6 @@ export interface DocumentInspectorModalProps {
 	) => Promise<void>;
 	isProcessing: boolean;
 }
-
-const REJECTION_PRESETS = [
-	"Photo is too blurry, unreadable, or obscured.",
-	"Student ID has expired or graduation year passed.",
-	"Name on student ID does not match account credentials.",
-	"Document is not an official GCT student identification card.",
-	"ID card edges are cropped; full document must be visible.",
-];
 
 export function DocumentInspectorModal({
 	item,
@@ -155,9 +151,16 @@ export function DocumentInspectorModal({
 		onClose();
 	};
 
-	const applicantName = item.profile?.username || "Student Applicant";
+	const legalName = formatFullLegalName(
+		item.profile?.first_name,
+		item.profile?.last_name,
+	);
+	const isInstructorRequest = item.requested_account_type === "instructor";
+	const applicantName = item.profile?.username
+		? `@${item.profile.username}`
+		: "Applicant";
 	const applicantEmail = item.profile?.email || "No email available";
-	const studentId = item.profile?.id || item.user_id;
+	const accountUserId = item.profile?.id || item.user_id;
 
 	return (
 		<Modal
@@ -312,7 +315,57 @@ export function DocumentInspectorModal({
 
 								<View className="flex-row items-center justify-between gap-3 border-b border-border/20 pb-2">
 									<Text className="font-mono text-xs text-muted-foreground">
-										Applicant
+										Account Type
+									</Text>
+									<NeoBadge
+										variant={
+											isInstructorRequest
+												? "warning"
+												: "outline"
+										}
+										size="sm"
+										className={
+											isInstructorRequest
+												? "border-2 border-border"
+												: "border-2 border-border bg-surface"
+										}
+										startContent={
+											isInstructorRequest ? (
+												<GraduationCap
+													size={10}
+													color="#000000"
+													strokeWidth={2.5}
+												/>
+											) : (
+												<User
+													size={10}
+													color="#000000"
+													strokeWidth={2.5}
+												/>
+											)
+										}>
+										{isInstructorRequest
+											? "INSTRUCTOR"
+											: "STUDENT"}
+									</NeoBadge>
+								</View>
+
+								{legalName ? (
+									<View className="flex-row items-center justify-between gap-3 border-b border-border/20 pb-2">
+										<Text className="font-mono text-xs text-muted-foreground">
+											Legal Name
+										</Text>
+										<Text
+											numberOfLines={1}
+											className="flex-1 text-right font-bold text-xs text-foreground">
+											{legalName}
+										</Text>
+									</View>
+								) : null}
+
+								<View className="flex-row items-center justify-between gap-3 border-b border-border/20 pb-2">
+									<Text className="font-mono text-xs text-muted-foreground">
+										Username
 									</Text>
 									<Text
 										numberOfLines={1}
@@ -335,13 +388,13 @@ export function DocumentInspectorModal({
 
 								<View className="flex-row items-center justify-between gap-3 border-b border-border/20 pb-2">
 									<Text className="font-mono text-xs text-muted-foreground">
-										Student ID
+										User ID
 									</Text>
 									<Text
 										numberOfLines={1}
 										selectable
 										className="flex-1 text-right font-code text-2xs text-foreground">
-										{studentId}
+										{accountUserId}
 									</Text>
 								</View>
 
@@ -376,11 +429,11 @@ export function DocumentInspectorModal({
 									</Text>
 									<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
 										Select a preset reason or enter custom
-										guidance for the student:
+										guidance for the applicant:
 									</Text>
 
 									<View className="mt-3 flex-col gap-2">
-										{REJECTION_PRESETS.map(
+										{VERIFICATION_REJECTION_PRESETS.map(
 											(preset, index) => {
 												const isSelected =
 													rejectReason === preset;

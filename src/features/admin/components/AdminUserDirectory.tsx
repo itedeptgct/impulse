@@ -1,5 +1,7 @@
+import { UserRoleBadge } from "@auth/components/UserRoleBadge";
 import { useAuthStore } from "@auth/store";
-import type { UserRole } from "@auth/types";
+import type { AccountType, UserRole } from "@auth/types";
+import { formatFullLegalName } from "@auth/utils/academic";
 import { Image as ExpoImage } from "expo-image";
 import {
 	AlertTriangle,
@@ -37,6 +39,7 @@ import {
 	useInfiniteAdminUsers,
 	useLiftUserRestriction,
 	useRestrictUser,
+	useUpdateUserAccountType,
 	useUpdateUserRole,
 } from "../hooks/useAdmin";
 import type { AdminUserItem, AdminUserStatusFilter } from "../types";
@@ -89,7 +92,7 @@ const ROLE_OPTIONS: { role: UserRole; label: string; desc: string }[] = [
 	{
 		role: "user",
 		label: "User",
-		desc: "Standard student access",
+		desc: "Standard member access",
 	},
 	{
 		role: "house_mod",
@@ -105,6 +108,23 @@ const ROLE_OPTIONS: { role: UserRole; label: string; desc: string }[] = [
 		role: "admin",
 		label: "Admin",
 		desc: "Full administrator privileges & verification desk",
+	},
+];
+
+const ACCOUNT_TYPE_OPTIONS: readonly {
+	value: AccountType;
+	label: string;
+	desc: string;
+}[] = [
+	{
+		value: "student",
+		label: "Student",
+		desc: "Standard GCT student account",
+	},
+	{
+		value: "instructor",
+		label: "Instructor",
+		desc: "GCT faculty badge & profile accent",
 	},
 ];
 
@@ -146,6 +166,7 @@ export function AdminUserDirectory({
 	);
 
 	const updateRoleMutation = useUpdateUserRole();
+	const updateAccountTypeMutation = useUpdateUserAccountType();
 	const deleteUserMutation = useAdminDeleteUser();
 	const restrictUserMutation = useRestrictUser();
 	const liftRestrictionMutation = useLiftUserRestriction();
@@ -154,6 +175,8 @@ export function AdminUserDirectory({
 		null,
 	);
 	const [newRole, setNewRole] = useState<UserRole>("user");
+	const [newAccountType, setNewAccountType] =
+		useState<AccountType>("student");
 	const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 	const [roleError, setRoleError] = useState<string | null>(null);
 
@@ -186,8 +209,21 @@ export function AdminUserDirectory({
 	const handleOpenRoleDialog = (u: AdminUserItem) => {
 		setSelectedUser(u);
 		setNewRole(u.role);
+		setNewAccountType(
+			u.account_type === "instructor" ? "instructor" : "student",
+		);
 		setRoleError(null);
 		setIsConfirmOpen(true);
+	};
+
+	const isSavingAccess =
+		updateRoleMutation.isPending || updateAccountTypeMutation.isPending;
+
+	const handleCloseRoleSheet = () => {
+		if (isSavingAccess) return;
+		setIsConfirmOpen(false);
+		setSelectedUser(null);
+		setRoleError(null);
 	};
 
 	const handleOpenEditModal = (u: AdminUserItem) => {
@@ -286,37 +322,81 @@ export function AdminUserDirectory({
 		}
 	};
 
+	const selectedVerifStatus = selectedUser?.verification?.status || "none";
+	const isSelectedPending = selectedVerifStatus === "pending";
+	const isSelectedUnapproved =
+		selectedVerifStatus === "pending" || selectedVerifStatus === "rejected";
+	const isSelectedSelf = Boolean(
+		selectedUser && currentUserId && selectedUser.id === currentUserId,
+	);
+	const selectedCurrentAccountType: AccountType =
+		selectedUser?.account_type === "instructor" ? "instructor" : "student";
+	const hasRoleChange = Boolean(
+		selectedUser &&
+		!isSelectedSelf &&
+		!isSelectedPending &&
+		newRole !== selectedUser.role,
+	);
+	const hasAccountTypeChange = Boolean(
+		selectedUser &&
+		!isSelectedUnapproved &&
+		newAccountType !== selectedCurrentAccountType,
+	);
+	const hasAccessChanges = hasRoleChange || hasAccountTypeChange;
+
 	const isHouseModWithoutGuild =
-		newRole === "house_mod" && !selectedUser?.guild;
+		hasRoleChange && newRole === "house_mod" && !selectedUser?.guild;
 
 	const handleConfirmRoleChange = async () => {
 		if (!selectedUser) return;
 
-		if (newRole === "house_mod" && !selectedUser.guild) {
+		if (hasRoleChange && newRole === "house_mod" && !selectedUser.guild) {
 			setRoleError(
 				"User must be aligned with a House before being assigned as House Mod.",
 			);
 			return;
 		}
 
-		if (newRole === selectedUser.role) {
+		if (hasAccountTypeChange && isSelectedUnapproved) {
+			setRoleError(
+				"Unapproved applicants must be verified before switching account type.",
+			);
+			return;
+		}
+
+		if (!hasAccessChanges) {
 			setIsConfirmOpen(false);
 			setSelectedUser(null);
 			return;
 		}
 
+		setRoleError(null);
 		try {
-			await updateRoleMutation.mutateAsync({
-				userId: selectedUser.id,
-				role: newRole,
-			});
+			if (hasAccountTypeChange) {
+				await updateAccountTypeMutation.mutateAsync({
+					userId: selectedUser.id,
+					accountType: newAccountType,
+				});
+				setSelectedUser((prev) =>
+					prev ? { ...prev, account_type: newAccountType } : null,
+				);
+			}
+			if (hasRoleChange) {
+				await updateRoleMutation.mutateAsync({
+					userId: selectedUser.id,
+					role: newRole,
+				});
+			}
+			toast.success(
+				`Updated access settings for @${selectedUser.username || "user"}.`,
+			);
 			setIsConfirmOpen(false);
 			setSelectedUser(null);
 		} catch (err: unknown) {
 			setRoleError(
 				getErrorMessage(
 					err,
-					"Failed to update user role. Please try again.",
+					"Failed to update user access settings. Please try again.",
 				),
 			);
 		}
@@ -378,11 +458,7 @@ export function AdminUserDirectory({
 						variant="default"
 						size="sm"
 						startContent={
-							<GraduationCap
-								size={10}
-								color="#000000"
-								strokeWidth={2.5}
-							/>
+							<User size={10} color="#000000" strokeWidth={2.5} />
 						}>
 						USER
 					</NeoBadge>
@@ -403,7 +479,7 @@ export function AdminUserDirectory({
 						<NeoInput
 							value={search}
 							onChangeText={setSearch}
-							placeholder="Search students by username or email..."
+							placeholder="Search users by name, username, or email..."
 							startContent={
 								<Search
 									size={15}
@@ -440,7 +516,7 @@ export function AdminUserDirectory({
 							size="sm"
 							variant="outline"
 							className="size-9 px-0"
-							accessibilityLabel="Refresh students list"
+							accessibilityLabel="Refresh users list"
 							onPress={handleRefresh}>
 							<RefreshCw
 								size={14}
@@ -489,7 +565,7 @@ export function AdminUserDirectory({
 				<NeoCard className="items-center justify-center border-dashed border-border bg-card py-12 text-center">
 					<User size={32} color="#000000" strokeWidth={2.5} />
 					<Text className="mt-3 font-display text-base tracking-tight text-foreground uppercase">
-						No Students Found
+						No Users Found
 					</Text>
 					<Text className="mt-1 text-center font-mono text-xs text-muted-foreground">
 						{statusFilter === "restricted"
@@ -503,6 +579,10 @@ export function AdminUserDirectory({
 						{users.map((u) => {
 							const verifStatus =
 								u.verification?.status || "none";
+							const legalName = formatFullLegalName(
+								u.first_name,
+								u.last_name,
+							);
 							const isCallingAdmin = Boolean(
 								currentUserId && u.id === currentUserId,
 							);
@@ -557,14 +637,14 @@ export function AdminUserDirectory({
 											</View>
 
 											<View className="min-w-0 flex-1">
-												<View className="flex-row items-center justify-between gap-2">
-													<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+												<View className="flex-row flex-wrap items-center justify-between gap-x-2 gap-y-1">
+													<View className="max-w-full shrink flex-row items-center gap-1.5">
 														<Text
 															numberOfLines={1}
-															className="min-w-0 shrink font-bold text-sm text-foreground">
+															className="shrink font-bold text-sm text-foreground">
 															@
 															{u.username ||
-																"student"}
+																"user"}
 														</Text>
 														{isCallingAdmin ? (
 															<View className="border border-border bg-neo-green px-1.5 py-0.5">
@@ -574,8 +654,26 @@ export function AdminUserDirectory({
 															</View>
 														) : null}
 													</View>
-													{renderRoleBadge(u.role)}
+													<View className="flex-row flex-wrap items-center gap-1">
+														{renderRoleBadge(
+															u.role,
+														)}
+														{u.account_type ===
+														"instructor" ? (
+															<UserRoleBadge
+																accountType="instructor"
+																size="sm"
+															/>
+														) : null}
+													</View>
 												</View>
+												{legalName ? (
+													<Text
+														numberOfLines={1}
+														className="mt-0.5 font-bold text-xs text-foreground">
+														{legalName}
+													</Text>
+												) : null}
 												<Text
 													numberOfLines={1}
 													className="mt-0.5 font-mono text-xs text-muted-foreground">
@@ -732,17 +830,12 @@ export function AdminUserDirectory({
 													<NeoButton
 														size="sm"
 														variant="outline"
-														disabled={
-															verifStatus ===
-																"pending" ||
-															isCallingAdmin
-														}
 														onPress={() =>
 															handleOpenRoleDialog(
 																u,
 															)
 														}>
-														Role
+														Access
 													</NeoButton>
 												)}
 
@@ -879,7 +972,7 @@ export function AdminUserDirectory({
 											setRestrictError(null);
 										}
 									}}
-									placeholder="Explain why this student's posting privileges are being restricted..."
+									placeholder="Explain why this user's posting privileges are being restricted..."
 									placeholderTextColor="rgba(0, 0, 0, 0.45)"
 									multiline
 									maxLength={500}
@@ -992,99 +1085,245 @@ export function AdminUserDirectory({
 
 			{isAdmin && (
 				<>
-					<MobileAlertSheet
+					<MobileSheet
 						open={isConfirmOpen}
 						onOpenChange={(open) => {
-							setIsConfirmOpen(open);
-							if (!open) {
-								setSelectedUser(null);
-								setRoleError(null);
-							}
+							if (!open) handleCloseRoleSheet();
 						}}
-						title="Change User Role"
-						type="info"
-						description={`Select access level for @${selectedUser?.username || "user"}.`}
-						actions={[
-							{
-								label: updateRoleMutation.isPending
-									? "Updating..."
-									: "Save Role Change",
-								onPress: handleConfirmRoleChange,
-								variant: isHouseModWithoutGuild
-									? "outline"
-									: "primary",
-								loading: updateRoleMutation.isPending,
-							},
-							{
-								label: "Cancel",
-								onPress: () => {
-									setIsConfirmOpen(false);
-									setSelectedUser(null);
-									setRoleError(null);
-								},
-								variant: "outline",
-							},
-						]}>
-						<View className="gap-2">
-							{ROLE_OPTIONS.map((opt) => {
-								const isSelected = newRole === opt.role;
-								return (
-									<Pressable
-										key={opt.role}
-										accessibilityRole="button"
-										accessibilityLabel={`Select role ${opt.label}`}
-										onPress={() => {
-											setNewRole(opt.role);
-											if (
-												opt.role === "house_mod" &&
-												!selectedUser?.guild
-											) {
-												setRoleError(
-													"User must be aligned with a House before being assigned as House Mod.",
-												);
-											} else {
-												setRoleError(null);
-											}
-										}}
-										className={`flex-row items-center justify-between border-2 p-3 ${
-											isSelected
-												? "border-primary bg-primary/10 shadow-neo-xs"
-												: "border-border bg-card"
-										}`}>
-										<View className="flex-1 pr-2">
-											<Text className="font-bold text-sm text-foreground">
-												{opt.label}
-											</Text>
-											<Text className="font-mono text-2xs text-muted-foreground">
-												{opt.desc}
-											</Text>
-										</View>
-										{isSelected && (
-											<CheckCircle2
-												size={16}
-												color="#000000"
-												strokeWidth={2.5}
-											/>
-										)}
-									</Pressable>
-								);
-							})}
-
-							{(isHouseModWithoutGuild || roleError) && (
-								<View className="mt-1 flex-row items-center gap-2 border-2 border-destructive bg-destructive/10 p-2.5">
-									<AlertTriangle
-										size={16}
-										color="#ff2a00"
-										strokeWidth={2.5}
-									/>
-									<Text className="flex-1 font-mono text-xs text-destructive">
-										{roleError ||
-											"User must be aligned with a House before being assigned as House Mod."}
+						size="full"
+						title="ROLE & ACCESS"
+						subtitle={
+							selectedUser
+								? `@${selectedUser.username || "user"}`
+								: undefined
+						}>
+						<MobileSheet.Body
+							showsVerticalScrollIndicator={false}
+							contentContainerStyle={{ paddingBottom: 16 }}>
+							<View className="gap-4 pt-1">
+								{/* Account Type Switcher (Student / Instructor) */}
+								<View className="gap-2">
+									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+										ACCOUNT TYPE
 									</Text>
+									<View className="flex-row gap-2">
+										{ACCOUNT_TYPE_OPTIONS.map((opt) => {
+											const isSelected =
+												newAccountType === opt.value;
+											const activeCardClass =
+												opt.value === "instructor"
+													? "border-border bg-neo-yellow shadow-neo-xs"
+													: "border-primary bg-primary/10 shadow-neo-xs";
+											return (
+												<Pressable
+													key={opt.value}
+													accessibilityRole="button"
+													accessibilityLabel={`Set account type ${opt.label}`}
+													accessibilityState={{
+														selected: isSelected,
+														disabled:
+															isSelectedUnapproved ||
+															isSavingAccess,
+													}}
+													disabled={
+														isSelectedUnapproved ||
+														isSavingAccess
+													}
+													onPress={() => {
+														if (
+															isSelectedUnapproved
+														) {
+															return;
+														}
+														setNewAccountType(
+															opt.value,
+														);
+														setRoleError(null);
+													}}
+													className={`flex-1 border-2 p-3 ${
+														isSelected
+															? activeCardClass
+															: "border-border bg-card"
+													} ${
+														isSelectedUnapproved
+															? "opacity-50"
+															: ""
+													}`}>
+													<View className="flex-row items-center justify-between gap-1.5">
+														<View className="flex-row items-center gap-1.5">
+															{opt.value ===
+															"instructor" ? (
+																<GraduationCap
+																	size={14}
+																	color="#000000"
+																	strokeWidth={
+																		2.5
+																	}
+																/>
+															) : (
+																<User
+																	size={14}
+																	color="#000000"
+																	strokeWidth={
+																		2.5
+																	}
+																/>
+															)}
+															<Text className="font-bold text-sm text-foreground">
+																{opt.label}
+															</Text>
+														</View>
+														{isSelected ? (
+															<CheckCircle2
+																size={14}
+																color="#000000"
+																strokeWidth={
+																	2.5
+																}
+															/>
+														) : null}
+													</View>
+													<Text className="mt-1 font-mono text-2xs text-muted-foreground">
+														{opt.desc}
+													</Text>
+												</Pressable>
+											);
+										})}
+									</View>
+									{isSelectedUnapproved ? (
+										<Text className="font-mono text-2xs leading-relaxed text-muted-foreground">
+											Unapproved applicants (pending or
+											rejected) must be verified first
+											before switching between Student and
+											Instructor.
+										</Text>
+									) : null}
 								</View>
-							)}
-						</View>
-					</MobileAlertSheet>
+
+								{/* Staff Role Selector */}
+								<View className="gap-2">
+									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+										STAFF ROLE
+									</Text>
+									{ROLE_OPTIONS.map((opt) => {
+										const isSelected = newRole === opt.role;
+										const isRoleDisabled =
+											isSelectedSelf ||
+											isSelectedPending ||
+											isSavingAccess;
+										return (
+											<Pressable
+												key={opt.role}
+												accessibilityRole="button"
+												accessibilityLabel={`Select role ${opt.label}`}
+												accessibilityState={{
+													selected: isSelected,
+													disabled: isRoleDisabled,
+												}}
+												disabled={isRoleDisabled}
+												onPress={() => {
+													setNewRole(opt.role);
+													if (
+														opt.role ===
+															"house_mod" &&
+														!selectedUser?.guild
+													) {
+														setRoleError(
+															"User must be aligned with a House before being assigned as House Mod.",
+														);
+													} else {
+														setRoleError(null);
+													}
+												}}
+												className={`flex-row items-center justify-between border-2 p-3 ${
+													isSelected
+														? "border-primary bg-primary/10 shadow-neo-xs"
+														: "border-border bg-card"
+												} ${
+													isSelectedSelf ||
+													isSelectedPending
+														? "opacity-50"
+														: ""
+												}`}>
+												<View className="flex-1 pr-2">
+													<Text className="font-bold text-sm text-foreground">
+														{opt.label}
+													</Text>
+													<Text className="font-mono text-2xs text-muted-foreground">
+														{opt.desc}
+													</Text>
+												</View>
+												{isSelected && (
+													<CheckCircle2
+														size={16}
+														color="#000000"
+														strokeWidth={2.5}
+													/>
+												)}
+											</Pressable>
+										);
+									})}
+
+									{isSelectedSelf ? (
+										<Text className="font-mono text-2xs text-muted-foreground">
+											You cannot change your own staff
+											role.
+										</Text>
+									) : isSelectedPending ? (
+										<Text className="font-mono text-2xs text-muted-foreground">
+											Pending applicants must be verified
+											first before changing staff role.
+										</Text>
+									) : null}
+								</View>
+
+								{(isHouseModWithoutGuild || roleError) && (
+									<View className="flex-row items-center gap-2 border-2 border-destructive bg-destructive/10 p-2.5">
+										<AlertTriangle
+											size={16}
+											color="#ff2a00"
+											strokeWidth={2.5}
+										/>
+										<Text className="flex-1 font-mono text-xs text-destructive">
+											{roleError ||
+												"User must be aligned with a House before being assigned as House Mod."}
+										</Text>
+									</View>
+								)}
+							</View>
+						</MobileSheet.Body>
+
+						<MobileSheet.Footer className="pt-3 pb-2">
+							<View className="flex-row gap-2">
+								<NeoButton
+									variant="outline"
+									disabled={isSavingAccess}
+									onPress={handleCloseRoleSheet}>
+									CANCEL
+								</NeoButton>
+								<NeoButton
+									variant={
+										isHouseModWithoutGuild
+											? "outline"
+											: "primary"
+									}
+									className="flex-1"
+									loading={isSavingAccess}
+									disabled={
+										!hasAccessChanges ||
+										isSavingAccess ||
+										isHouseModWithoutGuild
+									}
+									onPress={() =>
+										void handleConfirmRoleChange()
+									}>
+									{isSavingAccess
+										? "UPDATING..."
+										: "SAVE CHANGES"}
+								</NeoButton>
+							</View>
+						</MobileSheet.Footer>
+					</MobileSheet>
 
 					<MobileAlertSheet
 						open={isDeleteConfirmOpen}

@@ -1,4 +1,4 @@
-import type { UserRole } from "@auth/types";
+import type { AccountType, UserRole } from "@auth/types";
 import {
 	useInfiniteQuery,
 	useMutation,
@@ -35,6 +35,7 @@ import {
 	rejectVerification,
 	restrictUserAccount,
 	reviewModerationAppeal,
+	updateUserAccountType,
 	updateUserRole,
 	updateVerificationIntakeMode,
 } from "../api";
@@ -43,6 +44,7 @@ import type {
 	AdminPostVisibilityFilter,
 	AdminUpdateUserPayload,
 	AdminUserStatusFilter,
+	VerificationAccountTypeFilter,
 	VerificationFilter,
 	VerificationIntakeMode,
 } from "../types";
@@ -89,10 +91,26 @@ export function useAdminVerifications(
 	search = "",
 	limit = 50,
 	offset = 0,
+	accountTypeFilter: VerificationAccountTypeFilter = "all",
 ) {
 	return useQuery({
-		queryKey: ["admin", "verifications", filter, search, limit, offset],
-		queryFn: () => fetchAdminVerifications(filter, search, limit, offset),
+		queryKey: [
+			"admin",
+			"verifications",
+			filter,
+			search,
+			limit,
+			offset,
+			accountTypeFilter,
+		],
+		queryFn: () =>
+			fetchAdminVerifications(
+				filter,
+				search,
+				limit,
+				offset,
+				accountTypeFilter,
+			),
 		refetchInterval: 10000,
 	});
 }
@@ -100,6 +118,7 @@ export function useAdminVerifications(
 export function useInfiniteAdminVerifications(
 	filter: VerificationFilter = "all",
 	search = "",
+	accountTypeFilter: VerificationAccountTypeFilter = "all",
 	pageSize = ADMIN_PAGE_SIZE,
 ) {
 	return useInfiniteQuery({
@@ -109,11 +128,18 @@ export function useInfiniteAdminVerifications(
 			"infinite",
 			filter,
 			search,
+			accountTypeFilter,
 			pageSize,
 		],
 		initialPageParam: 0,
 		queryFn: ({ pageParam }) =>
-			fetchAdminVerifications(filter, search, pageSize, pageParam),
+			fetchAdminVerifications(
+				filter,
+				search,
+				pageSize,
+				pageParam,
+				accountTypeFilter,
+			),
 		getNextPageParam: (lastPage, allPages) =>
 			lastPage.length < pageSize ? undefined : allPages.length * pageSize,
 		refetchInterval: 10000,
@@ -187,6 +213,9 @@ export function useApproveVerification() {
 				queryKey: ["admin", "verifications"],
 			});
 			void queryClient.invalidateQueries({
+				queryKey: ["admin", "users"],
+			});
+			void queryClient.invalidateQueries({
 				queryKey: ["admin", "stats"],
 			});
 		},
@@ -208,6 +237,9 @@ export function useRejectVerification() {
 		onSuccess: () => {
 			void queryClient.invalidateQueries({
 				queryKey: ["admin", "verifications"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "users"],
 			});
 			void queryClient.invalidateQueries({
 				queryKey: ["admin", "stats"],
@@ -275,6 +307,30 @@ export function useUpdateUserRole() {
 			});
 			void queryClient.invalidateQueries({
 				queryKey: ["admin", "stats"],
+			});
+		},
+	});
+}
+
+export function useUpdateUserAccountType() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			userId,
+			accountType,
+		}: {
+			userId: string;
+			accountType: AccountType;
+		}) => updateUserAccountType(userId, accountType),
+		onSuccess: () => {
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "users"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "stats"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "posts"],
 			});
 		},
 	});
@@ -607,6 +663,9 @@ export function useAdminUpdateUserAccount() {
 		onSuccess: () => {
 			void queryClient.invalidateQueries({
 				queryKey: ["admin", "users"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "verifications"],
 			});
 			void queryClient.invalidateQueries({
 				queryKey: ["admin", "stats"],

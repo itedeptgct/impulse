@@ -1,3 +1,4 @@
+import { formatFullLegalName } from "@auth/utils/academic";
 import * as Haptics from "expo-haptics";
 import {
 	AlertCircle,
@@ -5,11 +6,13 @@ import {
 	CheckSquare,
 	Clock,
 	Eye,
+	GraduationCap,
 	RefreshCw,
 	Search,
 	Shield,
 	Square,
 	Trash2,
+	User,
 	XCircle,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
@@ -46,6 +49,7 @@ import {
 } from "../hooks/useAdmin";
 import type {
 	AdminVerificationItem,
+	VerificationAccountTypeFilter,
 	VerificationFilter,
 	VerificationIntakeMode,
 } from "../types";
@@ -54,6 +58,10 @@ import {
 	selectAllIds,
 	toggleSelectionId,
 } from "../utils/bulk-selection";
+import {
+	DEFAULT_AUTO_REJECT_REASON,
+	VERIFICATION_REJECTION_PRESETS,
+} from "../utils/verification";
 import { AdminBulkBar } from "./AdminBulkBar";
 import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
 import { DocumentInspectorModal } from "./DocumentInspectorModal";
@@ -63,15 +71,13 @@ interface AdminVerificationDeskProps {
 	pendingCount?: number;
 }
 
-const DEFAULT_AUTO_REJECT_REASON =
-	"New student verifications are currently paused. Please try again later.";
-
-const REJECTION_PRESETS = [
-	"Photo is too blurry, unreadable, or obscured.",
-	"Student ID has expired or graduation year passed.",
-	"Name on student ID does not match account credentials.",
-	"Document is not an official GCT student identification card.",
-	"ID card edges are cropped; full document must be visible.",
+const ACCOUNT_TYPE_TABS: readonly {
+	key: VerificationAccountTypeFilter;
+	label: string;
+}[] = [
+	{ key: "all", label: "All" },
+	{ key: "student", label: "Student" },
+	{ key: "instructor", label: "Instructor" },
 ];
 
 const INTAKE_MODES: readonly {
@@ -85,21 +91,21 @@ const INTAKE_MODES: readonly {
 		label: "MANUAL",
 		confirmTitle: "Switch to Manual Review?",
 		confirmDescription:
-			"New student ID submissions will enter the pending queue and require manual admin approval.",
+			"New Student and Instructor ID submissions will enter the pending queue and require manual admin approval.",
 	},
 	{
 		mode: "auto_approve",
 		label: "AUTO-APPROVE",
 		confirmTitle: "Enable Auto-Approve Intake?",
 		confirmDescription:
-			"All new student ID submissions will be approved automatically without manual review.",
+			"New Student ID submissions will be approved automatically. Instructor IDs always wait in manual review.",
 	},
 	{
 		mode: "auto_reject",
 		label: "AUTO-REJECT",
 		confirmTitle: "Enable Auto-Reject Intake?",
 		confirmDescription:
-			"All new student ID submissions will be rejected automatically with the reason below.",
+			"All new Student and Instructor ID submissions will be rejected automatically with the reason below.",
 	},
 ];
 
@@ -122,6 +128,8 @@ export function AdminVerificationDesk({
 }: AdminVerificationDeskProps) {
 	const { isDesktopWeb } = useResponsiveLayout();
 	const [filter, setFilter] = useState<VerificationFilter>("pending");
+	const [accountTypeFilter, setAccountTypeFilter] =
+		useState<VerificationAccountTypeFilter>("all");
 	const [search, setSearch] = useState("");
 	const [selectedItem, setSelectedItem] =
 		useState<AdminVerificationItem | null>(null);
@@ -161,7 +169,7 @@ export function AdminVerificationDesk({
 		hasNextPage,
 		fetchNextPage,
 		isFetchingNextPage,
-	} = useInfiniteAdminVerifications(filter, search);
+	} = useInfiniteAdminVerifications(filter, search, accountTypeFilter);
 
 	const approveMutation = useApproveVerification();
 	const rejectMutation = useRejectVerification();
@@ -227,6 +235,14 @@ export function AdminVerificationDesk({
 		if (next !== "pending" && next !== "rejected") {
 			setBulkMode(false);
 		}
+	};
+
+	const handleAccountTypeFilterChange = (
+		next: VerificationAccountTypeFilter,
+	) => {
+		triggerHaptic();
+		setAccountTypeFilter(next);
+		setSelectedIds([]);
 	};
 
 	const handleToggleBulkMode = () => {
@@ -321,7 +337,7 @@ export function AdminVerificationDesk({
 				adminId,
 			});
 			toast.success(
-				"Student ID approved and notification sent.",
+				"ID verification approved and notification sent.",
 				"Verification approved",
 			);
 		} catch (error) {
@@ -648,14 +664,14 @@ export function AdminVerificationDesk({
 
 						<Text className="font-mono text-2xs text-muted-foreground">
 							{currentIntakeMode === "auto_approve"
-								? "Incoming student IDs are automatically approved upon submission."
+								? "Student IDs are auto-approved on submission. Instructor IDs always wait in manual review."
 								: currentIntakeMode === "auto_reject"
-									? `Incoming student IDs are auto-rejected: "${
+									? `Incoming Student and Instructor IDs are auto-rejected: "${
 											platformSettingsQuery.data
 												?.auto_reject_reason ||
 											DEFAULT_AUTO_REJECT_REASON
 										}"`
-									: "Incoming student IDs wait in the pending queue for manual admin review."}
+									: "Incoming Student and Instructor IDs wait in the pending queue for manual admin review."}
 						</Text>
 					</View>
 
@@ -708,113 +724,141 @@ export function AdminVerificationDesk({
 				</View>
 			</View>
 
-			<View
-				className={
-					isDesktopWeb
-						? "flex-row items-center justify-between gap-3"
-						: "gap-3"
-				}>
-				<View className={isDesktopWeb ? "w-80 shrink-0" : ""}>
-					<NeoInput
-						value={search}
-						onChangeText={setSearch}
-						placeholder="Search by username, email, ID..."
-						startContent={
-							<Search
-								size={15}
-								color="#000000"
-								strokeWidth={2.5}
-							/>
-						}
-					/>
-				</View>
-
-				<View className="flex-1 flex-row items-center justify-between gap-2">
-					<ScrollView
-						horizontal
-						showsHorizontalScrollIndicator={false}
-						contentContainerStyle={{ gap: 6 }}
-						className="flex-1">
-						{(
-							[
-								{
-									key: "pending",
-									label: "Pending",
-									count: pendingCount,
-								},
-								{ key: "all", label: "All" },
-								{ key: "approved", label: "Approved" },
-								{ key: "rejected", label: "Rejected" },
-							] as const
-						).map((tab) => {
-							const isActive = filter === tab.key;
-							return (
-								<NeoButton
-									key={tab.key}
-									size="sm"
-									variant={isActive ? "primary" : "outline"}
-									onPress={() => handleFilterChange(tab.key)}
-									endContent={
-										"count" in tab && tab.count > 0 ? (
-											<View
-												className={`rounded-none px-1.5 py-0.5 ${
-													isActive
-														? "bg-surface/30"
-														: "bg-primary/10"
-												}`}>
-												<Text
-													className={`font-mono text-3xs tabular-nums ${
-														isActive
-															? "text-primary-foreground"
-															: "text-foreground"
-													}`}>
-													{tab.count}
-												</Text>
-											</View>
-										) : undefined
-									}>
-									{tab.label}
-								</NeoButton>
-							);
-						})}
-					</ScrollView>
-
-					<View className="flex-row items-center gap-1.5">
-						<NeoButton
-							size="sm"
-							variant={bulkMode ? "primary" : "outline"}
-							disabled={!isBulkSupportedTab}
-							onPress={handleToggleBulkMode}
-							accessibilityLabel={
-								bulkMode ? "Exit bulk mode" : "Enable bulk mode"
-							}
-							accessibilityState={{ selected: bulkMode }}
+			<View className="gap-2.5">
+				<View
+					className={
+						isDesktopWeb
+							? "flex-row items-center justify-between gap-3"
+							: "gap-3"
+					}>
+					<View className={isDesktopWeb ? "w-80 shrink-0" : ""}>
+						<NeoInput
+							value={search}
+							onChangeText={setSearch}
+							placeholder="Search by name, username, email, ID..."
 							startContent={
-								<CheckSquare
-									size={14}
-									color={bulkMode ? "#faf9f5" : "#000000"}
+								<Search
+									size={15}
+									color="#000000"
 									strokeWidth={2.5}
 								/>
-							}>
-							Bulk
-						</NeoButton>
-
-						<NeoButton
-							size="sm"
-							variant="outline"
-							className="size-9 px-0"
-							accessibilityLabel="Refresh verifications"
-							onPress={() => {
-								triggerHaptic();
-								void refetch();
-							}}>
-							<RefreshCw
-								size={14}
-								color={isFetching ? "#ff2a00" : "#000000"}
-								className={isFetching ? "animate-spin" : ""}
-							/>
-						</NeoButton>
+							}
+						/>
 					</View>
+
+					<View className="flex-1 flex-row items-center justify-between gap-2">
+						<ScrollView
+							horizontal
+							showsHorizontalScrollIndicator={false}
+							contentContainerStyle={{ gap: 6 }}
+							className="flex-1">
+							{(
+								[
+									{
+										key: "pending",
+										label: "Pending",
+										count: pendingCount,
+									},
+									{ key: "all", label: "All" },
+									{ key: "approved", label: "Approved" },
+									{ key: "rejected", label: "Rejected" },
+								] as const
+							).map((tab) => {
+								const isActive = filter === tab.key;
+								return (
+									<NeoButton
+										key={tab.key}
+										size="sm"
+										variant={
+											isActive ? "primary" : "outline"
+										}
+										onPress={() =>
+											handleFilterChange(tab.key)
+										}
+										endContent={
+											"count" in tab && tab.count > 0 ? (
+												<View
+													className={`rounded-none px-1.5 py-0.5 ${
+														isActive
+															? "bg-surface/30"
+															: "bg-primary/10"
+													}`}>
+													<Text
+														className={`font-mono text-3xs tabular-nums ${
+															isActive
+																? "text-primary-foreground"
+																: "text-foreground"
+														}`}>
+														{tab.count}
+													</Text>
+												</View>
+											) : undefined
+										}>
+										{tab.label}
+									</NeoButton>
+								);
+							})}
+						</ScrollView>
+
+						<View className="flex-row items-center gap-1.5">
+							<NeoButton
+								size="sm"
+								variant={bulkMode ? "primary" : "outline"}
+								disabled={!isBulkSupportedTab}
+								onPress={handleToggleBulkMode}
+								accessibilityLabel={
+									bulkMode
+										? "Exit bulk mode"
+										: "Enable bulk mode"
+								}
+								accessibilityState={{ selected: bulkMode }}
+								startContent={
+									<CheckSquare
+										size={14}
+										color={bulkMode ? "#faf9f5" : "#000000"}
+										strokeWidth={2.5}
+									/>
+								}>
+								Bulk
+							</NeoButton>
+
+							<NeoButton
+								size="sm"
+								variant="outline"
+								className="size-9 px-0"
+								accessibilityLabel="Refresh verifications"
+								onPress={() => {
+									triggerHaptic();
+									void refetch();
+								}}>
+								<RefreshCw
+									size={14}
+									color={isFetching ? "#ff2a00" : "#000000"}
+									className={isFetching ? "animate-spin" : ""}
+								/>
+							</NeoButton>
+						</View>
+					</View>
+				</View>
+
+				<View className="flex-row flex-wrap items-center gap-2">
+					<Text className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
+						Type:
+					</Text>
+					{ACCOUNT_TYPE_TABS.map((tab) => {
+						const isActive = accountTypeFilter === tab.key;
+						return (
+							<NeoButton
+								key={tab.key}
+								size="sm"
+								variant={isActive ? "primary" : "outline"}
+								onPress={() =>
+									handleAccountTypeFilterChange(tab.key)
+								}>
+								{tab.label}
+							</NeoButton>
+						);
+					})}
 				</View>
 			</View>
 
@@ -899,7 +943,7 @@ export function AdminVerificationDesk({
 					</Text>
 					<Text className="mt-1 text-center font-mono text-xs text-muted-foreground">
 						{filter === "pending"
-							? "There are currently no pending student ID submissions to review."
+							? "There are currently no pending ID submissions to review."
 							: "No submissions match your current search or filter criteria."}
 					</Text>
 				</NeoCard>
@@ -918,8 +962,14 @@ export function AdminVerificationDesk({
 							const isSelected =
 								isSelectableInBulk &&
 								selectedIdSet.has(item.id);
+							const legalName = formatFullLegalName(
+								item.profile?.first_name,
+								item.profile?.last_name,
+							);
+							const isInstructorRequest =
+								item.requested_account_type === "instructor";
 							const applicantName =
-								item.profile?.username || "Student Applicant";
+								item.profile?.username || "applicant";
 							const applicantEmail =
 								item.profile?.email || item.user_id;
 
@@ -963,7 +1013,7 @@ export function AdminVerificationDesk({
 													? "cursor-pointer"
 													: ""
 											}`}>
-											<View className="flex-row items-center gap-2">
+											<View className="flex-1 flex-row flex-wrap items-center gap-1.5">
 												{isSelectableInBulk ? (
 													<View className="items-center justify-center">
 														{isSelected ? (
@@ -1037,6 +1087,42 @@ export function AdminVerificationDesk({
 														PENDING
 													</NeoBadge>
 												)}
+
+												<NeoBadge
+													variant={
+														isInstructorRequest
+															? "warning"
+															: "outline"
+													}
+													size="sm"
+													className={
+														isInstructorRequest
+															? "border-2 border-border"
+															: "border-2 border-border bg-surface"
+													}
+													startContent={
+														isInstructorRequest ? (
+															<GraduationCap
+																size={10}
+																color="#000000"
+																strokeWidth={
+																	2.5
+																}
+															/>
+														) : (
+															<User
+																size={10}
+																color="#000000"
+																strokeWidth={
+																	2.5
+																}
+															/>
+														)
+													}>
+													{isInstructorRequest
+														? "INSTRUCTOR"
+														: "STUDENT"}
+												</NeoBadge>
 											</View>
 
 											<Text
@@ -1060,11 +1146,26 @@ export function AdminVerificationDesk({
 
 										{/* Applicant Identity Body */}
 										<View className="px-4 py-3.5">
-											<Text
-												numberOfLines={1}
-												className="font-bold text-base tracking-tight text-foreground">
-												@{applicantName}
-											</Text>
+											{legalName ? (
+												<>
+													<Text
+														numberOfLines={1}
+														className="font-bold text-base tracking-tight text-foreground">
+														{legalName}
+													</Text>
+													<Text
+														numberOfLines={1}
+														className="mt-0.5 font-mono text-xs text-foreground">
+														@{applicantName}
+													</Text>
+												</>
+											) : (
+												<Text
+													numberOfLines={1}
+													className="font-bold text-base tracking-tight text-foreground">
+													@{applicantName}
+												</Text>
+											)}
 											<Text
 												numberOfLines={1}
 												className="mt-0.5 font-mono text-xs text-muted-foreground">
@@ -1295,7 +1396,7 @@ export function AdminVerificationDesk({
 				title={`Approve ${effectiveSelectedIds.length} Submission${
 					effectiveSelectedIds.length === 1 ? "" : "s"
 				}?`}
-				description="Each selected student will be granted verified access and notified by email."
+				description="Each selected applicant will be granted verified access and notified by email."
 				actions={[
 					{
 						label: `Approve (${effectiveSelectedIds.length})`,
@@ -1335,7 +1436,7 @@ export function AdminVerificationDesk({
 					className="max-h-115">
 					<View className="gap-3 pb-4">
 						<View className="gap-1.5">
-							{REJECTION_PRESETS.map((preset) => (
+							{VERIFICATION_REJECTION_PRESETS.map((preset) => (
 								<Pressable
 									key={preset}
 									onPress={() => {

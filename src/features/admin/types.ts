@@ -1,6 +1,7 @@
-import type { IdVerification, Profile } from "@auth/types";
+import type { AccountType, IdVerification, Profile } from "@auth/types";
 
 export type VerificationFilter = "all" | "pending" | "approved" | "rejected";
+export type VerificationAccountTypeFilter = "all" | AccountType;
 export type VerificationIntakeMode = "manual" | "auto_approve" | "auto_reject";
 export type AdminPostVisibilityFilter = "all" | "public" | "house";
 export type AdminPostSortBy =
@@ -59,4 +60,6 @@ export interface AdminUpdateUserPayload {
 	username?: string;
 	email?: string;
 	password?: string;
+	firstName?: string | null;
+	lastName?: string | null;
 }

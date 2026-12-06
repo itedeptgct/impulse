@@ -1,3 +1,5 @@
+import { UserRoleBadge } from "@auth/components/UserRoleBadge";
+import { formatFullLegalName } from "@auth/utils/academic";
 import * as Haptics from "expo-haptics";
 import { Image as ExpoImage } from "expo-image";
 import {
@@ -7,6 +9,7 @@ import {
 	CheckCircle2,
 	Lock,
 	Mail,
+	User,
 	X,
 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -33,6 +36,7 @@ export interface AdminEditUserModalProps {
 
 const USERNAME_REGEX = /^[A-Za-z0-9_]+$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_LEGAL_NAME_LENGTH = 50;
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -48,6 +52,8 @@ export function AdminEditUserModal({
 }: AdminEditUserModalProps) {
 	const updateAccountMutation = useAdminUpdateUserAccount();
 
+	const [firstName, setFirstName] = useState(user?.first_name ?? "");
+	const [lastName, setLastName] = useState(user?.last_name ?? "");
 	const [username, setUsername] = useState(user?.username || "");
 	const [email, setEmail] = useState(user?.email || "");
 	const [password, setPassword] = useState("");
@@ -55,9 +61,15 @@ export function AdminEditUserModal({
 	const [success, setSuccess] = useState<string | null>(null);
 
 	const prevOpenRef = useRef(open);
+	const prevUserIdRef = useRef<string | null>(null);
 
 	useEffect(() => {
-		if (open && (!prevOpenRef.current || user?.id)) {
+		if (
+			open &&
+			(!prevOpenRef.current || prevUserIdRef.current !== user?.id)
+		) {
+			setFirstName(user?.first_name ?? "");
+			setLastName(user?.last_name ?? "");
 			setUsername(user?.username || "");
 			setEmail(user?.email || "");
 			setPassword("");
@@ -65,26 +77,65 @@ export function AdminEditUserModal({
 			setSuccess(null);
 		}
 		prevOpenRef.current = open;
-	}, [open, user?.id, user?.username, user?.email]);
+		prevUserIdRef.current = user?.id ?? null;
+	}, [
+		open,
+		user?.id,
+		user?.first_name,
+		user?.last_name,
+		user?.username,
+		user?.email,
+	]);
 
 	if (!user) return null;
 
+	const legalName = formatFullLegalName(user.first_name, user.last_name);
+	const trimmedFirstName = firstName.trim();
+	const trimmedLastName = lastName.trim();
 	const trimmedUsername = username.trim();
 	const trimmedEmail = email.trim();
 
+	const hasFirstNameChange =
+		trimmedFirstName !== (user.first_name ?? "").trim();
+	const hasLastNameChange = trimmedLastName !== (user.last_name ?? "").trim();
 	const hasUsernameChange =
 		trimmedUsername.toLowerCase() !== (user.username || "").toLowerCase();
 	const hasEmailChange =
 		trimmedEmail.toLowerCase() !== (user.email || "").toLowerCase();
 	const hasPasswordChange = password.length > 0;
 
-	const hasChanges = hasUsernameChange || hasEmailChange || hasPasswordChange;
+	const hasChanges =
+		hasFirstNameChange ||
+		hasLastNameChange ||
+		hasUsernameChange ||
+		hasEmailChange ||
+		hasPasswordChange;
 
 	const handleSave = async () => {
 		if (!hasChanges) return;
 
 		setError(null);
 		setSuccess(null);
+
+		if (
+			hasFirstNameChange &&
+			trimmedFirstName.length > MAX_LEGAL_NAME_LENGTH
+		) {
+			setError(
+				`First name cannot exceed ${MAX_LEGAL_NAME_LENGTH} characters.`,
+			);
+			return;
+		}
+
+		if (
+			hasLastNameChange &&
+			trimmedLastName.length > MAX_LEGAL_NAME_LENGTH
+		) {
+			setError(
+				`Last name cannot exceed ${MAX_LEGAL_NAME_LENGTH} characters.`,
+			);
+			return;
+		}
 
 		if (hasUsernameChange) {
 			if (!trimmedUsername) {
@@ -124,6 +175,14 @@ export function AdminEditUserModal({
 		const payload: AdminUpdateUserPayload = {
 			targetUserId: user.id,
 		};
+		if (hasFirstNameChange) {
+			payload.firstName =
+				trimmedFirstName.length > 0 ? trimmedFirstName : null;
+		}
+		if (hasLastNameChange) {
+			payload.lastName =
+				trimmedLastName.length > 0 ? trimmedLastName : null;
+		}
 		if (hasUsernameChange) {
 			payload.username = trimmedUsername;
 		}
@@ -136,7 +195,7 @@ export function AdminEditUserModal({
 
 		try {
 			await updateAccountMutation.mutateAsync(payload);
-			setSuccess("Account credentials successfully updated.");
+			setSuccess("Account details successfully updated.");
 			onUserUpdated?.();
 			setTimeout(() => {
 				onClose();
@@ -229,18 +288,34 @@ export function AdminEditUserModal({
 									</View>
 
 									<View className="min-w-0 flex-1">
-										<View className="flex-row items-center justify-between gap-2">
+										<View className="flex-row flex-wrap items-center justify-between gap-2">
 											<Text
 												numberOfLines={1}
-												className="min-w-0 flex-1 font-display text-base text-foreground uppercase">
-												{user.username || "Student"}
+												className="min-w-0 shrink font-display text-base text-foreground uppercase">
+												{user.username || "User"}
 											</Text>
-											<NeoBadge
-												variant="default"
-												size="sm">
-												{user.role.toUpperCase()}
-											</NeoBadge>
+											<View className="flex-row flex-wrap items-center gap-1">
+												<NeoBadge
+													variant="default"
+													size="sm">
+													{user.role.toUpperCase()}
+												</NeoBadge>
+												{user.account_type ===
+												"instructor" ? (
+													<UserRoleBadge
+														accountType="instructor"
+														size="sm"
+													/>
+												) : null}
+											</View>
 										</View>
+										{legalName ? (
+											<Text
+												numberOfLines={1}
+												className="mt-0.5 font-bold text-xs text-foreground">
+												{legalName}
+											</Text>
+										) : null}
 										<Text
 											numberOfLines={1}
 											className="mt-0.5 font-mono text-xs text-muted-foreground">
@@ -289,8 +364,70 @@ export function AdminEditUserModal({
 								</View>
 							)}
 
-							{/* Credentials Form Section */}
+							{/* Credentials & Legal Name Form Section */}
 							<View className="gap-4 border-2 border-border bg-surface p-4 shadow-neo-sm">
+								<View className="gap-1.5">
+									<View className="flex-row items-center justify-between">
+										<Text className="font-bold text-2xs tracking-widest text-muted-foreground uppercase">
+											FIRST NAME (OPTIONAL)
+										</Text>
+										<Text className="font-mono text-2xs text-muted-foreground">
+											{trimmedFirstName.length}/
+											{MAX_LEGAL_NAME_LENGTH}
+										</Text>
+									</View>
+									<NeoInput
+										value={firstName}
+										onChangeText={setFirstName}
+										maxLength={MAX_LEGAL_NAME_LENGTH}
+										autoCapitalize="words"
+										autoCorrect={false}
+										placeholder="e.g. Juan"
+										startContent={
+											<User
+												size={15}
+												color="#000000"
+												strokeWidth={2.5}
+											/>
+										}
+									/>
+									<Text className="font-mono text-2xs text-muted-foreground">
+										Legal first name on GCT ID (max 50
+										chars; leave blank to clear).
+									</Text>
+								</View>
+
+								<View className="gap-1.5">
+									<View className="flex-row items-center justify-between">
+										<Text className="font-bold text-2xs tracking-widest text-muted-foreground uppercase">
+											LAST NAME (OPTIONAL)
+										</Text>
+										<Text className="font-mono text-2xs text-muted-foreground">
+											{trimmedLastName.length}/
+											{MAX_LEGAL_NAME_LENGTH}
+										</Text>
+									</View>
+									<NeoInput
+										value={lastName}
+										onChangeText={setLastName}
+										maxLength={MAX_LEGAL_NAME_LENGTH}
+										autoCapitalize="words"
+										autoCorrect={false}
+										placeholder="e.g. Dela Cruz"
+										startContent={
+											<User
+												size={15}
+												color="#000000"
+												strokeWidth={2.5}
+											/>
+										}
+									/>
+									<Text className="font-mono text-2xs text-muted-foreground">
+										Legal last name on GCT ID (max 50 chars;
+										leave blank to clear).
+									</Text>
+								</View>
+
 								<View className="gap-1.5">
 									<View className="flex-row items-center justify-between">
 										<Text className="font-bold text-2xs tracking-widest text-muted-foreground uppercase">
@@ -331,7 +468,7 @@ export function AdminEditUserModal({
 										keyboardType="email-address"
 										autoCapitalize="none"
 										autoCorrect={false}
-										placeholder="e.g. student@university.edu"
+										placeholder="e.g. member@gct.edu.ph"
 										startContent={
 											<Mail
 												size={15}
