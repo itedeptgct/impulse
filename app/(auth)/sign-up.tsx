@@ -6,7 +6,7 @@ import {
 	signUpIdentitySchema,
 } from "@auth/schemas";
 import { useAuthStore } from "@auth/store";
-import type { IdVerification } from "@auth/types";
+import type { AccountType, IdVerification } from "@auth/types";
 import { supabase } from "@lib/supabase";
 import type { Session } from "@supabase/supabase-js";
 import { Image } from "expo-image";
@@ -18,6 +18,7 @@ import {
 	ArrowLeft,
 	ArrowRight,
 	AtSign,
+	BookOpen,
 	Camera,
 	Check,
 	CheckCircle2,
@@ -25,6 +26,7 @@ import {
 	Eye,
 	EyeOff,
 	FileText,
+	GraduationCap,
 	ImageIcon,
 	Lock,
 	Mail,
@@ -50,19 +52,28 @@ import {
 } from "@/components/ui";
 import { PasswordRequirementsList } from "@/features/auth/components/PasswordRequirementsList";
 
-type SignUpStep = "credentials" | "id_upload" | "pending_approval";
+type SignUpStep = "identity" | "credentials" | "id_upload" | "pending_approval";
 
-const APPROVAL_GUIDELINES = [
+const STUDENT_APPROVAL_GUIDELINES = [
 	"Ensure the front of your GCT Student ID is clearly visible.",
 	"Avoid harsh lighting, glare, or blurred captures.",
 	"Chat Jan Leigh Muñoz on Facebook to confirm your student ID if you need it fast.",
 ] as const;
 
+const INSTRUCTOR_APPROVAL_GUIDELINES = [
+	"Ensure the front of your GCT Faculty ID is clearly visible.",
+	"Avoid harsh lighting, glare, or blurred captures.",
+	"Faculty accounts are manually verified by administrators before activation.",
+] as const;
+
 export default function SignUpScreen() {
 	const insets = useSafeAreaInsets();
 	const reduceMotion = useReducedMotion();
-	const [step, setStep] = useState<SignUpStep>("credentials");
+	const [step, setStep] = useState<SignUpStep>("identity");
+	const [accountType, setAccountType] = useState<AccountType>("student");
 
+	const [firstName, setFirstName] = useState("");
+	const [lastName, setLastName] = useState("");
 	const [displayName, setDisplayName] = useState("");
 	const [username, setUsername] = useState("");
 	const [email, setEmail] = useState("");
@@ -76,6 +87,8 @@ export default function SignUpScreen() {
 	const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const [fieldErrors, setFieldErrors] = useState<{
+		firstName?: string;
+		lastName?: string;
 		displayName?: string;
 		username?: string;
 		email?: string;
@@ -100,22 +113,48 @@ export default function SignUpScreen() {
 
 	const signUpMutation = useSignUp();
 
+	const handleContinueToCredentials = () => {
+		setErrorMessage(null);
+		setFieldErrors({});
+
+		const trimmedFirstName = firstName.trim();
+		const trimmedLastName = lastName.trim();
+		const trimmedDisplayName = displayName.trim();
+		const trimmedUsername = username.trim().toLowerCase().replace(/^@/, "");
+
+		const validation = signUpIdentitySchema.safeParse({
+			accountType,
+			firstName: trimmedFirstName,
+			lastName: trimmedLastName,
+			displayName: trimmedDisplayName,
+			username: trimmedUsername,
+		});
+
+		if (!validation.success) {
+			const formatted = validation.error.flatten().fieldErrors;
+			setFieldErrors({
+				firstName: formatted.firstName?.[0],
+				lastName: formatted.lastName?.[0],
+				displayName: formatted.displayName?.[0],
+				username: formatted.username?.[0],
+			});
+			setErrorMessage(
+				validation.error.issues[0]?.message ||
+					"Please check your identity details.",
+			);
+			return;
+		}
+
+		setStep("credentials");
+	};
+
 	const handleContinueToId = () => {
 		setErrorMessage(null);
 		setFieldErrors({});
 
-		const trimmedDisplayName = displayName.trim();
-		const trimmedUsername = username.trim().toLowerCase().replace(/^@/, "");
 		const trimmedEmail = email.trim();
 		const trimmedPassword = password.trim();
 		const trimmedConfirmPassword = confirmPassword.trim();
-
-		const identityValidation = signUpIdentitySchema
-			.pick({ displayName: true, username: true })
-			.safeParse({
-				displayName: trimmedDisplayName,
-				username: trimmedUsername,
-			});
 
 		const validation = signUpCredentialsSchema.safeParse({
 			email: trimmedEmail,
@@ -123,28 +162,16 @@ export default function SignUpScreen() {
 			confirmPassword: trimmedConfirmPassword,
 		});
 
-		if (!identityValidation.success || !validation.success) {
-			const identityFormatted = identityValidation.success
-				? {}
-				: identityValidation.error.flatten().fieldErrors;
-			const formatted = validation.success
-				? {}
-				: validation.error.flatten().fieldErrors;
+		if (!validation.success) {
+			const formatted = validation.error.flatten().fieldErrors;
 			setFieldErrors({
-				displayName: identityFormatted.displayName?.[0],
-				username: identityFormatted.username?.[0],
 				email: formatted.email?.[0],
 				password: formatted.password?.[0],
 				confirmPassword: formatted.confirmPassword?.[0],
 			});
 			setErrorMessage(
-				(!identityValidation.success
-					? identityValidation.error.issues[0]?.message
-					: undefined) ||
-					(!validation.success
-						? validation.error.issues[0]?.message
-						: undefined) ||
-					"Please check your inputs.",
+				validation.error.issues[0]?.message ||
+					"Please check your credentials.",
 			);
 			return;
 		}
@@ -235,18 +262,21 @@ export default function SignUpScreen() {
 			return;
 		}
 
+		const trimmedFirstName = firstName.trim();
+		const trimmedLastName = lastName.trim();
 		const trimmedDisplayName = displayName.trim();
 		const trimmedUsername = username.trim().toLowerCase().replace(/^@/, "");
 		const trimmedEmail = email.trim();
 		const trimmedPassword = password.trim();
 		const trimmedConfirmPassword = confirmPassword.trim();
 
-		const identityValidation = signUpIdentitySchema
-			.pick({ displayName: true, username: true })
-			.safeParse({
-				displayName: trimmedDisplayName,
-				username: trimmedUsername,
-			});
+		const identityValidation = signUpIdentitySchema.safeParse({
+			accountType,
+			firstName: trimmedFirstName,
+			lastName: trimmedLastName,
+			displayName: trimmedDisplayName,
+			username: trimmedUsername,
+		});
 
 		const credValidation = signUpCredentialsSchema.safeParse({
 			email: trimmedEmail,
@@ -255,14 +285,16 @@ export default function SignUpScreen() {
 		});
 
 		if (!identityValidation.success || !credValidation.success) {
-			setStep("credentials");
 			const identityFormatted = identityValidation.success
 				? {}
 				: identityValidation.error.flatten().fieldErrors;
 			const formatted = credValidation.success
 				? {}
 				: credValidation.error.flatten().fieldErrors;
+			setStep(!identityValidation.success ? "identity" : "credentials");
 			setFieldErrors({
+				firstName: identityFormatted.firstName?.[0],
+				lastName: identityFormatted.lastName?.[0],
 				displayName: identityFormatted.displayName?.[0],
 				username: identityFormatted.username?.[0],
 				email: formatted.email?.[0],
@@ -292,6 +324,8 @@ export default function SignUpScreen() {
 				const signUpData = await signUpMutation.mutateAsync({
 					displayName: trimmedDisplayName,
 					username: trimmedUsername,
+					firstName: trimmedFirstName,
+					lastName: trimmedLastName,
 					email: trimmedEmail,
 					password: trimmedPassword,
 				});
@@ -337,6 +371,7 @@ export default function SignUpScreen() {
 				createdVerification = await createIdVerification(
 					currentUserId,
 					documentPath,
+					accountType,
 				);
 			}
 
@@ -401,8 +436,11 @@ export default function SignUpScreen() {
 		}
 	};
 
-	const stepNumber =
-		step === "credentials" ? 1 : step === "id_upload" ? 2 : 3;
+	const stepNumber = step === "identity" ? 1 : step === "credentials" ? 2 : 3;
+	const isInstructor = accountType === "instructor";
+	const guidelines = isInstructor
+		? INSTRUCTOR_APPROVAL_GUIDELINES
+		: STUDENT_APPROVAL_GUIDELINES;
 
 	return (
 		<View className="flex-1 bg-background">
@@ -419,14 +457,17 @@ export default function SignUpScreen() {
 				}}
 				keyboardShouldPersistTaps="handled"
 				showsVerticalScrollIndicator={false}>
-				<View className="flex-row items-center justify-between pb-4">
+				<View className="flex-row items-center justify-between pb-3">
 					{step !== "pending_approval" ? (
 						<Pressable
 							accessibilityRole="button"
 							accessibilityLabel="Go back"
 							onPress={() => {
+								setErrorMessage(null);
 								if (step === "id_upload") {
 									setStep("credentials");
+								} else if (step === "credentials") {
+									setStep("identity");
 								} else if (router.canGoBack()) {
 									router.back();
 								} else {
@@ -448,10 +489,14 @@ export default function SignUpScreen() {
 					{step !== "pending_approval" ? (
 						<View className="border-2 border-border bg-surface px-3 py-1.5 shadow-neo-xs">
 							<Text className="font-bold text-2xs tracking-wider text-foreground uppercase tabular-nums">
-								STEP {stepNumber} OF 2 ·{" "}
-								{step === "credentials"
-									? "ACCOUNT"
-									: "STUDENT ID"}
+								STEP {stepNumber} OF 3 ·{" "}
+								{step === "identity"
+									? "IDENTITY"
+									: step === "credentials"
+										? "CREDENTIALS"
+										: isInstructor
+											? "FACULTY ID"
+											: "STUDENT ID"}
 							</Text>
 						</View>
 					) : (
@@ -465,7 +510,7 @@ export default function SignUpScreen() {
 				</View>
 
 				{step !== "pending_approval" ? (
-					<View className="mb-6 flex-row gap-2">
+					<View className="mb-4 flex-row gap-2">
 						<View
 							className={`h-2 flex-1 border-2 border-border ${
 								stepNumber >= 1 ? "bg-primary" : "bg-surface"
@@ -473,49 +518,208 @@ export default function SignUpScreen() {
 						/>
 						<View
 							className={`h-2 flex-1 border-2 border-border ${
-								stepNumber >= 2 ? "bg-neo-green" : "bg-surface"
+								stepNumber >= 2 ? "bg-neo-yellow" : "bg-surface"
+							}`}
+						/>
+						<View
+							className={`h-2 flex-1 border-2 border-border ${
+								stepNumber >= 3 ? "bg-neo-green" : "bg-surface"
 							}`}
 						/>
 					</View>
 				) : null}
 
-				{step === "credentials" && (
+				{step === "identity" && (
 					<Animated.View
-						key="credentials"
+						key="identity"
 						entering={
 							reduceMotion
 								? FadeIn.duration(180)
 								: FadeInDown.duration(220)
 						}
 						className="flex-1">
-						<View className="pb-5">
-							<Text className="font-display text-4xl leading-none tracking-tight text-foreground uppercase">
+						<View className="pb-3">
+							<Text className="font-display text-3xl leading-none tracking-tight text-foreground uppercase">
 								CREATE ACCOUNT
 							</Text>
-							<Text className="mt-2 font-mono text-xs leading-relaxed text-muted-foreground">
-								Set up your student profile and sign-in details.
+							<Text className="mt-1.5 font-mono text-xs leading-snug text-muted-foreground">
+								Choose your role and set up your campus
+								identity.
 							</Text>
 						</View>
 
 						{errorMessage ? (
-							<View className="mb-5 flex-row items-start gap-3 border-2 border-destructive bg-destructive/10 p-3.5 shadow-neo-xs">
+							<View className="mb-3 flex-row items-start gap-2.5 border-2 border-destructive bg-destructive/10 p-3 shadow-neo-xs">
 								<AlertCircle
-									size={18}
+									size={16}
 									color="#ff2a00"
 									strokeWidth={2.4}
 									className="mt-0.5 shrink-0"
 								/>
-								<Text className="flex-1 font-bold text-xs leading-relaxed text-destructive">
+								<Text className="flex-1 font-bold text-xs leading-snug text-destructive">
 									{errorMessage}
 								</Text>
 							</View>
 						) : null}
 
-						<View className="mb-4 border-2 border-border bg-card p-4 shadow-neo-sm">
-							<Text className="mb-3.5 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
-								STUDENT PROFILE
+						<View className="mb-3">
+							<Text className="mb-1.5 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+								ACCOUNT TYPE
 							</Text>
-							<View className="gap-4">
+							<View className="flex-row gap-3">
+								<Pressable
+									accessibilityRole="radio"
+									accessibilityState={{
+										checked: accountType === "student",
+									}}
+									accessibilityLabel="Student account"
+									onPress={() => setAccountType("student")}
+									className={`flex-1 flex-row items-center gap-2.5 border-2 border-border p-3 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${
+										accountType === "student"
+											? "bg-primary shadow-neo-sm"
+											: "bg-surface"
+									}`}>
+									<View
+										className={`size-9 items-center justify-center border-2 border-border ${
+											accountType === "student"
+												? "bg-surface"
+												: "bg-card"
+										}`}>
+										<BookOpen
+											size={18}
+											color="#000000"
+											strokeWidth={2.4}
+										/>
+									</View>
+									<View className="min-w-0 flex-1">
+										<Text
+											numberOfLines={1}
+											className={`font-bold text-xs tracking-wider uppercase ${
+												accountType === "student"
+													? "text-primary-foreground"
+													: "text-foreground"
+											}`}>
+											STUDENT
+										</Text>
+										<Text
+											numberOfLines={1}
+											className={`font-mono text-3xs ${
+												accountType === "student"
+													? "text-primary-foreground"
+													: "text-muted-foreground"
+											}`}>
+											GCT Student ID
+										</Text>
+									</View>
+								</Pressable>
+
+								<Pressable
+									accessibilityRole="radio"
+									accessibilityState={{
+										checked: accountType === "instructor",
+									}}
+									accessibilityLabel="Instructor account"
+									onPress={() => setAccountType("instructor")}
+									className={`flex-1 flex-row items-center gap-2.5 border-2 border-border p-3 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${
+										accountType === "instructor"
+											? "bg-neo-yellow shadow-neo-sm"
+											: "bg-surface"
+									}`}>
+									<View
+										className={`size-9 items-center justify-center border-2 border-border ${
+											accountType === "instructor"
+												? "bg-surface"
+												: "bg-card"
+										}`}>
+										<GraduationCap
+											size={18}
+											color="#000000"
+											strokeWidth={2.4}
+										/>
+									</View>
+									<View className="min-w-0 flex-1">
+										<Text
+											numberOfLines={1}
+											className="font-bold text-xs tracking-wider text-foreground uppercase">
+											INSTRUCTOR
+										</Text>
+										<Text
+											numberOfLines={1}
+											className={`font-mono text-3xs ${
+												accountType === "instructor"
+													? "text-foreground"
+													: "text-muted-foreground"
+											}`}>
+											GCT Faculty ID
+										</Text>
+									</View>
+								</Pressable>
+							</View>
+						</View>
+
+						<View className="mb-4 border-2 border-border bg-card p-3.5 shadow-neo-sm">
+							<View className="gap-2.5">
+								<View>
+									<View className="flex-row gap-3">
+										<View className="min-w-0 flex-1">
+											<NeoInput
+												label="FIRST NAME"
+												placeholder="Jane"
+												value={firstName}
+												onChangeText={(text) => {
+													setFirstName(text);
+													if (fieldErrors.firstName) {
+														setFieldErrors(
+															(prev) => ({
+																...prev,
+																firstName:
+																	undefined,
+															}),
+														);
+													}
+												}}
+												autoCapitalize="words"
+												autoCorrect={false}
+												autoComplete="given-name"
+												returnKeyType="next"
+												error={fieldErrors.firstName}
+												labelClassName="mb-1 text-2xs"
+												inputWrapperClassName="h-11 bg-surface"
+											/>
+										</View>
+										<View className="min-w-0 flex-1">
+											<NeoInput
+												label="LAST NAME"
+												placeholder="Doe"
+												value={lastName}
+												onChangeText={(text) => {
+													setLastName(text);
+													if (fieldErrors.lastName) {
+														setFieldErrors(
+															(prev) => ({
+																...prev,
+																lastName:
+																	undefined,
+															}),
+														);
+													}
+												}}
+												autoCapitalize="words"
+												autoCorrect={false}
+												autoComplete="family-name"
+												returnKeyType="next"
+												error={fieldErrors.lastName}
+												labelClassName="mb-1 text-2xs"
+												inputWrapperClassName="h-11 bg-surface"
+											/>
+										</View>
+									</View>
+									<Text className="mt-1.5 font-mono text-3xs leading-snug text-muted-foreground">
+										Private · Used only by admins to verify
+										your Garcia College of Technology ID.
+									</Text>
+								</View>
+
 								<NeoInput
 									label="DISPLAY NAME"
 									placeholder="Jane Doe"
@@ -534,10 +738,11 @@ export default function SignUpScreen() {
 									autoComplete="name"
 									returnKeyType="next"
 									error={fieldErrors.displayName}
-									inputWrapperClassName="h-12 bg-surface"
+									labelClassName="mb-1 text-2xs"
+									inputWrapperClassName="h-11 bg-surface"
 									startContent={
 										<User
-											size={16}
+											size={15}
 											color="#000000"
 											strokeWidth={2.2}
 										/>
@@ -563,13 +768,18 @@ export default function SignUpScreen() {
 									}}
 									autoCapitalize="none"
 									autoCorrect={false}
-									returnKeyType="next"
+									returnKeyType="done"
+									onSubmitEditing={
+										handleContinueToCredentials
+									}
 									error={fieldErrors.username}
 									helperText={`${username.length}/20 characters · letters, numbers, underscores`}
-									inputWrapperClassName="h-12 bg-surface"
+									labelClassName="mb-1 text-2xs"
+									helperClassName="text-3xs"
+									inputWrapperClassName="h-11 bg-surface"
 									startContent={
 										<AtSign
-											size={16}
+											size={15}
 											color="#000000"
 											strokeWidth={2.2}
 										/>
@@ -578,14 +788,78 @@ export default function SignUpScreen() {
 							</View>
 						</View>
 
-						<View className="mb-5 border-2 border-border bg-card p-4 shadow-neo-sm">
-							<Text className="mb-3.5 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+						<NeoButton
+							size="lg"
+							variant="primary"
+							className="h-12 w-full"
+							textClassName="text-sm"
+							endContent={
+								<ArrowRight
+									size={18}
+									color="#faf9f5"
+									strokeWidth={2.5}
+								/>
+							}
+							onPress={handleContinueToCredentials}>
+							CONTINUE TO CREDENTIALS
+						</NeoButton>
+
+						<View className="mt-auto flex-row items-center justify-center pt-4">
+							<Text className="font-mono text-xs text-muted-foreground">
+								Already have an account?{" "}
+							</Text>
+							<Pressable
+								accessibilityRole="button"
+								onPress={() => router.push("/(auth)/sign-in")}
+								hitSlop={8}
+								className="min-h-12 justify-center px-1 active:opacity-70">
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase underline">
+									SIGN IN →
+								</Text>
+							</Pressable>
+						</View>
+					</Animated.View>
+				)}
+
+				{step === "credentials" && (
+					<Animated.View
+						key="credentials"
+						entering={
+							reduceMotion
+								? FadeIn.duration(180)
+								: FadeInDown.duration(220)
+						}
+						className="flex-1">
+						<View className="pb-4">
+							<Text className="font-display text-3xl leading-none tracking-tight text-foreground uppercase">
 								ACCOUNT CREDENTIALS
 							</Text>
-							<View className="gap-4">
+							<Text className="mt-1.5 font-mono text-xs leading-snug text-muted-foreground">
+								{isInstructor
+									? "Set your email and password for your instructor account."
+									: "Set your email and password for your student account."}
+							</Text>
+						</View>
+
+						{errorMessage ? (
+							<View className="mb-4 flex-row items-start gap-2.5 border-2 border-destructive bg-destructive/10 p-3 shadow-neo-xs">
+								<AlertCircle
+									size={16}
+									color="#ff2a00"
+									strokeWidth={2.4}
+									className="mt-0.5 shrink-0"
+								/>
+								<Text className="flex-1 font-bold text-xs leading-snug text-destructive">
+									{errorMessage}
+								</Text>
+							</View>
+						) : null}
+
+						<View className="mb-4 border-2 border-border bg-card p-3.5 shadow-neo-sm">
+							<View className="gap-3">
 								<NeoInput
 									label="EMAIL ADDRESS"
-									placeholder="student@example.com"
+									placeholder="you@example.com"
 									value={email}
 									onChangeText={(text) => {
 										setEmail(text);
@@ -606,10 +880,11 @@ export default function SignUpScreen() {
 									keyboardType="email-address"
 									returnKeyType="next"
 									error={fieldErrors.email}
-									inputWrapperClassName="h-12 bg-surface"
+									labelClassName="mb-1 text-2xs"
+									inputWrapperClassName="h-11 bg-surface"
 									startContent={
 										<Mail
-											size={16}
+											size={15}
 											color="#000000"
 											strokeWidth={2.2}
 										/>
@@ -652,10 +927,11 @@ export default function SignUpScreen() {
 									autoComplete="new-password"
 									returnKeyType="next"
 									error={fieldErrors.password}
-									inputWrapperClassName="h-12 bg-surface"
+									labelClassName="mb-1 text-2xs"
+									inputWrapperClassName="h-11 bg-surface"
 									startContent={
 										<Lock
-											size={16}
+											size={15}
 											color="#000000"
 											strokeWidth={2.2}
 										/>
@@ -728,10 +1004,11 @@ export default function SignUpScreen() {
 									returnKeyType="done"
 									onSubmitEditing={handleContinueToId}
 									error={fieldErrors.confirmPassword}
-									inputWrapperClassName="h-12 bg-surface"
+									labelClassName="mb-1 text-2xs"
+									inputWrapperClassName="h-11 bg-surface"
 									startContent={
 										<Lock
-											size={16}
+											size={15}
 											color="#000000"
 											strokeWidth={2.2}
 										/>
@@ -773,7 +1050,8 @@ export default function SignUpScreen() {
 						<NeoButton
 							size="lg"
 							variant="primary"
-							className="h-13 w-full"
+							className="h-12 w-full"
+							textClassName="text-sm"
 							endContent={
 								<ArrowRight
 									size={18}
@@ -804,21 +1082,6 @@ export default function SignUpScreen() {
 								.
 							</Text>
 						</View>
-
-						<View className="mt-auto flex-row items-center justify-center pt-6">
-							<Text className="font-mono text-xs text-muted-foreground">
-								Already have an account?{" "}
-							</Text>
-							<Pressable
-								accessibilityRole="button"
-								onPress={() => router.push("/(auth)/sign-in")}
-								hitSlop={8}
-								className="min-h-12 justify-center px-1 active:opacity-70">
-								<Text className="font-bold text-xs tracking-wider text-foreground uppercase underline">
-									SIGN IN →
-								</Text>
-							</Pressable>
-						</View>
 					</Animated.View>
 				)}
 
@@ -833,11 +1096,14 @@ export default function SignUpScreen() {
 						className="flex-1">
 						<View className="pb-5">
 							<Text className="font-display text-4xl leading-none tracking-tight text-foreground uppercase">
-								VERIFY STUDENT ID
+								{isInstructor
+									? "VERIFY FACULTY ID"
+									: "VERIFY STUDENT ID"}
 							</Text>
 							<Text className="mt-2 font-mono text-xs leading-relaxed text-muted-foreground">
-								Upload a clear photo of your official GCT
-								Student ID card for admin approval.
+								{isInstructor
+									? "Upload a clear photo of your official Garcia College of Technology (GCT) Faculty ID card for admin approval."
+									: "Upload a clear photo of your official Garcia College of Technology (GCT) Student ID card for admin approval."}
 							</Text>
 						</View>
 
@@ -852,7 +1118,9 @@ export default function SignUpScreen() {
 										/>
 									</View>
 									<Text className="font-display text-lg tracking-tight text-foreground uppercase">
-										FRONT OF GCT STUDENT ID
+										{isInstructor
+											? "FRONT OF GCT FACULTY ID"
+											: "FRONT OF GCT STUDENT ID"}
 									</Text>
 									<Text className="mt-1 text-center font-mono text-xs text-muted-foreground">
 										JPG or PNG · Uncropped and readable
@@ -916,7 +1184,9 @@ export default function SignUpScreen() {
 											numberOfLines={1}
 											ellipsizeMode="middle">
 											{idAsset.fileName ||
-												"GCT_STUDENT_ID.JPG"}
+												(isInstructor
+													? "GCT_FACULTY_ID.JPG"
+													: "GCT_STUDENT_ID.JPG")}
 										</Text>
 									</View>
 									<View className="flex-row items-center gap-1 border border-border bg-neo-green px-2 py-0.5">
@@ -976,7 +1246,7 @@ export default function SignUpScreen() {
 								</Text>
 							</View>
 							<View className="gap-2.5">
-								{APPROVAL_GUIDELINES.map((guideline) => (
+								{guidelines.map((guideline) => (
 									<View
 										key={guideline}
 										className="flex-row items-start gap-2.5">
@@ -999,6 +1269,7 @@ export default function SignUpScreen() {
 								size="lg"
 								variant="primary"
 								className="h-13 w-full"
+								textClassName="text-sm"
 								disabled={!idAsset || isSubmitting}
 								loading={isSubmitting}
 								onPress={handleSubmitVerification}>
@@ -1050,9 +1321,9 @@ export default function SignUpScreen() {
 								VERIFICATION PENDING
 							</Text>
 							<Text className="mt-3 px-2 text-center font-mono text-xs leading-relaxed text-muted-foreground">
-								Your GCT Student ID has been received.
-								Administrators manually verify every student
-								account before activation.
+								{isInstructor
+									? "Your GCT Faculty ID has been received. Faculty accounts are manually reviewed by administrators before activation."
+									: "Your GCT Student ID has been received. Administrators manually verify every student account before activation."}
 							</Text>
 						</View>
 
@@ -1065,6 +1336,14 @@ export default function SignUpScreen() {
 									numberOfLines={1}
 									className="ml-4 shrink font-bold text-xs text-foreground">
 									{email || "Registered account"}
+								</Text>
+							</View>
+							<View className="flex-row items-center justify-between border-b-2 border-border px-4 py-3.5">
+								<Text className="font-mono text-xs text-muted-foreground uppercase">
+									ROLE
+								</Text>
+								<Text className="font-bold text-xs text-foreground">
+									{isInstructor ? "Instructor" : "Student"}
 								</Text>
 							</View>
 							<View className="flex-row items-center justify-between border-b-2 border-border px-4 py-3.5">
