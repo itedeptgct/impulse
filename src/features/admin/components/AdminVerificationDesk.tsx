@@ -615,6 +615,9 @@ export function AdminVerificationDesk({
 				? "bg-destructive/15"
 				: "bg-card";
 
+	const isUnfilteredPendingEmpty =
+		filter === "pending" && accountTypeFilter === "all" && !search.trim();
+
 	return (
 		<View className="gap-4">
 			{/* New Account Intake Mode Card */}
@@ -937,12 +940,12 @@ export function AdminVerificationDesk({
 				<NeoCard className="items-center justify-center border-solid border-border bg-card py-12 text-center">
 					<CheckCircle2 size={36} color="#000000" strokeWidth={2.5} />
 					<Text className="mt-3 font-display text-base tracking-tight text-foreground uppercase">
-						{filter === "pending"
+						{isUnfilteredPendingEmpty
 							? "Queue All Clear"
 							: "No Records Found"}
 					</Text>
 					<Text className="mt-1 text-center font-mono text-xs text-muted-foreground">
-						{filter === "pending"
+						{isUnfilteredPendingEmpty
 							? "There are currently no pending ID submissions to review."
 							: "No submissions match your current search or filter criteria."}
 					</Text>

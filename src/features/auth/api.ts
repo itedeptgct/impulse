@@ -210,15 +210,47 @@ export async function updatePrivateProfileNames(
 	firstName: string,
 	lastName: string,
 ): Promise<void> {
-	const { error } = await supabase
+	const trimmedFirstName = firstName.trim();
+	const trimmedLastName = lastName.trim();
+
+	const { data, error } = await supabase
 		.from("private_profiles")
 		.update({
-			first_name: firstName.trim(),
-			last_name: lastName.trim(),
+			first_name: trimmedFirstName,
+			last_name: trimmedLastName,
 		})
-		.eq("user_id", userId);
+		.eq("user_id", userId)
+		.select("user_id")
+		.maybeSingle();
 
 	if (error) throw error;
+	if (data) return;
+
+	const { data: authData } = await supabase.auth.getUser();
+	const email =
+		authData?.user?.id === userId
+			? authData.user.email?.trim().toLowerCase()
+			: undefined;
+
+	if (!email) {
+		throw new Error(
+			"Unable to update legal name because private profile record is missing.",
+		);
+	}
+
+	const { error: upsertError } = await supabase
+		.from("private_profiles")
+		.upsert(
+			{
+				user_id: userId,
+				email,
+				first_name: trimmedFirstName,
+				last_name: trimmedLastName,
+			},
+			{ onConflict: "user_id" },
+		);
+
+	if (upsertError) throw upsertError;
 }
 
 export async function updateRecoveredPassword(

@@ -140,8 +140,14 @@ async function findMatchingProfileIds(
 					.select("user_id")
 					.or(buildPrivateProfileSearchFilter(safeSearch))
 					.limit(200)
-			: Promise.resolve({ data: [] as Array<{ user_id: string }> }),
+			: Promise.resolve({
+					data: [] as Array<{ user_id: string }>,
+					error: null,
+				}),
 	]);
+
+	if (profilesRes.error) throw profilesRes.error;
+	if (privateRes.error) throw privateRes.error;
 
 	const ids = new Set<string>();
 	for (const row of (profilesRes.data || []) as Array<{ id: string }>) {
@@ -433,19 +439,19 @@ export async function fetchAdminVerifications(
 	if (verifications.length === 0) return [];
 
 	const userIds = Array.from(new Set(verifications.map((v) => v.user_id)));
-	const [{ data: profiles, error: profErr }, { data: privateProfiles }] =
-		await Promise.all([
-			supabase
-				.from("profiles")
-				.select(PROFILE_PROJECTION)
-				.in("id", userIds),
-			supabase
-				.from("private_profiles")
-				.select("user_id, email, first_name, last_name")
-				.in("user_id", userIds),
-		]);
+	const [
+		{ data: profiles, error: profErr },
+		{ data: privateProfiles, error: privErr },
+	] = await Promise.all([
+		supabase.from("profiles").select(PROFILE_PROJECTION).in("id", userIds),
+		supabase
+			.from("private_profiles")
+			.select("user_id, email, first_name, last_name")
+			.in("user_id", userIds),
+	]);
 
 	if (profErr) throw profErr;
+	if (privErr) throw privErr;
 
 	const privateMap = buildPrivateProfileMap(
 		privateProfiles as PrivateProfileRecord[] | null,
@@ -703,11 +709,13 @@ export async function fetchAdminUsers(
 		const safeSearch = sanitizePostgrestSearch(trimmedSearch);
 		if (!safeSearch) return [];
 
-		const { data: matchedPrivate } = await supabase
-			.from("private_profiles")
-			.select("user_id")
-			.or(buildPrivateProfileSearchFilter(safeSearch))
-			.limit(200);
+		const { data: matchedPrivate, error: matchedPrivateErr } =
+			await supabase
+				.from("private_profiles")
+				.select("user_id")
+				.or(buildPrivateProfileSearchFilter(safeSearch))
+				.limit(200);
+		if (matchedPrivateErr) throw matchedPrivateErr;
 
 		const privateMatchedUserIds = Array.from(
 			new Set(
@@ -737,18 +745,23 @@ export async function fetchAdminUsers(
 	if (!profiles || profiles.length === 0) return [];
 
 	const userIds = profiles.map((p) => p.id);
-	const [{ data: verifications }, { data: privateProfiles }] =
-		await Promise.all([
-			supabase
-				.from("id_verifications")
-				.select(VERIFICATION_PROJECTION)
-				.in("user_id", userIds)
-				.order("created_at", { ascending: false }),
-			supabase
-				.from("private_profiles")
-				.select("user_id, email, first_name, last_name")
-				.in("user_id", userIds),
-		]);
+	const [
+		{ data: verifications, error: verifErr },
+		{ data: privateProfiles, error: privErr },
+	] = await Promise.all([
+		supabase
+			.from("id_verifications")
+			.select(VERIFICATION_PROJECTION)
+			.in("user_id", userIds)
+			.order("created_at", { ascending: false }),
+		supabase
+			.from("private_profiles")
+			.select("user_id, email, first_name, last_name")
+			.in("user_id", userIds),
+	]);
+
+	if (verifErr) throw verifErr;
+	if (privErr) throw privErr;
 
 	const verifMap = new Map<string, IdVerification>();
 	for (const v of verifications || []) {

@@ -1,4 +1,9 @@
-import { createIdVerification, signOut, uploadIdDocument } from "@auth/api";
+import {
+	createIdVerification,
+	signOut,
+	updatePrivateProfileNames,
+	uploadIdDocument,
+} from "@auth/api";
 import { useSignUp } from "@auth/hooks/useSignUp";
 import {
 	idDocumentSchema,
@@ -359,6 +364,18 @@ export default function SignUpScreen() {
 
 				setRegisteredUserId(currentUserId);
 				setRegisteredEmail(trimmedEmail);
+			} else {
+				const existingSession =
+					useAuthStore.getState().session ??
+					(await supabase.auth.getSession()).data.session;
+				if (existingSession) {
+					activeSession = existingSession;
+					await updatePrivateProfileNames(
+						currentUserId,
+						trimmedFirstName,
+						trimmedLastName,
+					);
+				}
 			}
 
 			let createdVerification: IdVerification | null = null;
@@ -462,6 +479,7 @@ export default function SignUpScreen() {
 						<Pressable
 							accessibilityRole="button"
 							accessibilityLabel="Go back"
+							disabled={isSubmitting}
 							onPress={() => {
 								setErrorMessage(null);
 								if (step === "id_upload") {
@@ -475,7 +493,11 @@ export default function SignUpScreen() {
 								}
 							}}
 							hitSlop={6}
-							className="size-12 items-center justify-center border-2 border-border bg-surface shadow-neo-sm active:translate-x-0.5 active:translate-y-0.5 active:shadow-none">
+							className={`size-12 items-center justify-center border-2 border-border bg-surface shadow-neo-sm ${
+								isSubmitting
+									? "opacity-50"
+									: "active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+							}`}>
 							<ArrowLeft
 								size={20}
 								color="#000000"
