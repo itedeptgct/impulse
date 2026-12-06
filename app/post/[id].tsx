@@ -909,7 +909,7 @@ export default function PostDetailScreen() {
 								</View>
 
 								<View className="min-w-0 flex-1">
-									<View className="flex-row items-center gap-1.5">
+									<View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-1">
 										<Text
 											numberOfLines={1}
 											className="shrink font-bold text-xs tracking-wider text-foreground uppercase">
