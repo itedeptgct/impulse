@@ -42,24 +42,38 @@ function escapeHtml(value: string): string {
 		.replace(/'/g, "&#39;");
 }
 
-function buildVerificationEmail(params: {
+export function buildVerificationEmail(params: {
 	recipientName: string;
 	status: "approved" | "rejected";
+	accountType?: "student" | "instructor";
 	rejectionReason?: string | null;
 }): { subject: string; html: string; text: string } {
-	const safeName = escapeHtml(params.recipientName);
+	const isInstructor = params.accountType === "instructor";
+	const displayName =
+		params.recipientName.trim() ||
+		(isInstructor ? "Instructor" : "Student");
+	const safeName = escapeHtml(displayName);
 	const trimmedReason = params.rejectionReason?.trim() || "";
+	const verificationLabel = isInstructor
+		? "faculty ID verification"
+		: "student ID verification";
 
 	if (params.status === "approved") {
 		const subject = "Your Impulse account has been approved!";
 		const text = [
-			`Hi ${params.recipientName},`,
+			`Hi ${displayName},`,
 			"",
-			"Good news! Your student ID verification has been approved by our team.",
-			"You can now sign in to Impulse and join your campus community.",
+			`Good news! Your ${verificationLabel} has been approved by our team.`,
+			isInstructor
+				? "You can now sign in to Impulse as an Instructor and join your campus community."
+				: "You can now sign in to Impulse and join your campus community.",
 			"",
 			"— The Impulse Team",
 		].join("\n");
+
+		const approvedHtmlDetail = isInstructor
+			? "Your faculty ID verification has been approved by our admin team. Welcome to Impulse as an Instructor!"
+			: "Your student ID verification has been approved by our admin team.";
 
 		const html = `
 <!DOCTYPE html>
@@ -73,7 +87,7 @@ function buildVerificationEmail(params: {
 			WELCOME TO IMPULSE, ${safeName}
 		</h1>
 		<p style="margin:12px 0;font-size:14px;line-height:1.6;">
-			Your student ID verification has been approved by our admin team.
+			${approvedHtmlDetail}
 		</p>
 		<p style="margin:12px 0;font-size:14px;line-height:1.6;">
 			You can now open the Impulse app and sign in with your account credentials.
@@ -88,11 +102,11 @@ function buildVerificationEmail(params: {
 		return { subject, html, text };
 	}
 
-	const subject = "Update on your Impulse student ID verification";
+	const subject = `Update on your Impulse ${verificationLabel}`;
 	const textLines = [
-		`Hi ${params.recipientName},`,
+		`Hi ${displayName},`,
 		"",
-		"Unfortunately, your student ID verification could not be approved at this time.",
+		`Unfortunately, your ${verificationLabel} could not be approved at this time.`,
 	];
 	if (trimmedReason) {
 		textLines.push("", `Reason: ${trimmedReason}`);
@@ -123,7 +137,7 @@ function buildVerificationEmail(params: {
 			VERIFICATION UPDATE FOR ${safeName}
 		</h1>
 		<p style="margin:12px 0;font-size:14px;line-height:1.6;">
-			Unfortunately, your student ID verification could not be approved at this time.
+			Unfortunately, your ${verificationLabel} could not be approved at this time.
 		</p>
 		${reasonBlock}
 		<p style="margin:12px 0;font-size:14px;line-height:1.6;">
@@ -238,7 +252,7 @@ export async function handleSendVerificationEmail(
 	const { data: verificationsData, error: verifErr } = await adminClient
 		.from("id_verifications")
 		.select(
-			"id, user_id, status, rejection_reason, reviewed_by, reviewed_at",
+			"id, user_id, status, rejection_reason, reviewed_by, reviewed_at, requested_account_type",
 		)
 		.in("id", verificationIds);
 
@@ -246,8 +260,9 @@ export async function handleSendVerificationEmail(
 		return jsonResponse({ error: verifErr.message }, 500);
 	}
 
-	const foundVerifications = (verificationsData ??
-		[]) as VerificationEmailRecord[];
+	const foundVerifications = (verificationsData ?? []) as Array<
+		VerificationEmailRecord & { requested_account_type?: string | null }
+	>;
 
 	if (foundVerifications.length === 0) {
 		return jsonResponse({ error: "Verification record not found" }, 404);
@@ -287,7 +302,7 @@ export async function handleSendVerificationEmail(
 				.in("id", uniqueUserIds),
 			adminClient
 				.from("private_profiles")
-				.select("user_id, email")
+				.select("user_id, email, first_name")
 				.in("user_id", uniqueUserIds),
 			Promise.all(
 				uniqueUserIds.map(async (userId) => {
@@ -308,13 +323,20 @@ export async function handleSendVerificationEmail(
 		).map((p) => [p.id, p]),
 	);
 
-	const privateEmailByUserId = new Map(
+	const privateProfileByUserId = new Map(
 		(
 			(privateProfilesRes.data ?? []) as Array<{
 				user_id: string;
 				email: string | null;
+				first_name: string | null;
 			}>
-		).map((p) => [p.user_id, p.email ?? ""]),
+		).map((p) => [
+			p.user_id,
+			{
+				email: p.email ?? "",
+				firstName: p.first_name?.trim() || "",
+			},
+		]),
 	);
 
 	const authEmailByUserId = new Map(authUsersEntries);
@@ -337,9 +359,10 @@ export async function handleSendVerificationEmail(
 			continue;
 		}
 
+		const privateProfile = privateProfileByUserId.get(verification.user_id);
 		const recipientEmail =
 			authEmailByUserId.get(verification.user_id) ||
-			privateEmailByUserId.get(verification.user_id) ||
+			privateProfile?.email ||
 			"";
 
 		if (!recipientEmail) {
@@ -353,16 +376,22 @@ export async function handleSendVerificationEmail(
 			continue;
 		}
 
+		const accountType: "student" | "instructor" =
+			verification.requested_account_type === "instructor"
+				? "instructor"
+				: "student";
 		const profile = profileById.get(verification.user_id);
 		const recipientName =
-			profile?.display_name ||
-			profile?.username ||
-			recipientEmail.split("@")[0] ||
-			"Student";
+			privateProfile?.firstName ||
+			profile?.display_name?.trim() ||
+			profile?.username?.trim() ||
+			recipientEmail.split("@")[0]?.trim() ||
+			(accountType === "instructor" ? "Instructor" : "Student");
 
 		const emailPayload = buildVerificationEmail({
 			recipientName,
 			status: effectiveStatus,
+			accountType,
 			rejectionReason:
 				effectiveRejectionReason ?? verification.rejection_reason,
 		});

@@ -28,6 +28,36 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_REGEX = /^[A-Za-z0-9_]+$/;
+const MAX_LEGAL_NAME_LENGTH = 50;
+
+function parseOptionalLegalName(
+	value: unknown,
+	fieldLabel: string,
+): { provided: boolean; value?: string | null; error?: string } {
+	if (value === undefined) {
+		return { provided: false };
+	}
+	if (value === null) {
+		return { provided: true, value: null };
+	}
+	if (typeof value !== "string") {
+		return {
+			provided: true,
+			error: `${fieldLabel} must be a string or null`,
+		};
+	}
+	const trimmed = value.trim();
+	if (trimmed.length > MAX_LEGAL_NAME_LENGTH) {
+		return {
+			provided: true,
+			error: `${fieldLabel} cannot exceed ${MAX_LEGAL_NAME_LENGTH} characters`,
+		};
+	}
+	return {
+		provided: true,
+		value: trimmed.length > 0 ? trimmed : null,
+	};
+}
 
 export async function handleAdminUserActions(
 	request: Request,
@@ -289,20 +319,24 @@ export async function handleAdminUserActions(
 		}
 
 		const trimmedTargetId = targetUserId.trim();
-		const { username, email, password } = body as {
+		const { username, email, password, firstName, lastName } = body as {
 			username?: unknown;
 			email?: unknown;
 			password?: unknown;
+			firstName?: unknown;
+			lastName?: unknown;
 		};
 
 		if (
 			username === undefined &&
 			email === undefined &&
-			password === undefined
+			password === undefined &&
+			firstName === undefined &&
+			lastName === undefined
 		) {
 			return jsonResponse(
 				{
-					error: "At least one of username, email, or password must be provided",
+					error: "At least one of username, email, password, firstName, or lastName must be provided",
 				},
 				400,
 			);
@@ -350,6 +384,16 @@ export async function handleAdminUserActions(
 			authUpdates.password = password;
 		}
 
+		const parsedFirstName = parseOptionalLegalName(firstName, "First name");
+		if (parsedFirstName.error) {
+			return jsonResponse({ error: parsedFirstName.error }, 400);
+		}
+
+		const parsedLastName = parseOptionalLegalName(lastName, "Last name");
+		if (parsedLastName.error) {
+			return jsonResponse({ error: parsedLastName.error }, 400);
+		}
+
 		if (trimmedUsername !== undefined) {
 			const { error: updateProfileError } = await adminClient
 				.from("profiles")
@@ -381,12 +425,85 @@ export async function handleAdminUserActions(
 					status >= 400 && status < 600 ? status : 400,
 				);
 			}
+		}
 
-			if (authUpdates.email) {
-				await adminClient.from("private_profiles").upsert({
-					user_id: trimmedTargetId,
-					email: authUpdates.email,
-				});
+		const privateProfileUpdates: {
+			email?: string;
+			first_name?: string | null;
+			last_name?: string | null;
+		} = {};
+		if (authUpdates.email) {
+			privateProfileUpdates.email = authUpdates.email;
+		}
+		if (parsedFirstName.provided) {
+			privateProfileUpdates.first_name = parsedFirstName.value ?? null;
+		}
+		if (parsedLastName.provided) {
+			privateProfileUpdates.last_name = parsedLastName.value ?? null;
+		}
+
+		if (Object.keys(privateProfileUpdates).length > 0) {
+			let emailForUpsert = privateProfileUpdates.email;
+
+			if (emailForUpsert === undefined) {
+				const { data: existingPrivate, error: existingPrivateError } =
+					await adminClient
+						.from("private_profiles")
+						.select("email")
+						.eq("user_id", trimmedTargetId)
+						.maybeSingle();
+
+				if (existingPrivateError) {
+					return jsonResponse(
+						{ error: existingPrivateError.message },
+						500,
+					);
+				}
+
+				if (
+					existingPrivate &&
+					typeof (existingPrivate as { email?: unknown }).email ===
+						"string"
+				) {
+					emailForUpsert = (existingPrivate as { email: string })
+						.email;
+				} else {
+					const { data: targetAuthData, error: targetAuthError } =
+						await adminClient.auth.admin.getUserById(
+							trimmedTargetId,
+						);
+
+					if (targetAuthError || !targetAuthData?.user) {
+						return jsonResponse(
+							{
+								error:
+									targetAuthError?.message ??
+									"Target user not found",
+							},
+							404,
+						);
+					}
+
+					emailForUpsert = targetAuthData.user.email ?? "";
+				}
+			}
+
+			const { error: privateProfileError } = await adminClient
+				.from("private_profiles")
+				.upsert(
+					{
+						user_id: trimmedTargetId,
+						email: emailForUpsert,
+						...privateProfileUpdates,
+					},
+					{ onConflict: "user_id" },
+				);
+
+			if (privateProfileError) {
+				return jsonResponse(
+					{ error: privateProfileError.message },
+					400,
+				);
 			}
 		}
 

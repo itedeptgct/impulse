@@ -6,9 +6,10 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     username TEXT UNIQUE NOT NULL,
     display_name TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'house_mod', 'mod', 'admin')),
+    account_type TEXT NOT NULL DEFAULT 'student' CHECK (account_type IN ('student', 'instructor')),
     guild TEXT CHECK (guild IN ('octagram', 'chameleon', 'blue_jays')),
     course TEXT CHECK (course IN ('BSIT', 'BSCS')),
-    year_level INT CHECK (year_level BETWEEN 1 AND 4),
+    year_level INT CHECK (year_level BETWEEN 1 AND 5),
     bio TEXT,
     avatar_url TEXT,
     karma INTEGER NOT NULL DEFAULT 0,
@@ -23,6 +24,8 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 CREATE TABLE IF NOT EXISTS public.private_profiles (
     user_id UUID PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
     email TEXT NOT NULL,
+    first_name TEXT,
+    last_name TEXT,
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
 );
 
@@ -53,6 +56,54 @@ CREATE POLICY "Admins and mods can select all private profiles"
             WHERE id = auth.uid() AND role IN ('admin', 'mod')
         )
     );
+
+CREATE OR REPLACE FUNCTION public.guard_private_profile_names()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_caller_id UUID;
+    v_caller_role TEXT;
+BEGIN
+    v_caller_id := auth.uid();
+
+    IF v_caller_id IS NULL OR pg_trigger_depth() > 1 THEN
+        RETURN NEW;
+    END IF;
+
+    SELECT role
+    INTO v_caller_role
+    FROM public.profiles
+    WHERE id = v_caller_id;
+
+    IF v_caller_role = 'admin' THEN
+        RETURN NEW;
+    END IF;
+
+    IF (
+        NEW.first_name IS DISTINCT FROM OLD.first_name
+        OR NEW.last_name IS DISTINCT FROM OLD.last_name
+    ) AND EXISTS (
+        SELECT 1
+        FROM public.id_verifications
+        WHERE user_id = OLD.user_id
+          AND status = 'approved'
+    ) THEN
+        RAISE EXCEPTION 'Verified legal name cannot be changed; contact an administrator.'
+            USING ERRCODE = '42501';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_guard_private_profile_names ON public.private_profiles;
+CREATE TRIGGER trg_guard_private_profile_names
+    BEFORE UPDATE ON public.private_profiles
+    FOR EACH ROW
+    EXECUTE FUNCTION public.guard_private_profile_names();
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
@@ -122,6 +173,7 @@ DECLARE
 BEGIN
     v_caller_id := auth.uid();
 
+    -- Allow direct database/service-role updates and nested trigger updates (e.g. karma sync, verification promotion)
     IF v_caller_id IS NULL OR pg_trigger_depth() > 1 THEN
         RETURN NEW;
     END IF;
@@ -159,12 +211,18 @@ BEGIN
                 USING ERRCODE = '42501';
         END IF;
 
+        IF NEW.account_type IS DISTINCT FROM OLD.account_type THEN
+            RAISE EXCEPTION 'Only admins can update account types'
+                USING ERRCODE = '42501';
+        END IF;
+
         IF v_caller_id <> OLD.id AND (
             NEW.username IS DISTINCT FROM OLD.username OR
             NEW.display_name IS DISTINCT FROM OLD.display_name OR
             NEW.guild IS DISTINCT FROM OLD.guild OR
             NEW.course IS DISTINCT FROM OLD.course OR
             NEW.year_level IS DISTINCT FROM OLD.year_level OR
+            NEW.account_type IS DISTINCT FROM OLD.account_type OR
             NEW.bio IS DISTINCT FROM OLD.bio OR
             NEW.avatar_url IS DISTINCT FROM OLD.avatar_url OR
             NEW.karma IS DISTINCT FROM OLD.karma OR
@@ -211,9 +269,11 @@ AS $$
 DECLARE
     raw_username TEXT;
     raw_display_name TEXT;
+    raw_first_name TEXT;
+    raw_last_name TEXT;
     fallback_username TEXT;
 BEGIN
-    fallback_username := 'student_' || substr(replace(NEW.id::text, '-', ''), 1, 8);
+    fallback_username := 'member_' || substr(replace(NEW.id::text, '-', ''), 1, 8);
     raw_username := lower(trim(COALESCE(
         NEW.raw_user_meta_data->>'username',
         split_part(COALESCE(NEW.email, ''), '@', 1),
@@ -227,19 +287,25 @@ BEGIN
         NEW.raw_user_meta_data->>'display_name',
         NEW.raw_user_meta_data->>'username',
         split_part(COALESCE(NEW.email, ''), '@', 1),
-        'Student'
+        'Member'
     ));
     IF char_length(raw_display_name) < 2 THEN
-        raw_display_name := 'Student';
+        raw_display_name := 'Member';
     END IF;
+
+    raw_first_name := NULLIF(trim(COALESCE(NEW.raw_user_meta_data->>'first_name', '')), '');
+    raw_last_name := NULLIF(trim(COALESCE(NEW.raw_user_meta_data->>'last_name', '')), '');
 
     INSERT INTO public.profiles (id, username, display_name)
     VALUES (NEW.id, raw_username, raw_display_name)
     ON CONFLICT (id) DO NOTHING;
 
-    INSERT INTO public.private_profiles (user_id, email)
-    VALUES (NEW.id, COALESCE(NEW.email, ''))
-    ON CONFLICT (user_id) DO NOTHING;
+    INSERT INTO public.private_profiles (user_id, email, first_name, last_name)
+    VALUES (NEW.id, COALESCE(NEW.email, ''), raw_first_name, raw_last_name)
+    ON CONFLICT (user_id) DO UPDATE
+        SET email = COALESCE(NULLIF(EXCLUDED.email, ''), public.private_profiles.email),
+            first_name = COALESCE(public.private_profiles.first_name, EXCLUDED.first_name),
+            last_name = COALESCE(public.private_profiles.last_name, EXCLUDED.last_name);
 
     RETURN NEW;
 END;
@@ -793,7 +859,8 @@ CREATE TABLE IF NOT EXISTS public.id_verifications (
     reviewed_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     reviewed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
-    updated_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
+    updated_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
+    requested_account_type TEXT NOT NULL DEFAULT 'student' CHECK (requested_account_type IN ('student', 'instructor'))
 );
 
 ALTER TABLE public.id_verifications ENABLE ROW LEVEL SECURITY;
@@ -819,7 +886,7 @@ CREATE TABLE IF NOT EXISTS public.platform_settings (
     verification_intake_mode TEXT NOT NULL DEFAULT 'manual'
         CHECK (verification_intake_mode IN ('manual', 'auto_approve', 'auto_reject')),
     auto_reject_reason TEXT NOT NULL
-        DEFAULT 'New student verifications are currently paused. Please try again later.',
+        DEFAULT 'New verifications are currently paused. Please try again later.',
     updated_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT TIMEZONE('utc'::text, NOW())
 );
@@ -870,10 +937,28 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
+    v_caller_id UUID;
+    v_caller_role TEXT;
     v_mode TEXT;
     v_reject_reason TEXT;
     v_now TIMESTAMPTZ := TIMEZONE('utc'::text, NOW());
 BEGIN
+    v_caller_id := auth.uid();
+
+    IF v_caller_id IS NOT NULL THEN
+        SELECT role
+        INTO v_caller_role
+        FROM public.profiles
+        WHERE id = v_caller_id;
+
+        IF v_caller_role IS DISTINCT FROM 'admin' THEN
+            NEW.status := 'pending';
+            NEW.reviewed_by := NULL;
+            NEW.reviewed_at := NULL;
+            NEW.rejection_reason := NULL;
+        END IF;
+    END IF;
+
     IF NEW.status IS DISTINCT FROM 'pending' THEN
         RETURN NEW;
     END IF;
@@ -883,7 +968,7 @@ BEGIN
     FROM public.platform_settings
     WHERE id = 1;
 
-    IF v_mode = 'auto_approve' THEN
+    IF v_mode = 'auto_approve' AND NEW.requested_account_type IS DISTINCT FROM 'instructor' THEN
         NEW.status := 'approved';
         NEW.reviewed_at := v_now;
         NEW.rejection_reason := NULL;
@@ -893,7 +978,7 @@ BEGIN
         NEW.reviewed_at := v_now;
         NEW.rejection_reason := COALESCE(
             NULLIF(trim(v_reject_reason), ''),
-            'New student verifications are currently paused. Please try again later.'
+            'New verifications are currently paused. Please try again later.'
         );
         NEW.updated_at := v_now;
     END IF;
@@ -907,6 +992,34 @@ CREATE TRIGGER trg_id_verifications_apply_intake_mode
     BEFORE INSERT ON public.id_verifications
     FOR EACH ROW
     EXECUTE FUNCTION public.apply_verification_intake_mode();
+
+-- Promote profiles.account_type to 'instructor' when an Instructor verification is approved
+CREATE OR REPLACE FUNCTION public.sync_profile_on_verification_approved()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF NEW.status = 'approved'
+       AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'approved')
+       AND NEW.requested_account_type = 'instructor' THEN
+        UPDATE public.profiles
+        SET account_type = 'instructor',
+            year_level = COALESCE(year_level, 5),
+            updated_at = TIMEZONE('utc'::text, NOW())
+        WHERE id = NEW.user_id;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_id_verifications_promote_account_type ON public.id_verifications;
+CREATE TRIGGER trg_id_verifications_promote_account_type
+    AFTER INSERT OR UPDATE OF status ON public.id_verifications
+    FOR EACH ROW
+    EXECUTE FUNCTION public.sync_profile_on_verification_approved();
 
 -- SECURITY INVOKER RPC returning latest verification row per user_id
 CREATE OR REPLACE FUNCTION public.get_latest_verifications(
@@ -931,7 +1044,8 @@ AS $$
             v.reviewed_by,
             v.reviewed_at,
             v.created_at,
-            v.updated_at
+            v.updated_at,
+            v.requested_account_type
         FROM public.id_verifications v
         ORDER BY v.user_id, v.created_at DESC, v.id DESC
     )
@@ -944,7 +1058,8 @@ AS $$
         latest.reviewed_by,
         latest.reviewed_at,
         latest.created_at,
-        latest.updated_at
+        latest.updated_at,
+        latest.requested_account_type
     FROM latest
     LEFT JOIN public.profiles pr ON pr.id = latest.user_id
     LEFT JOIN public.private_profiles pp ON pp.user_id = latest.user_id
@@ -956,6 +1071,9 @@ AS $$
         COALESCE(trim(p_search), '') = ''
         OR COALESCE(pr.username, '') ILIKE '%' || trim(p_search) || '%'
         OR COALESCE(pp.email, '') ILIKE '%' || trim(p_search) || '%'
+        OR COALESCE(pp.first_name, '') ILIKE '%' || trim(p_search) || '%'
+        OR COALESCE(pp.last_name, '') ILIKE '%' || trim(p_search) || '%'
+        OR concat_ws(' ', pp.first_name, pp.last_name) ILIKE '%' || trim(p_search) || '%'
         OR latest.user_id::text ILIKE '%' || trim(p_search) || '%'
       )
     ORDER BY latest.created_at DESC, latest.id DESC
