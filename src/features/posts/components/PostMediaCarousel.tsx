@@ -98,6 +98,23 @@ export function PostMediaCarousel({
 		return Math.max(MIN_PREVIEW_HEIGHT, Math.min(maxHeight, scaledHeight));
 	};
 
+	const computeLockedHeight = (): number => {
+		const loadedRatios = mediaUrls
+			.map((uri) => aspectRatios[uri])
+			.filter(
+				(ratio): ratio is number => ratio !== undefined && ratio > 0,
+			);
+		if (loadedRatios.length === 0 || cardWidth <= 0) {
+			return Math.min(maxHeight, Math.max(MIN_PREVIEW_HEIGHT, height));
+		}
+		// The tallest image has the smallest width/height ratio. Lock the
+		// carousel container to it so swiping between slides never resizes
+		// the post card; the height only grows when a taller image loads.
+		const tallestRatio = Math.min(...loadedRatios);
+		const scaledHeight = Math.round(cardWidth / tallestRatio);
+		return Math.max(MIN_PREVIEW_HEIGHT, Math.min(maxHeight, scaledHeight));
+	};
+
 	const handleImagePress = (index: number) => {
 		triggerHaptic();
 		onMediaPress?.(index);
@@ -174,7 +191,7 @@ export function PostMediaCarousel({
 		syncActiveIndexFromOffset(e.nativeEvent.contentOffset.x);
 	};
 
-	const resolvedHeight = computeContainerHeight(mediaUrls[activeIndex]);
+	const resolvedHeight = computeLockedHeight();
 
 	return (
 		<View
