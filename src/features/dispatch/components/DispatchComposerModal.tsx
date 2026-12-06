@@ -30,10 +30,13 @@ import {
 	View,
 } from "react-native";
 
-import { KeyboardAwareScrollView, ModalSurface } from "@/components/ui";
+import {
+	DescriptionMarkdownEditor,
+	KeyboardAwareScrollView,
+	ModalSurface,
+} from "@/components/ui";
 import type { GuildId } from "@/features/guilds/types";
 import { createPost, serializePostMediaUrl } from "@/features/posts/api";
-import { MentionAutocomplete } from "@/features/posts/components/MentionAutocomplete";
 import type { Post } from "@/features/posts/types";
 import { formatEventDateTime } from "@/lib/date";
 import { validateUploadFileSize } from "@/lib/media-validation";
@@ -89,9 +92,6 @@ export function DispatchComposerModal({
 	);
 	const [title, setTitle] = useState("");
 	const [content, setContent] = useState("");
-	const [contentCursor, setContentCursor] = useState<number | undefined>(
-		undefined,
-	);
 	const [eventDate, setEventDate] = useState("");
 	const [selectedDate, setSelectedDate] = useState<Date | null>(null);
 	const [fallbackDate] = useState(() => new Date());
@@ -614,49 +614,14 @@ export function DispatchComposerModal({
 										{content.length}/5000
 									</Text>
 								</View>
-								<View className="bg-card px-4 py-3">
-									<MentionAutocomplete
-										text={content}
-										cursorIndex={contentCursor}
-										onSelectText={(next) => {
-											setContent(next);
-											setContentCursor(undefined);
-										}}
-										className="mb-2.5"
-									/>
-									<TextInput
-										value={content}
-										onChangeText={(next) => {
-											setContentCursor((prev) =>
-												prev !== undefined
-													? Math.max(
-															0,
-															prev +
-																(next.length -
-																	content.length),
-														)
-													: undefined,
-											);
-											setContent(next);
-										}}
-										onSelectionChange={(e) => {
-											const pos =
-												e.nativeEvent.selection.end;
-											setContentCursor(
-												pos < content.length
-													? pos
-													: undefined,
-											);
-										}}
-										maxLength={5000}
-										editable={!isSubmitting}
-										multiline
-										textAlignVertical="top"
-										placeholder="Enter official statement, announcement details, or house wire updates..."
-										placeholderTextColor="#888888"
-										className="min-h-36 font-sans text-sm leading-relaxed text-foreground"
-									/>
-								</View>
+								<DescriptionMarkdownEditor
+									value={content}
+									onChangeText={setContent}
+									maxLength={5000}
+									disabled={isSubmitting}
+									placeholder="Enter official statement, announcement details, or house wire updates..."
+									emptyPreviewText="Nothing to preview yet."
+								/>
 
 								{/* Attached Media Thumbnails */}
 								{mediaUrls.length > 0 && (

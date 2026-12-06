@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type ComposerTray = "code" | "media";
+export type ComposerTray = "media";
 
 interface ComposerStore {
 	isOpen: boolean;

@@ -972,3 +972,41 @@ export function shouldShowLinkPreview(text: string, hasMedia = false): boolean {
 	if (hasMedia) return false;
 	return extractLinksFromText(text).length === 1;
 }
+
+const STANDALONE_BARE_URL_REGEX = /^(?:https?:\/\/|www\.)[^\s<>"']+$/i;
+const STANDALONE_AUTOLINK_REGEX = /^<(https?:\/\/[^\s<>]+)>$/i;
+const STANDALONE_MARKDOWN_LINK_REGEX =
+	/^\[[^\]\r\n]+\]\(((?:https?:\/\/|www\.)[^\s<>()]+)(?:\s+"[^"]*")?\)$/i;
+
+/**
+ * Returns true when `text` contains at least one blank-line-separated paragraph
+ * consisting solely of a bare URL, autolink, or markdown link (matching
+ * `react-native-enriched-markdown`'s `isStandaloneLinkParagraph` block slot).
+ */
+export function hasStandaloneMarkdownLink(text: string): boolean {
+	if (!text) return false;
+	const paragraphs = text.trim().split(/\r?\n\s*\r?\n/);
+
+	for (const paragraph of paragraphs) {
+		const trimmed = paragraph.trim();
+		if (!trimmed || /[\r\n]/.test(trimmed)) continue;
+
+		if (STANDALONE_BARE_URL_REGEX.test(trimmed)) {
+			const { url, trailing } = splitUrlTrailingPunctuation(trimmed);
+			if (!trailing && url && normalizeHref(url)) return true;
+			continue;
+		}
+
+		const autoMatch = trimmed.match(STANDALONE_AUTOLINK_REGEX);
+		if (autoMatch?.[1] && normalizeHref(autoMatch[1])) {
+			return true;
+		}
+
+		const mdMatch = trimmed.match(STANDALONE_MARKDOWN_LINK_REGEX);
+		if (mdMatch?.[1] && normalizeHref(mdMatch[1])) {
+			return true;
+		}
+	}
+
+	return false;
+}

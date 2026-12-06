@@ -19,7 +19,10 @@ import { MobileTopBar, NetworkErrorCard } from "@/components/ui";
 import { canCreateDispatch } from "@/features/auth/permissions";
 import { DispatchCard } from "@/features/dispatch/components/DispatchCard";
 import { useDispatchComposerStore } from "@/features/dispatch/store";
-import { filterDispatches } from "@/features/dispatch/utils/filter";
+import {
+	type DispatchFilterType,
+	filterDispatches,
+} from "@/features/dispatch/utils/filter";
 import type { GuildId } from "@/features/guilds/types";
 import { fetchFeedPosts, votePost } from "@/features/posts/api";
 import { FeedSkeleton } from "@/features/posts/components/FeedSkeleton";
@@ -30,7 +33,10 @@ import { toast } from "@/lib/toast";
 
 const STORAGE_POSTS_KEY = "impulse_posts_cache_v2";
 
-type DispatchScopeFilter = "all" | "global" | "my_house";
+const ALL_HOUSES: GuildId[] = ["octagram", "chameleon", "blue_jays"];
+
+const isGuildFilter = (filter: DispatchFilterType): filter is GuildId =>
+	filter === "octagram" || filter === "chameleon" || filter === "blue_jays";
 
 const HOUSE_META: Record<GuildId, { label: string; dotClass: string }> = {
 	octagram: { label: "OCTAGRAM", dotClass: "bg-primary" },
@@ -55,7 +61,7 @@ export default function DispatchScreen() {
 	const [isLoading, setIsLoading] = useState(true);
 	const [isRefreshing, setIsRefreshing] = useState(false);
 	const [selectedFilter, setSelectedFilter] =
-		useState<DispatchScopeFilter>("all");
+		useState<DispatchFilterType>("all");
 	const [eventsOnly, setEventsOnly] = useState(false);
 	const openComposer = useDispatchComposerStore(
 		(state) => state.openComposer,
@@ -71,6 +77,7 @@ export default function DispatchScreen() {
 
 	const userId = user?.id;
 	const userRole = profile?.role;
+	const isAdmin = userRole === "admin";
 	const userGuild = profile?.guild ?? null;
 	const canAuthor =
 		canCreateDispatch(userRole, userGuild, null) ||
@@ -79,7 +86,6 @@ export default function DispatchScreen() {
 	const loadData = useCallback(async () => {
 		if (!userId) return;
 		try {
-			const isAdmin = userRole === "admin";
 			const feedResult = await fetchFeedPosts(
 				"all",
 				"new",
@@ -147,7 +153,7 @@ export default function DispatchScreen() {
 			setIsLoading(false);
 			setIsRefreshing(false);
 		}
-	}, [userId, userGuild, userRole]);
+	}, [userId, userGuild, isAdmin]);
 
 	const handleRefresh = useCallback(async () => {
 		if (isRefreshing || isLoading) return;
@@ -256,14 +262,19 @@ export default function DispatchScreen() {
 	}, [lastCreatedDispatch, setLastCreatedDispatch]);
 
 	const houseMeta = userGuild ? HOUSE_META[userGuild] : null;
-	const effectiveFilter: DispatchScopeFilter =
-		selectedFilter === "my_house" && !userGuild ? "all" : selectedFilter;
+	const effectiveFilter: DispatchFilterType =
+		!isAdmin && isGuildFilter(selectedFilter)
+			? "all"
+			: selectedFilter === "my_house" && !userGuild
+				? "all"
+				: selectedFilter;
 
-	// Map selected filter to standard filter options
-	const mappedFilter: "all" | "global" | GuildId =
-		effectiveFilter === "my_house" ? (userGuild ?? "all") : effectiveFilter;
-
-	const filteredPosts = filterDispatches(posts, mappedFilter, eventsOnly);
+	const filteredPosts = filterDispatches(
+		posts,
+		effectiveFilter,
+		eventsOnly,
+		userGuild,
+	);
 
 	// Get empty state title and subtitle
 	const getEmptyState = () => {
@@ -275,6 +286,22 @@ export default function DispatchScreen() {
 			};
 		}
 
+		const targetHouse: GuildId | null =
+			effectiveFilter === "my_house"
+				? userGuild
+				: isGuildFilter(effectiveFilter)
+					? effectiveFilter
+					: null;
+
+		if (targetHouse) {
+			return {
+				title: `NO ACTIVE DISPATCHES FOR ${HOUSE_META[targetHouse].label}`,
+				subtitle: isAdmin
+					? "Official broadcasts issued for this house will appear here."
+					: "Official broadcasts for your house will appear here.",
+			};
+		}
+
 		switch (effectiveFilter) {
 			case "global":
 				return {
@@ -283,27 +310,6 @@ export default function DispatchScreen() {
 						"Official broadcasts issued across all campus houses will be transmitted here.",
 				};
 			case "my_house":
-				if (userGuild === "octagram") {
-					return {
-						title: "NO ACTIVE DISPATCHES FOR OCTAGRAM",
-						subtitle:
-							"Official broadcasts for your house will appear here.",
-					};
-				}
-				if (userGuild === "chameleon") {
-					return {
-						title: "NO ACTIVE DISPATCHES FOR CHAMELEON",
-						subtitle:
-							"Official broadcasts for your house will appear here.",
-					};
-				}
-				if (userGuild === "blue_jays") {
-					return {
-						title: "NO ACTIVE DISPATCHES FOR BLUE JAYS",
-						subtitle:
-							"Official broadcasts for your house will appear here.",
-					};
-				}
 				return {
 					title: "NO ACTIVE DISPATCHES POSTED YET",
 					subtitle:
@@ -396,68 +402,129 @@ export default function DispatchScreen() {
 			userGuild && houseMeta && effectiveFilter === "my_house",
 		);
 
-		const scopeSwitcher = (
+		const allTab = (
+			<Pressable
+				accessibilityRole="tab"
+				accessibilityState={{ selected: isAllSelected }}
+				accessibilityLabel="Filter all dispatches"
+				onPress={() => {
+					triggerHaptic();
+					setSelectedFilter("all");
+				}}
+				className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 py-2 active:opacity-85 ${
+					isWideViewport ? "px-3.5" : "flex-1 px-2.5"
+				} ${
+					isAllSelected
+						? "bg-primary"
+						: "bg-transparent hover:bg-secondary"
+				}`}>
+				<Text
+					numberOfLines={1}
+					className={`font-bold text-xs tracking-wider uppercase ${
+						isAllSelected
+							? "text-primary-foreground"
+							: "text-foreground"
+					}`}>
+					ALL
+				</Text>
+			</Pressable>
+		);
+
+		const globalTab = (
+			<Pressable
+				accessibilityRole="tab"
+				accessibilityState={{ selected: isGlobalSelected }}
+				accessibilityLabel="Filter global dispatches"
+				onPress={() => {
+					triggerHaptic();
+					setSelectedFilter("global");
+				}}
+				className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 py-2 active:opacity-85 ${
+					isWideViewport ? "px-3.5" : "flex-1 px-2.5"
+				} ${
+					isGlobalSelected
+						? "bg-primary"
+						: "bg-transparent hover:bg-secondary"
+				}`}>
+				<Globe
+					size={12}
+					color={isGlobalSelected ? "#FAF9F5" : "#000000"}
+					strokeWidth={2.5}
+				/>
+				<Text
+					numberOfLines={1}
+					className={`font-bold text-xs tracking-wider uppercase ${
+						isGlobalSelected
+							? "text-primary-foreground"
+							: "text-foreground"
+					}`}>
+					GLOBAL
+				</Text>
+			</Pressable>
+		);
+
+		const renderHouseTab = (houseId: GuildId, compactMobile = false) => {
+			const meta = HOUSE_META[houseId];
+			const isSelected = effectiveFilter === houseId;
+			return (
+				<Pressable
+					key={houseId}
+					accessibilityRole="tab"
+					accessibilityState={{ selected: isSelected }}
+					accessibilityLabel={`Filter ${meta.label} dispatches`}
+					onPress={() => {
+						triggerHaptic();
+						setSelectedFilter(houseId);
+					}}
+					className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 py-2 active:opacity-85 ${
+						isWideViewport ? "px-3.5" : "flex-1 px-2"
+					} ${
+						isSelected
+							? "bg-primary"
+							: "bg-transparent hover:bg-secondary"
+					}`}>
+					<View
+						className={`size-2 shrink-0 border ${
+							isSelected
+								? "border-primary-foreground/60"
+								: "border-border"
+						} ${meta.dotClass}`}
+					/>
+					<Text
+						numberOfLines={1}
+						className={`font-bold tracking-wider uppercase ${
+							compactMobile ? "text-2xs" : "text-xs"
+						} ${
+							isSelected
+								? "text-primary-foreground"
+								: "text-foreground"
+						}`}>
+						{meta.label}
+					</Text>
+				</Pressable>
+			);
+		};
+
+		const scopeSwitcher = isAdmin ? (
+			isWideViewport ? (
+				<View className="shrink-0 flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs">
+					{allTab}
+					{globalTab}
+					{ALL_HOUSES.map((houseId) => renderHouseTab(houseId))}
+				</View>
+			) : (
+				<View className="flex-1 flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs">
+					{allTab}
+					{globalTab}
+				</View>
+			)
+		) : (
 			<View
 				className={`flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs ${
 					isWideViewport ? "shrink-0" : "w-full"
 				}`}>
-				<Pressable
-					accessibilityRole="tab"
-					accessibilityState={{ selected: isAllSelected }}
-					accessibilityLabel="Filter all dispatches"
-					onPress={() => {
-						triggerHaptic();
-						setSelectedFilter("all");
-					}}
-					className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 py-2 active:opacity-85 ${
-						isWideViewport ? "px-3.5" : "flex-1 px-2.5"
-					} ${
-						isAllSelected
-							? "bg-primary"
-							: "bg-transparent hover:bg-secondary"
-					}`}>
-					<Text
-						numberOfLines={1}
-						className={`font-bold text-xs tracking-wider uppercase ${
-							isAllSelected
-								? "text-primary-foreground"
-								: "text-foreground"
-						}`}>
-						ALL
-					</Text>
-				</Pressable>
-
-				<Pressable
-					accessibilityRole="tab"
-					accessibilityState={{ selected: isGlobalSelected }}
-					accessibilityLabel="Filter global dispatches"
-					onPress={() => {
-						triggerHaptic();
-						setSelectedFilter("global");
-					}}
-					className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 py-2 active:opacity-85 ${
-						isWideViewport ? "px-3.5" : "flex-1 px-2.5"
-					} ${
-						isGlobalSelected
-							? "bg-primary"
-							: "bg-transparent hover:bg-secondary"
-					}`}>
-					<Globe
-						size={12}
-						color={isGlobalSelected ? "#FAF9F5" : "#000000"}
-						strokeWidth={2.5}
-					/>
-					<Text
-						numberOfLines={1}
-						className={`font-bold text-xs tracking-wider uppercase ${
-							isGlobalSelected
-								? "text-primary-foreground"
-								: "text-foreground"
-						}`}>
-						GLOBAL
-					</Text>
-				</Pressable>
-
+				{allTab}
+				{globalTab}
 				{userGuild && houseMeta && (
 					<Pressable
 						accessibilityRole="tab"
@@ -504,7 +571,7 @@ export default function DispatchScreen() {
 					triggerHaptic();
 					setEventsOnly((prev) => !prev);
 				}}
-				className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 border-2 border-border px-3 py-2 shadow-neo-xs active:translate-x-px active:translate-y-px ${
+				className={`min-h-10 shrink-0 cursor-pointer flex-row items-center justify-center gap-1.5 border-2 border-border px-3 py-2 shadow-neo-xs active:translate-x-px active:translate-y-px ${
 					eventsOnly
 						? "bg-neo-yellow hover:opacity-90"
 						: "bg-surface hover:bg-secondary"
@@ -527,6 +594,18 @@ export default function DispatchScreen() {
 							{scopeSwitcher}
 							{eventsChip}
 						</View>
+					) : isAdmin ? (
+						<>
+							<View className="flex-row items-stretch gap-2">
+								{scopeSwitcher}
+								{eventsChip}
+							</View>
+							<View className="mt-2 flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs">
+								{ALL_HOUSES.map((houseId) =>
+									renderHouseTab(houseId, true),
+								)}
+							</View>
+						</>
 					) : (
 						<>
 							{scopeSwitcher}

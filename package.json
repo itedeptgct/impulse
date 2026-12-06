@@ -87,6 +87,10 @@
 			"oxfmt"
 		]
 	},
+	"enriched-markdown": {
+		"enableCodeHighlight": true,
+		"enableMath": true
+	},
 	"expo": {
 		"doctor": {
 			"reactNativeDirectoryCheck": {

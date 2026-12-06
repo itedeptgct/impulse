@@ -19,8 +19,9 @@ import { memo, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
 import {
-	LinkifiedText,
+	hasStandaloneMarkdownLink,
 	LinkPreviewList,
+	MarkdownContent,
 	MobileAlertSheet,
 	MobileSheet,
 	NeoButton,
@@ -39,7 +40,7 @@ import { deletePost, normalizePostMedia, normalizePostTags } from "../api";
 import { useBookmarksStore } from "../bookmarks";
 import type { Post } from "../types";
 import { formatHashtag } from "../utils/search-filter";
-import { FEED_POST_MAX_LINES, isLongPostContent } from "../utils/truncation";
+import { isLongPostContent } from "../utils/truncation";
 import { PostComposerModal } from "./PostComposerModal";
 import { PostMediaCarousel } from "./PostMediaCarousel";
 import { PostMediaLightboxModal } from "./PostMediaLightboxModal";
@@ -113,16 +114,19 @@ function PostCardComponent({
 
 	const tags = normalizePostTags(post.tags);
 	const mediaUrls = normalizePostMedia(post);
+	const enableLinkPreviews = mediaUrls.length === 0;
 	const showLinkPreview = shouldShowLinkPreview(
 		post.content,
-		mediaUrls.length > 0,
+		!enableLinkPreviews,
 	);
+	const hasInlineLinkPreview =
+		enableLinkPreviews && hasStandaloneMarkdownLink(post.content);
 
 	const isExpanded = expandedPostId === post.id;
 	const isTruncatable =
 		measuredOverflowPostId === post.id ||
 		isLongPostContent(post.content, {
-			hideStandaloneUrls: showLinkPreview,
+			hideStandaloneUrls: showLinkPreview && !hasInlineLinkPreview,
 			compactInlineLinks: true,
 		});
 
@@ -298,28 +302,26 @@ function PostCardComponent({
 							{post.title}
 						</Text>
 
-						<LinkifiedText
-							hideStandaloneUrls={showLinkPreview}
-							compactInlineLinks
-							numberOfLines={
-								isExpanded ? undefined : FEED_POST_MAX_LINES
+						<MarkdownContent
+							content={post.content}
+							hideStandaloneUrls={
+								showLinkPreview && !hasInlineLinkPreview
 							}
-							ellipsizeMode="tail"
-							onTextLayout={(e) => {
+							enableLinkPreviews={enableLinkPreviews}
+							fontSize={isWideViewport ? 15 : 14}
+							selectable={false}
+							maxHeight={isExpanded ? undefined : 132}
+							onOverflowChange={(overflows) => {
 								if (
 									!isExpanded &&
-									e.nativeEvent.lines.length >
-										FEED_POST_MAX_LINES &&
+									overflows &&
 									measuredOverflowPostId !== post.id
 								) {
 									setMeasuredOverflowPostId(post.id);
 								}
 							}}
-							className={`${isTruncatable ? "mb-2" : "mb-3"} font-sans leading-relaxed text-foreground ${
-								isWideViewport ? "text-[15px]" : "text-sm"
-							}`}>
-							{post.content}
-						</LinkifiedText>
+							className={isTruncatable ? "mb-2" : "mb-3"}
+						/>
 
 						{isTruncatable && (
 							<Pressable
@@ -344,11 +346,13 @@ function PostCardComponent({
 							</Pressable>
 						)}
 
-						<LinkPreviewList
-							text={post.content}
-							hasMedia={mediaUrls.length > 0}
-							className="mb-3"
-						/>
+						{!hasInlineLinkPreview && (
+							<LinkPreviewList
+								text={post.content}
+								hasMedia={mediaUrls.length > 0}
+								className="mb-3"
+							/>
+						)}
 
 						{post.code_snippet && (
 							<TerminalCodeViewport

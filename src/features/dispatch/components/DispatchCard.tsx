@@ -10,7 +10,6 @@ import {
 	MapPin,
 	MessageSquare,
 	MoreHorizontal,
-	Radio,
 	Share2,
 	Trash2,
 } from "lucide-react-native";
@@ -18,8 +17,9 @@ import { memo, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
 import {
-	LinkifiedText,
+	hasStandaloneMarkdownLink,
 	LinkPreviewList,
+	MarkdownContent,
 	MobileAlertSheet,
 	MobileSheet,
 	NeoButton,
@@ -28,6 +28,7 @@ import {
 } from "@/components/ui";
 import { UserRoleBadge } from "@/features/auth/components/UserRoleBadge";
 import { canManagePost } from "@/features/auth/permissions";
+import { DispatchBannerHeader } from "@/features/dispatch/components/DispatchBannerHeader";
 import { SharePostModal } from "@/features/messages/components/SharePostModal";
 import {
 	deletePost,
@@ -38,10 +39,7 @@ import { PostMediaCarousel } from "@/features/posts/components/PostMediaCarousel
 import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLightboxModal";
 import type { Post } from "@/features/posts/types";
 import { formatHashtag } from "@/features/posts/utils/search-filter";
-import {
-	FEED_POST_MAX_LINES,
-	isLongPostContent,
-} from "@/features/posts/utils/truncation";
+import { isLongPostContent } from "@/features/posts/utils/truncation";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 
@@ -57,36 +55,24 @@ export interface DispatchCardProps {
 const HOUSE_DISPATCH_META: Record<
 	string,
 	{
-		name: string;
 		badge: string;
 		bg: string;
-		textClass: string;
-		badgeBg: string;
 		badgeText: string;
 	}
 > = {
 	octagram: {
-		name: "OCTAGRAM",
 		badge: "0x",
 		bg: "bg-primary",
-		textClass: "text-primary-foreground",
-		badgeBg: "bg-primary",
 		badgeText: "text-primary-foreground",
 	},
 	chameleon: {
-		name: "CHAMELEON",
 		badge: "RGB",
 		bg: "bg-neo-green",
-		textClass: "text-foreground",
-		badgeBg: "bg-neo-green",
 		badgeText: "text-foreground",
 	},
 	blue_jays: {
-		name: "BLUE JAYS",
 		badge: "PRESS",
 		bg: "bg-neo-cyan",
-		textClass: "text-foreground",
-		badgeBg: "bg-neo-cyan",
 		badgeText: "text-foreground",
 	},
 };
@@ -120,16 +106,19 @@ function DispatchCardComponent({
 
 	const tags = normalizePostTags(post.tags);
 	const mediaUrls = normalizePostMedia(post.image_url || post);
+	const enableLinkPreviews = mediaUrls.length === 0;
 	const showLinkPreview = shouldShowLinkPreview(
 		post.content,
-		mediaUrls.length > 0,
+		!enableLinkPreviews,
 	);
+	const hasInlineLinkPreview =
+		enableLinkPreviews && hasStandaloneMarkdownLink(post.content);
 
 	const isExpanded = expandedPostId === post.id;
 	const isTruncatable =
 		measuredOverflowPostId === post.id ||
 		isLongPostContent(post.content, {
-			hideStandaloneUrls: showLinkPreview,
+			hideStandaloneUrls: showLinkPreview && !hasInlineLinkPreview,
 			compactInlineLinks: true,
 		});
 
@@ -179,60 +168,12 @@ function DispatchCardComponent({
 			<View className="bg-card shadow-neo">
 				<View className="overflow-hidden border-2 border-border bg-card">
 					{/* Official Broadcast Masthead */}
-					{post.guild ? (
-						<View
-							className={`flex-row items-center justify-between border-b-2 border-border ${
-								isWideViewport ? "px-5 py-3" : "px-3.5 py-2.5"
-							} ${guildMeta?.bg ?? "bg-primary"}`}>
-							<View className="min-w-0 flex-1 flex-row items-center gap-2 pr-2">
-								<Radio
-									size={14}
-									color={
-										guildId === "octagram"
-											? "#FAF9F5"
-											: "#000000"
-									}
-									strokeWidth={2.5}
-								/>
-								<Text
-									numberOfLines={1}
-									className={`font-ndot-caps text-sm tracking-wider uppercase ${
-										guildMeta?.textClass ??
-										"text-primary-foreground"
-									}`}>
-									{guildMeta?.name ?? "HOUSE"} DISPATCH
-								</Text>
-							</View>
-							<View className="border border-border bg-card px-2 py-0.5">
-								<Text className="font-bold text-3xs tracking-widest text-foreground uppercase">
-									{guildMeta?.badge ?? "OFFICIAL"}
-								</Text>
-							</View>
-						</View>
-					) : (
-						<View
-							className={`flex-row items-center justify-between border-b-2 border-border bg-primary ${
-								isWideViewport ? "px-5 py-3" : "px-3.5 py-2.5"
-							}`}>
-							<View className="min-w-0 flex-1 flex-row items-center gap-2 pr-2">
-								<Radio
-									size={14}
-									color="#FFE600"
-									strokeWidth={2.5}
-								/>
-								<Text
-									numberOfLines={1}
-									className="font-ndot-caps text-sm tracking-wider text-neo-yellow uppercase">
-									GLOBAL DISPATCH
-								</Text>
-							</View>
-							<View className="border border-border bg-neo-yellow px-2 py-0.5">
-								<Text className="font-bold text-3xs tracking-widest text-foreground uppercase">
-									CAMPUS-WIDE
-								</Text>
-							</View>
-						</View>
-					)}
+					<DispatchBannerHeader
+						guild={post.guild}
+						hasEvent={Boolean(
+							post.event_date || post.event_location,
+						)}
+					/>
 
 					{/* Author / Timestamp Strip */}
 					<View
@@ -335,28 +276,26 @@ function DispatchCardComponent({
 							{post.title}
 						</Text>
 
-						<LinkifiedText
-							hideStandaloneUrls={showLinkPreview}
-							compactInlineLinks
-							numberOfLines={
-								isExpanded ? undefined : FEED_POST_MAX_LINES
+						<MarkdownContent
+							content={post.content}
+							hideStandaloneUrls={
+								showLinkPreview && !hasInlineLinkPreview
 							}
-							ellipsizeMode="tail"
-							onTextLayout={(e) => {
+							enableLinkPreviews={enableLinkPreviews}
+							fontSize={isWideViewport ? 15 : 14}
+							selectable={false}
+							maxHeight={isExpanded ? undefined : 132}
+							onOverflowChange={(overflows) => {
 								if (
 									!isExpanded &&
-									e.nativeEvent.lines.length >
-										FEED_POST_MAX_LINES &&
+									overflows &&
 									measuredOverflowPostId !== post.id
 								) {
 									setMeasuredOverflowPostId(post.id);
 								}
 							}}
-							className={`${isTruncatable ? "mb-2" : "mb-3"} font-sans leading-relaxed text-foreground ${
-								isWideViewport ? "text-[15px]" : "text-sm"
-							}`}>
-							{post.content}
-						</LinkifiedText>
+							className={isTruncatable ? "mb-2" : "mb-3"}
+						/>
 
 						{isTruncatable && (
 							<Pressable
@@ -381,11 +320,13 @@ function DispatchCardComponent({
 							</Pressable>
 						)}
 
-						<LinkPreviewList
-							text={post.content}
-							hasMedia={mediaUrls.length > 0}
-							className="mb-3"
-						/>
+						{!hasInlineLinkPreview && (
+							<LinkPreviewList
+								text={post.content}
+								hasMedia={mediaUrls.length > 0}
+								className="mb-3"
+							/>
+						)}
 
 						{post.code_snippet && (
 							<TerminalCodeViewport

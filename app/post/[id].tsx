@@ -39,10 +39,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
+	hasStandaloneMarkdownLink,
 	KeyboardAvoidingContainer,
 	KeyboardAwareScrollView,
-	LinkifiedText,
 	LinkPreviewList,
+	MarkdownContent,
 	MobileAlertSheet,
 	MobileSheet,
 	NeoButton,
@@ -52,6 +53,7 @@ import {
 } from "@/components/ui";
 import { UserRoleBadge } from "@/features/auth/components/UserRoleBadge";
 import { canManagePost } from "@/features/auth/permissions";
+import { DispatchBannerHeader } from "@/features/dispatch/components/DispatchBannerHeader";
 import { GuildBadge } from "@/features/guilds/components/GuildBadge";
 import { SharePostModal } from "@/features/messages/components/SharePostModal";
 import { ReportModal } from "@/features/moderation/components/ReportModal";
@@ -768,6 +770,13 @@ export default function PostDetailScreen() {
 
 	const normalizedTags = normalizePostTags(post?.tags);
 	const mediaUrls = normalizePostMedia(post);
+	const enableLinkPreviews = mediaUrls.length === 0;
+	const showLinkPreview = shouldShowLinkPreview(
+		post?.content ?? "",
+		!enableLinkPreviews,
+	);
+	const hasInlineLinkPreview =
+		enableLinkPreviews && hasStandaloneMarkdownLink(post?.content ?? "");
 
 	const guildId = post?.guild || post?.author?.guild;
 	const guildMeta = guildId ? GUILD_META[guildId] : undefined;
@@ -861,6 +870,15 @@ export default function PostDetailScreen() {
 						}
 						showsVerticalScrollIndicator={false}
 						keyboardShouldPersistTaps="handled">
+						{post.post_type === "dispatch" && (
+							<DispatchBannerHeader
+								guild={post.guild}
+								hasEvent={Boolean(
+									post.event_date || post.event_location,
+								)}
+							/>
+						)}
+
 						{/* Author & Classification Bar */}
 						<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-4 py-3">
 							<Pressable
@@ -964,21 +982,24 @@ export default function PostDetailScreen() {
 								{post.title}
 							</Text>
 
-							<LinkifiedText
-								hideStandaloneUrls={shouldShowLinkPreview(
-									post.content,
-									mediaUrls.length > 0,
-								)}
-								compactInlineLinks
-								className="mt-3.5 font-sans text-sm leading-relaxed text-foreground select-text sm:text-base">
-								{post.content}
-							</LinkifiedText>
-
-							<LinkPreviewList
-								text={post.content}
-								hasMedia={mediaUrls.length > 0}
-								className="mt-4"
+							<MarkdownContent
+								content={post.content}
+								hideStandaloneUrls={
+									showLinkPreview && !hasInlineLinkPreview
+								}
+								enableLinkPreviews={enableLinkPreviews}
+								fontSize={isWideViewport ? 15 : 14}
+								selectable
+								className="mt-3.5"
 							/>
+
+							{!hasInlineLinkPreview && (
+								<LinkPreviewList
+									text={post.content}
+									hasMedia={mediaUrls.length > 0}
+									className="mt-4"
+								/>
+							)}
 
 							{/* Terminal Code Viewport */}
 							{post.code_snippet && (

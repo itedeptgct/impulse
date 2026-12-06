@@ -238,7 +238,7 @@ export default function FeedScreen() {
 			item.image_url || (item.image_urls && item.image_urls.length > 0),
 		);
 		if (hasMedia) return "media";
-		if (item.code_snippet) return "code";
+		if (item.code_snippet || /```/.test(item.content)) return "code";
 		return "text";
 	}, []);
 

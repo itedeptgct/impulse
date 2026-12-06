@@ -371,7 +371,11 @@ export default function SearchScreen() {
 
 	const filteredPostResults = useMemo(() => {
 		return postResults.filter((p) => {
-			if (filterHasCode && !p.code_snippet?.trim()) return false;
+			if (
+				filterHasCode &&
+				!(p.code_snippet?.trim() || /```/.test(p.content))
+			)
+				return false;
 			if (filterHasMedia && normalizePostMedia(p).length === 0)
 				return false;
 			if (filterMyHouse && userGuild) {

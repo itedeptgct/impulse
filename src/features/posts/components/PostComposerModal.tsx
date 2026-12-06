@@ -6,7 +6,6 @@ import {
 	AlertTriangle,
 	Camera,
 	Check,
-	Code2,
 	CornerDownLeft,
 	Globe,
 	Image as ImageIcon,
@@ -26,6 +25,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
+	DescriptionMarkdownEditor,
 	KeyboardAwareScrollView,
 	ModalSurface,
 	NeoButton,
@@ -51,7 +51,6 @@ import {
 	savePostDraft,
 } from "../utils/drafts";
 import { formatHashtag } from "../utils/search-filter";
-import { MentionAutocomplete } from "./MentionAutocomplete";
 
 export interface PostComposerModalProps {
 	open?: boolean;
@@ -65,8 +64,6 @@ export interface PostComposerModalProps {
 	initialPost?: Post | null;
 	initialTray?: ComposerTray | null;
 }
-
-const CODE_LANGUAGES = ["C", "TS", "PY", "JAVA", "SQL"];
 
 function PostComposerDiscardOverlay({
 	isEditing,
@@ -164,13 +161,8 @@ export function PostComposerModal({
 
 	const [title, setTitle] = useState("");
 	const [content, setContent] = useState("");
-	const [contentCursor, setContentCursor] = useState<number | undefined>(
-		undefined,
-	);
 	const [visibility, setVisibility] = useState<PostVisibility>("public");
-	const [activeTray, setActiveTray] = useState<"code" | "media" | null>(null);
-	const [codeSnippet, setCodeSnippet] = useState("");
-	const [codeLanguage, setCodeLanguage] = useState("TS");
+	const [activeTray, setActiveTray] = useState<"media" | null>(null);
 	const [selectedTags, setSelectedTags] = useState<string[]>([]);
 	const [tagInput, setTagInput] = useState("");
 	const [isAddingTag, setIsAddingTag] = useState(false);
@@ -198,8 +190,6 @@ export function PostComposerModal({
 		setContent("");
 		setVisibility("public");
 		setActiveTray(tray);
-		setCodeSnippet("");
-		setCodeLanguage("TS");
 		setSelectedTags([]);
 		setMediaUrls([]);
 		setTagInput("");
@@ -234,25 +224,10 @@ export function PostComposerModal({
 				setTitle(currentEditPost.title || "");
 				setContent(currentEditPost.content || "");
 				setVisibility(currentEditPost.visibility || "public");
-				const hasCode = Boolean(currentEditPost.code_snippet?.trim());
-				if (hasCode) {
-					setActiveTray("code");
-					setCodeSnippet(currentEditPost.code_snippet || "");
-					setCodeLanguage(
-						(currentEditPost.code_language || "RUST").toUpperCase(),
-					);
-				} else {
-					setCodeSnippet("");
-					setCodeLanguage("TS");
-				}
 				setSelectedTags(normalizePostTags(currentEditPost.tags));
 				const media = normalizePostMedia(currentEditPost);
 				setMediaUrls(media);
-				if (media.length > 0 && !hasCode) {
-					setActiveTray("media");
-				} else if (!hasCode) {
-					setActiveTray(null);
-				}
+				setActiveTray(media.length > 0 ? "media" : null);
 			});
 		} else {
 			isDraftHydratedRef.current = false;
@@ -266,8 +241,6 @@ export function PostComposerModal({
 					setTitle(saved.title);
 					setContent(saved.content);
 					setVisibility(saved.visibility);
-					setCodeSnippet(saved.codeSnippet);
-					setCodeLanguage(saved.codeLanguage);
 					setSelectedTags(saved.selectedTags);
 					setMediaUrls(saved.mediaUrls);
 					setActiveTray(saved.activeTray ?? initialTray);
@@ -295,8 +268,6 @@ export function PostComposerModal({
 				title,
 				content,
 				visibility,
-				codeSnippet,
-				codeLanguage,
 				selectedTags,
 				mediaUrls,
 				activeTray,
@@ -315,8 +286,6 @@ export function PostComposerModal({
 		title,
 		content,
 		visibility,
-		codeSnippet,
-		codeLanguage,
 		selectedTags,
 		mediaUrls,
 		activeTray,
@@ -330,8 +299,6 @@ export function PostComposerModal({
 					title,
 					content,
 					visibility,
-					codeSnippet,
-					codeLanguage,
 					selectedTags,
 					mediaUrls,
 				},
@@ -348,7 +315,6 @@ export function PostComposerModal({
 		const hasContent = hasPostDraftContent({
 			title,
 			content,
-			codeSnippet,
 			selectedTags,
 			mediaUrls,
 		});
@@ -373,8 +339,6 @@ export function PostComposerModal({
 			title,
 			content,
 			visibility,
-			codeSnippet,
-			codeLanguage,
 			selectedTags,
 			mediaUrls,
 			activeTray,
@@ -498,7 +462,6 @@ export function PostComposerModal({
 		setIsSubmitting(true);
 		setError(null);
 
-		const hasActiveCode = activeTray === "code" && codeSnippet.trim();
 		const input: CreatePostInput = {
 			title: title.trim(),
 			content: content.trim(),
@@ -507,8 +470,6 @@ export function PostComposerModal({
 				visibility === "house"
 					? effectiveGuild
 					: effectiveGuild || null,
-			code_snippet: hasActiveCode ? codeSnippet.trim() : null,
-			code_language: hasActiveCode ? codeLanguage.toLowerCase() : null,
 			image_url: serializePostMediaUrl(mediaUrls),
 			image_urls: mediaUrls,
 			tags: selectedTags,
@@ -556,16 +517,6 @@ export function PostComposerModal({
 
 	const mediaActive = activeTray === "media" || mediaUrls.length > 0;
 	const traySlots = [
-		{
-			key: "code" as const,
-			title: "CODE SNIPPET",
-			sub: `${(codeLanguage || "TS").toUpperCase()} // ${codeSnippet.length} CHAR`,
-			icon: Code2,
-			active: activeTray === "code",
-			iconColor: activeTray === "code" ? "#00FF66" : "#000000",
-			subClass: "text-neo-green",
-			onPress: () => setActiveTray(activeTray === "code" ? null : "code"),
-		},
 		{
 			key: "media" as const,
 			title: "GALLERY",
@@ -801,105 +752,14 @@ export function PostComposerModal({
 									</Text>
 								</View>
 
-								<View className="bg-card px-4 py-3">
-									<MentionAutocomplete
-										text={content}
-										cursorIndex={contentCursor}
-										onSelectText={(next) => {
-											setContent(next);
-											setContentCursor(undefined);
-										}}
-										className="mb-2.5"
-									/>
-									<TextInput
-										value={content}
-										onChangeText={(next) => {
-											setContentCursor((prev) =>
-												prev !== undefined
-													? Math.max(
-															0,
-															prev +
-																(next.length -
-																	content.length),
-														)
-													: undefined,
-											);
-											setContent(next);
-										}}
-										onSelectionChange={(e) => {
-											const pos =
-												e.nativeEvent.selection.end;
-											setContentCursor(
-												pos < content.length
-													? pos
-													: undefined,
-											);
-										}}
-										maxLength={5000}
-										multiline
-										textAlignVertical="top"
-										placeholder="Write your post content here... Use @ to mention someone."
-										placeholderTextColor="#888888"
-										className="min-h-40 font-sans text-sm leading-relaxed text-foreground"
-									/>
-								</View>
-
-								{/* Code Snippet Tray */}
-								{activeTray === "code" && (
-									<View className="border-t-2 border-border bg-primary p-3.5">
-										<View className="mb-2.5 flex-row flex-wrap items-center justify-between gap-2">
-											<View className="flex-row flex-wrap gap-1">
-												{CODE_LANGUAGES.map((lang) => (
-													<Pressable
-														key={lang}
-														onPress={() =>
-															setCodeLanguage(
-																lang,
-															)
-														}
-														className={`border px-2 py-0.5 ${
-															codeLanguage ===
-															lang
-																? "border-white bg-surface"
-																: "border-white/35 bg-transparent"
-														}`}>
-														<Text
-															className={`font-bold text-3xs ${
-																codeLanguage ===
-																lang
-																	? "text-foreground"
-																	: "text-primary-foreground"
-															}`}>
-															{lang}
-														</Text>
-													</Pressable>
-												))}
-											</View>
-											<Pressable
-												accessibilityRole="button"
-												accessibilityLabel="Close code tray"
-												onPress={() =>
-													setActiveTray(null)
-												}
-												hitSlop={8}>
-												<X
-													size={14}
-													color="#faf9f5"
-													strokeWidth={2.5}
-												/>
-											</Pressable>
-										</View>
-										<TextInput
-											value={codeSnippet}
-											onChangeText={setCodeSnippet}
-											multiline
-											placeholder="// paste code snippet..."
-											placeholderTextColor="#71717a"
-											textAlignVertical="top"
-											className="min-h-24 border border-white/25 p-2.5 font-code text-xs text-neo-green"
-										/>
-									</View>
-								)}
+								<DescriptionMarkdownEditor
+									value={content}
+									onChangeText={setContent}
+									maxLength={5000}
+									disabled={isSubmitting}
+									placeholder="Drop your thoughts, markdown, $math$, or ```code```..."
+									emptyPreviewText="Nothing to preview yet."
+								/>
 
 								{/* Attached Media Strip */}
 								{mediaUrls.length > 0 && (
@@ -976,11 +836,9 @@ export function PostComposerModal({
 															? "text-primary-foreground"
 															: "text-foreground"
 													}`}>
-													{slot.key === "code"
-														? "CODE"
-														: slot.key === "media"
-															? `MEDIA${mediaUrls.length > 0 ? ` (${mediaUrls.length})` : ""}`
-															: "CAMERA"}
+													{slot.key === "media"
+														? `MEDIA${mediaUrls.length > 0 ? ` (${mediaUrls.length})` : ""}`
+														: "CAMERA"}
 												</Text>
 											</Pressable>
 										);

@@ -30,7 +30,7 @@ const DEVELOPERS: DeveloperProfile[] = [
 		id: "janleigh",
 		name: "Jan Leigh Muñoz",
 		initials: "JL",
-		role: "Lead Developer",
+		role: "Lead Developer / UI Designer",
 		handle: "@janleigh",
 		bio: "hey its me its verity",
 		avatarUrl: "https://github.com/janleigh.png",
@@ -67,6 +67,21 @@ const DEVELOPERS: DeveloperProfile[] = [
 			{
 				label: "instagram.com/admxonn",
 				url: "https://www.instagram.com/admxonn/",
+			},
+		],
+	},
+	{
+		id: "kyle",
+		name: "Kyle Matthew Nicor",
+		initials: "KM",
+		role: "Developer / Documentation",
+		handle: "@kayx2-gt",
+		bio: "lorem ipsum",
+		avatarUrl: "https://github.com/kayx2-gt.png",
+		links: [
+			{
+				label: "github.com/kayx2-gt",
+				url: "https://github.com/kayx2-gt",
 			},
 		],
 	},

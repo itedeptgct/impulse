@@ -1,0 +1,377 @@
+import * as WebBrowser from "expo-web-browser";
+import { useCallback, useEffect, useMemo } from "react";
+import { Linking, Platform, View } from "react-native";
+import {
+	EnrichedMarkdownText,
+	type LinkPressEvent,
+	type MarkdownRenderers,
+	type MarkdownStyle,
+} from "react-native-enriched-markdown";
+import { useCSSVariable } from "uniwind";
+
+import {
+	extractLinksFromText,
+	normalizeHref,
+	stripStandaloneLinkLines,
+} from "@/lib/link-preview";
+import { INVERTED_PALETTE_COLORS } from "@/lib/syntax-highlighter";
+
+import { LinkPreviewCard } from "./LinkPreviewCard";
+import { TerminalCodeViewport } from "./TerminalCodeViewport";
+
+export interface MarkdownContentProps {
+	content: string;
+	hideStandaloneUrls?: boolean;
+	enableLinkPreviews?: boolean;
+	fontSize?: number;
+	selectable?: boolean;
+	maxHeight?: number;
+	onOverflowChange?: (overflows: boolean) => void;
+	className?: string;
+}
+
+const MD4C_FLAGS = {
+	latexMath: true,
+	hardSoftBreaks: true,
+} as const;
+
+const WEB_LIST_STYLE_ID = "impulse-enrm-list-style";
+const WEB_LIST_STYLE_CSS = [
+	".enrm-text ul { list-style-type: disc; }",
+	".enrm-text ul ul { list-style-type: circle; }",
+	".enrm-text ul ul ul { list-style-type: square; }",
+	".enrm-text ol { list-style-type: decimal; }",
+].join("\n");
+
+function ensureWebListMarkerStyles(): void {
+	if (Platform.OS !== "web" || typeof document === "undefined") return;
+	if (document.getElementById(WEB_LIST_STYLE_ID)) return;
+	const style = document.createElement("style");
+	style.id = WEB_LIST_STYLE_ID;
+	style.textContent = WEB_LIST_STYLE_CSS;
+	document.head.appendChild(style);
+}
+
+function asColor(value: string | number | undefined, fallback: string): string {
+	return typeof value === "string" && value.length > 0 ? value : fallback;
+}
+
+/**
+ * Renders post and dispatch markdown descriptions using `react-native-enriched-markdown`
+ * with syntax-highlighted code blocks and LaTeX math enabled, styled to the Radical
+ * Monospace Brutalism design system.
+ */
+export function MarkdownContent({
+	content,
+	hideStandaloneUrls = false,
+	enableLinkPreviews = true,
+	fontSize = 14,
+	selectable = true,
+	maxHeight,
+	onOverflowChange,
+	className,
+}: MarkdownContentProps) {
+	const [
+		rawForeground,
+		rawMutedForeground,
+		rawSurface,
+		rawCard,
+		rawSecondary,
+		rawBorder,
+		rawAccent,
+		rawPrimaryContainer,
+		rawInverseOnSurface,
+	] = useCSSVariable([
+		"--color-foreground",
+		"--color-muted-foreground",
+		"--color-surface",
+		"--color-card",
+		"--color-secondary",
+		"--color-border",
+		"--color-accent",
+		"--color-primary-container",
+		"--color-inverse-on-surface",
+	]);
+
+	const foreground = asColor(rawForeground, "#000000");
+	const mutedForeground = asColor(rawMutedForeground, "#4c4546");
+	const surface = asColor(rawSurface, "#ffffff");
+	const card = asColor(rawCard, "#f4f4f0");
+	const secondary = asColor(rawSecondary, "#eeeeea");
+	const border = asColor(rawBorder, "#000000");
+	const accent = asColor(rawAccent, "#ff2a00");
+	const primaryContainer = asColor(rawPrimaryContainer, "#1b1b1b");
+	const inverseOnSurface = asColor(rawInverseOnSurface, "#f1f1ed");
+
+	useEffect(() => {
+		if (Platform.OS === "web") {
+			ensureWebListMarkerStyles();
+		}
+	}, []);
+
+	const processedContent = useMemo(
+		() =>
+			hideStandaloneUrls ? stripStandaloneLinkLines(content) : content,
+		[content, hideStandaloneUrls],
+	);
+
+	const markdownStyle = useMemo<MarkdownStyle>(() => {
+		const bodyLineHeight = Math.round(fontSize * 1.55);
+		const codeFontSize = Math.max(12, fontSize - 1);
+
+		return {
+			paragraph: {
+				fontFamily: "CourierPrime_400Regular",
+				fontSize,
+				lineHeight: bodyLineHeight,
+				color: foreground,
+				marginBottom: 8,
+			},
+			list: {
+				fontFamily: "CourierPrime_400Regular",
+				fontSize,
+				lineHeight: bodyLineHeight,
+				color: foreground,
+				marginBottom: 8,
+				marginLeft: 22,
+				gapWidth: 8,
+				bulletColor: foreground,
+				markerColor: foreground,
+			},
+			h1: {
+				fontFamily: "Anton_400Regular",
+				fontSize: fontSize + 8,
+				lineHeight: Math.round((fontSize + 8) * 1.2),
+				color: foreground,
+				marginTop: 10,
+				marginBottom: 6,
+			},
+			h2: {
+				fontFamily: "Anton_400Regular",
+				fontSize: fontSize + 5,
+				lineHeight: Math.round((fontSize + 5) * 1.2),
+				color: foreground,
+				marginTop: 10,
+				marginBottom: 6,
+			},
+			h3: {
+				fontFamily: "Anton_400Regular",
+				fontSize: fontSize + 2,
+				lineHeight: Math.round((fontSize + 2) * 1.25),
+				color: foreground,
+				marginTop: 10,
+				marginBottom: 6,
+			},
+			h4: {
+				fontFamily: "CourierPrime_700Bold",
+				fontSize: fontSize + 1,
+				lineHeight: Math.round((fontSize + 1) * 1.35),
+				color: foreground,
+				marginTop: 8,
+				marginBottom: 4,
+			},
+			h5: {
+				fontFamily: "CourierPrime_700Bold",
+				fontSize,
+				lineHeight: Math.round(fontSize * 1.4),
+				color: foreground,
+				marginTop: 8,
+				marginBottom: 4,
+			},
+			h6: {
+				fontFamily: "CourierPrime_700Bold",
+				fontSize: codeFontSize,
+				lineHeight: Math.round(codeFontSize * 1.4),
+				color: foreground,
+				marginTop: 8,
+				marginBottom: 4,
+			},
+			strong: {
+				fontFamily: "CourierPrime_700Bold",
+				fontWeight: "normal",
+			},
+			em: {
+				fontFamily: "CourierPrime_400Regular_Italic",
+				fontStyle: "normal",
+			},
+			link: {
+				color: accent,
+				underline: true,
+				fontFamily: "CourierPrime_700Bold",
+			},
+			code: {
+				fontFamily: "JetBrainsMono_400Regular",
+				fontSize: codeFontSize,
+				backgroundColor: secondary,
+				color: foreground,
+				borderColor: border,
+			},
+			codeBlock: {
+				fontFamily: "JetBrainsMono_400Regular",
+				fontSize: 13,
+				lineHeight: 20,
+				backgroundColor: primaryContainer,
+				color: inverseOnSurface,
+				borderColor: border,
+				borderWidth: 2,
+				borderRadius: 0,
+				padding: 12,
+				marginTop: 8,
+				marginBottom: 8,
+				syntaxColors: {
+					keyword: INVERTED_PALETTE_COLORS.keyword,
+					string: INVERTED_PALETTE_COLORS.string,
+					number: INVERTED_PALETTE_COLORS.number,
+					constant: INVERTED_PALETTE_COLORS.boolean,
+					comment: INVERTED_PALETTE_COLORS.comment,
+					function: INVERTED_PALETTE_COLORS.function,
+					type: INVERTED_PALETTE_COLORS.type,
+					property: INVERTED_PALETTE_COLORS.plain,
+					operator: INVERTED_PALETTE_COLORS.operator,
+					punctuation: INVERTED_PALETTE_COLORS.punctuation,
+					tag: INVERTED_PALETTE_COLORS.keyword,
+					attribute: INVERTED_PALETTE_COLORS.number,
+				},
+			},
+			blockquote: {
+				borderColor: border,
+				borderWidth: 3,
+				backgroundColor: surface,
+				borderRadius: 0,
+				padding: 10,
+				color: mutedForeground,
+				fontFamily: "CourierPrime_400Regular",
+				fontSize,
+				lineHeight: Math.round(fontSize * 1.5),
+				marginTop: 6,
+				marginBottom: 8,
+			},
+			math: {
+				fontSize: fontSize + 1,
+				color: foreground,
+				backgroundColor: surface,
+				padding: 10,
+				marginTop: 8,
+				marginBottom: 8,
+				textAlign: "center",
+			},
+			inlineMath: {
+				color: foreground,
+			},
+			table: {
+				borderColor: border,
+				borderWidth: 1,
+				borderRadius: 0,
+				headerBackgroundColor: foreground,
+				headerTextColor: surface,
+				headerFontFamily: "CourierPrime_700Bold",
+				rowEvenBackgroundColor: surface,
+				rowOddBackgroundColor: card,
+				fontFamily: "CourierPrime_400Regular",
+				fontSize: codeFontSize,
+				color: foreground,
+				marginTop: 8,
+				marginBottom: 8,
+			},
+			thematicBreak: {
+				color: border,
+				height: 2,
+				marginTop: 10,
+				marginBottom: 10,
+			},
+			taskList: {
+				checkedColor: foreground,
+				borderColor: border,
+				checkboxBorderRadius: 0,
+				checkmarkColor: surface,
+			},
+			image: {
+				borderRadius: 0,
+			},
+		};
+	}, [
+		fontSize,
+		foreground,
+		mutedForeground,
+		surface,
+		card,
+		secondary,
+		border,
+		accent,
+		primaryContainer,
+		inverseOnSurface,
+	]);
+
+	const handleLinkPress = useCallback((event: LinkPressEvent) => {
+		const href = normalizeHref(event.url) ?? event.url;
+		if (!href) return;
+		void WebBrowser.openBrowserAsync(href).catch(() => {
+			void Linking.openURL(href).catch(() => {});
+		});
+	}, []);
+
+	const blockRenderers = useMemo<MarkdownRenderers | undefined>(() => {
+		const isWeb = Platform.OS === "web";
+		if (!isWeb && !enableLinkPreviews) return undefined;
+
+		const next: MarkdownRenderers = {};
+		if (isWeb) {
+			next.code = (block) => (
+				<TerminalCodeViewport
+					code={block.code}
+					language={block.language || undefined}
+					title={
+						block.language
+							? `> ${block.language.toUpperCase()}`
+							: "> CODE"
+					}
+				/>
+			);
+		}
+		if (enableLinkPreviews) {
+			next.link = (block) => {
+				const extracted = extractLinksFromText(block.url)[0];
+				if (!extracted) return undefined;
+				return <LinkPreviewCard link={extracted} />;
+			};
+		}
+		return next;
+	}, [enableLinkPreviews]);
+
+	if (!processedContent.trim()) {
+		return null;
+	}
+
+	const markdownNode = (
+		<EnrichedMarkdownText
+			markdown={processedContent}
+			markdownStyle={markdownStyle}
+			flavor="github"
+			md4cFlags={MD4C_FLAGS}
+			renderers={blockRenderers}
+			allowTrailingMargin={false}
+			enableTaskListItemToggle={false}
+			selectable={selectable}
+			onLinkPress={handleLinkPress}
+		/>
+	);
+
+	if (maxHeight !== undefined) {
+		return (
+			<View
+				className={className}
+				style={{ maxHeight, overflow: "hidden" }}>
+				<View
+					onLayout={(e) => {
+						onOverflowChange?.(
+							e.nativeEvent.layout.height > maxHeight + 4,
+						);
+					}}>
+					{markdownNode}
+				</View>
+			</View>
+		);
+	}
+
+	return <View className={className}>{markdownNode}</View>;
+}

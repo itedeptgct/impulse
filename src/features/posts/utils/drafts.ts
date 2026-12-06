@@ -6,35 +6,26 @@ export interface PostComposerDraft {
 	title: string;
 	content: string;
 	visibility: PostVisibility;
-	codeSnippet: string;
-	codeLanguage: string;
 	selectedTags: string[];
 	mediaUrls: string[];
-	activeTray: "code" | "media" | null;
+	activeTray: "media" | null;
 	updatedAt: number;
 }
 
 export type PostDraftFields = Pick<
 	PostComposerDraft,
-	"title" | "content" | "codeSnippet" | "selectedTags" | "mediaUrls"
+	"title" | "content" | "selectedTags" | "mediaUrls"
 >;
 
 export type PostEditComparable = Pick<
 	PostComposerDraft,
-	| "title"
-	| "content"
-	| "visibility"
-	| "codeSnippet"
-	| "codeLanguage"
-	| "selectedTags"
-	| "mediaUrls"
+	"title" | "content" | "visibility" | "selectedTags" | "mediaUrls"
 >;
 
 export function hasPostDraftContent(draft: PostDraftFields): boolean {
 	return Boolean(
 		draft.title.trim() ||
 		draft.content.trim() ||
-		draft.codeSnippet.trim() ||
 		draft.selectedTags.length > 0 ||
 		draft.mediaUrls.length > 0,
 	);
@@ -50,15 +41,6 @@ export function parsePostDraft(raw: string | null): PostComposerDraft | null {
 			title: typeof parsed.title === "string" ? parsed.title : "",
 			content: typeof parsed.content === "string" ? parsed.content : "",
 			visibility: parsed.visibility === "house" ? "house" : "public",
-			codeSnippet:
-				typeof parsed.codeSnippet === "string"
-					? parsed.codeSnippet
-					: "",
-			codeLanguage:
-				typeof parsed.codeLanguage === "string" &&
-				parsed.codeLanguage.trim()
-					? parsed.codeLanguage
-					: "TS",
 			selectedTags: Array.isArray(parsed.selectedTags)
 				? parsed.selectedTags.filter(
 						(t): t is string => typeof t === "string",
@@ -69,10 +51,7 @@ export function parsePostDraft(raw: string | null): PostComposerDraft | null {
 						(u): u is string => typeof u === "string",
 					)
 				: [],
-			activeTray:
-				parsed.activeTray === "code" || parsed.activeTray === "media"
-					? parsed.activeTray
-					: null,
+			activeTray: parsed.activeTray === "media" ? "media" : null,
 			updatedAt:
 				typeof parsed.updatedAt === "number"
 					? parsed.updatedAt
@@ -129,16 +108,6 @@ export function isPostEditDirty(
 	if (current.title !== (original.title || "")) return true;
 	if (current.content !== (original.content || "")) return true;
 	if (current.visibility !== (original.visibility || "public")) return true;
-
-	const origCode = original.code_snippet || "";
-	if (current.codeSnippet !== origCode) return true;
-	if (
-		origCode.trim() &&
-		current.codeLanguage.toUpperCase() !==
-			(original.code_language || "RUST").toUpperCase()
-	) {
-		return true;
-	}
 
 	const origTags = normalizeTagList(original.tags);
 	const currTags = normalizeTagList(current.selectedTags);

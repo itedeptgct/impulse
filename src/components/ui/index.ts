@@ -1,3 +1,4 @@
+export * from "./DescriptionMarkdownEditor";
 export * from "./KeyboardAvoidingContainer";
 export * from "./KeyboardAwareScrollView";
 export {
@@ -8,7 +9,11 @@ export {
 } from "@/lib/keyboard";
 export * from "./LinkifiedText";
 export * from "./LinkPreviewCard";
-export { shouldShowLinkPreview } from "@/lib/link-preview";
+export {
+	hasStandaloneMarkdownLink,
+	shouldShowLinkPreview,
+} from "@/lib/link-preview";
+export * from "./MarkdownContent";
 export * from "./ModalSurface";
 export * from "./NeoBadge";
 export * from "./NeoButton";
