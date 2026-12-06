@@ -11,21 +11,39 @@ export const signInSchema = z.object({
 
 export type SignInInput = z.infer<typeof signInSchema>;
 
+export const accountTypeSchema = z.enum(["student", "instructor"]);
+
+export type AccountTypeInput = z.infer<typeof accountTypeSchema>;
+
+export const legalNameSchema = z
+	.string()
+	.trim()
+	.min(2, "Name must be at least 2 characters.")
+	.max(50, "Name must be 50 characters or less.");
+
+export const signUpIdentitySchema = z.object({
+	accountType: accountTypeSchema,
+	firstName: legalNameSchema,
+	lastName: legalNameSchema,
+	displayName: z
+		.string()
+		.trim()
+		.min(2, "Display name must be at least 2 characters."),
+	username: z
+		.string()
+		.trim()
+		.min(2, "Username must be at least 2 characters.")
+		.max(20, "Username must be 20 characters or less.")
+		.regex(
+			/^[a-zA-Z0-9_]+$/,
+			"Username can only contain letters, numbers, and underscores.",
+		),
+});
+
+export type SignUpIdentityInput = z.infer<typeof signUpIdentitySchema>;
+
 export const signUpCredentialsSchema = z
 	.object({
-		displayName: z
-			.string()
-			.trim()
-			.min(2, "Display name must be at least 2 characters."),
-		username: z
-			.string()
-			.trim()
-			.min(2, "Username must be at least 2 characters.")
-			.max(20, "Username must be 20 characters or less.")
-			.regex(
-				/^[a-zA-Z0-9_]+$/,
-				"Username can only contain letters, numbers, and underscores.",
-			),
 		email: z
 			.string()
 			.trim()
@@ -52,6 +70,16 @@ export const signUpCredentialsSchema = z
 	});
 
 export type SignUpCredentialsInput = z.infer<typeof signUpCredentialsSchema>;
+
+export const resubmitVerificationSchema = z.object({
+	requestedAccountType: accountTypeSchema,
+	firstName: legalNameSchema,
+	lastName: legalNameSchema,
+});
+
+export type ResubmitVerificationInput = z.infer<
+	typeof resubmitVerificationSchema
+>;
 
 export const idDocumentSchema = z.object({
 	uri: z.string().min(1, "Document image URI is required."),

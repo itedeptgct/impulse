@@ -1,9 +1,10 @@
 import type { GuildId } from "@/features/guilds/types";
 
 export type UserRole = "user" | "house_mod" | "mod" | "admin";
+export type AccountType = "student" | "instructor";
 export type VerificationStatus = "pending" | "approved" | "rejected";
 export type Course = "BSIT" | "BSCS";
-export type YearLevel = 1 | 2 | 3 | 4;
+export type YearLevel = 1 | 2 | 3 | 4 | 5;
 
 export interface Profile {
 	id: string;
@@ -11,6 +12,9 @@ export interface Profile {
 	display_name: string;
 	email: string;
 	role: UserRole;
+	account_type?: AccountType;
+	first_name?: string | null;
+	last_name?: string | null;
 	guild?: GuildId | null;
 	course?: Course | null;
 	year_level?: YearLevel | null;
@@ -30,6 +34,7 @@ export interface IdVerification {
 	user_id: string;
 	document_url: string;
 	status: VerificationStatus;
+	requested_account_type?: AccountType;
 	rejection_reason: string | null;
 	reviewed_by: string | null;
 	reviewed_at: string | null;

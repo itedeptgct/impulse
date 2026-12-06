@@ -5,7 +5,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { unregisterPushTokenAsync } from "@/features/notifications/push";
 
 import { useAuthStore } from "./store";
-import type { IdVerification, Profile } from "./types";
+import type { AccountType, IdVerification, Profile } from "./types";
 import {
 	parseAuthCallbackUrl,
 	resolveAuthCallbackUrl,
@@ -31,9 +31,13 @@ export async function signUp(
 	email: string,
 	password: string,
 	displayName?: string,
+	firstName?: string,
+	lastName?: string,
 ) {
 	const normalizedUsername = username.toLowerCase().trim();
 	const trimmedDisplayName = (displayName || username).trim();
+	const trimmedFirstName = firstName?.trim();
+	const trimmedLastName = lastName?.trim();
 
 	const { data, error } = await supabase.auth.signUp({
 		email: email,
@@ -42,6 +46,8 @@ export async function signUp(
 			data: {
 				username: normalizedUsername,
 				display_name: trimmedDisplayName,
+				...(trimmedFirstName ? { first_name: trimmedFirstName } : {}),
+				...(trimmedLastName ? { last_name: trimmedLastName } : {}),
 			},
 		},
 	});
@@ -199,6 +205,22 @@ export async function syncPrivateProfileEmail(
 	}
 }
 
+export async function updatePrivateProfileNames(
+	userId: string,
+	firstName: string,
+	lastName: string,
+): Promise<void> {
+	const { error } = await supabase
+		.from("private_profiles")
+		.update({
+			first_name: firstName.trim(),
+			last_name: lastName.trim(),
+		})
+		.eq("user_id", userId);
+
+	if (error) throw error;
+}
+
 export async function updateRecoveredPassword(
 	newPassword: string,
 ): Promise<void> {
@@ -308,12 +330,14 @@ async function notifyAutoVerificationDecisionByEmail(
 export async function createIdVerification(
 	userId: string,
 	documentUrl: string,
+	requestedAccountType: AccountType = "student",
 ) {
 	const { data, error } = await supabase
 		.from("id_verifications")
 		.insert({
 			user_id: userId,
 			document_url: documentUrl,
+			requested_account_type: requestedAccountType,
 			status: "pending",
 		})
 		.select()
@@ -351,15 +375,23 @@ export async function fetchUserProfile(
 	} catch {}
 
 	let privateEmail = "";
+	let hasPrivateProfile = false;
+	let privateFirstName: string | null = null;
+	let privateLastName: string | null = null;
 	try {
 		const { data: privData } = await supabase
 			.from("private_profiles")
-			.select("email")
+			.select("email, first_name, last_name")
 			.eq("user_id", userId)
 			.maybeSingle();
 
-		if (privData?.email) {
-			privateEmail = privData.email;
+		if (privData) {
+			hasPrivateProfile = true;
+			if (privData.email) {
+				privateEmail = privData.email;
+			}
+			privateFirstName = privData.first_name ?? null;
+			privateLastName = privData.last_name ?? null;
 		}
 	} catch {}
 
@@ -414,6 +446,13 @@ export async function fetchUserProfile(
 		} else if (!profile.email) {
 			profile.email = "";
 		}
+		if (hasPrivateProfile) {
+			profile.first_name = privateFirstName;
+			profile.last_name = privateLastName;
+		} else {
+			profile.first_name = profile.first_name ?? null;
+			profile.last_name = profile.last_name ?? null;
+		}
 		if (!profile.guild && localGuild) {
 			profile.guild = localGuild as any;
 		}
@@ -426,6 +465,8 @@ export async function fetchUserProfile(
 			username: "student",
 			display_name: "Student",
 			email: privateEmail || "",
+			first_name: privateFirstName,
+			last_name: privateLastName,
 			role: "user",
 			guild: localGuild as any,
 			karma: 0,

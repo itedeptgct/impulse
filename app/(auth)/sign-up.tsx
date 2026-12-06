@@ -1,6 +1,10 @@
 import { createIdVerification, signOut, uploadIdDocument } from "@auth/api";
 import { useSignUp } from "@auth/hooks/useSignUp";
-import { idDocumentSchema, signUpCredentialsSchema } from "@auth/schemas";
+import {
+	idDocumentSchema,
+	signUpCredentialsSchema,
+	signUpIdentitySchema,
+} from "@auth/schemas";
 import { useAuthStore } from "@auth/store";
 import type { IdVerification } from "@auth/types";
 import { supabase } from "@lib/supabase";
@@ -106,25 +110,40 @@ export default function SignUpScreen() {
 		const trimmedPassword = password.trim();
 		const trimmedConfirmPassword = confirmPassword.trim();
 
+		const identityValidation = signUpIdentitySchema
+			.pick({ displayName: true, username: true })
+			.safeParse({
+				displayName: trimmedDisplayName,
+				username: trimmedUsername,
+			});
+
 		const validation = signUpCredentialsSchema.safeParse({
-			displayName: trimmedDisplayName,
-			username: trimmedUsername,
 			email: trimmedEmail,
 			password: trimmedPassword,
 			confirmPassword: trimmedConfirmPassword,
 		});
 
-		if (!validation.success) {
-			const formatted = validation.error.flatten().fieldErrors;
+		if (!identityValidation.success || !validation.success) {
+			const identityFormatted = identityValidation.success
+				? {}
+				: identityValidation.error.flatten().fieldErrors;
+			const formatted = validation.success
+				? {}
+				: validation.error.flatten().fieldErrors;
 			setFieldErrors({
-				displayName: formatted.displayName?.[0],
-				username: formatted.username?.[0],
+				displayName: identityFormatted.displayName?.[0],
+				username: identityFormatted.username?.[0],
 				email: formatted.email?.[0],
 				password: formatted.password?.[0],
 				confirmPassword: formatted.confirmPassword?.[0],
 			});
 			setErrorMessage(
-				validation.error.issues[0]?.message ||
+				(!identityValidation.success
+					? identityValidation.error.issues[0]?.message
+					: undefined) ||
+					(!validation.success
+						? validation.error.issues[0]?.message
+						: undefined) ||
 					"Please check your inputs.",
 			);
 			return;
@@ -222,26 +241,41 @@ export default function SignUpScreen() {
 		const trimmedPassword = password.trim();
 		const trimmedConfirmPassword = confirmPassword.trim();
 
+		const identityValidation = signUpIdentitySchema
+			.pick({ displayName: true, username: true })
+			.safeParse({
+				displayName: trimmedDisplayName,
+				username: trimmedUsername,
+			});
+
 		const credValidation = signUpCredentialsSchema.safeParse({
-			displayName: trimmedDisplayName,
-			username: trimmedUsername,
 			email: trimmedEmail,
 			password: trimmedPassword,
 			confirmPassword: trimmedConfirmPassword,
 		});
 
-		if (!credValidation.success) {
+		if (!identityValidation.success || !credValidation.success) {
 			setStep("credentials");
-			const formatted = credValidation.error.flatten().fieldErrors;
+			const identityFormatted = identityValidation.success
+				? {}
+				: identityValidation.error.flatten().fieldErrors;
+			const formatted = credValidation.success
+				? {}
+				: credValidation.error.flatten().fieldErrors;
 			setFieldErrors({
-				displayName: formatted.displayName?.[0],
-				username: formatted.username?.[0],
+				displayName: identityFormatted.displayName?.[0],
+				username: identityFormatted.username?.[0],
 				email: formatted.email?.[0],
 				password: formatted.password?.[0],
 				confirmPassword: formatted.confirmPassword?.[0],
 			});
 			setErrorMessage(
-				credValidation.error.issues[0]?.message ||
+				(!identityValidation.success
+					? identityValidation.error.issues[0]?.message
+					: undefined) ||
+					(!credValidation.success
+						? credValidation.error.issues[0]?.message
+						: undefined) ||
 					"Please check your inputs.",
 			);
 			return;

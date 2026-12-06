@@ -7,13 +7,18 @@ export function useSignUp() {
 		mutationFn: ({
 			username,
 			displayName,
+			firstName,
+			lastName,
 			email,
 			password,
 		}: {
 			username: string;
 			displayName?: string;
+			firstName?: string;
+			lastName?: string;
 			email: string;
 			password: string;
-		}) => signUp(username, email, password, displayName),
+		}) =>
+			signUp(username, email, password, displayName, firstName, lastName),
 	});
 }
