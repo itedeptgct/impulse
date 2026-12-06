@@ -234,6 +234,24 @@ export function ChatComposer({
 		}
 	};
 
+	/**
+	 * web: Enter submits, Shift+Enter inserts a newline (native uses
+	 * submitBehavior="submit" for the same behaviour).
+	 */
+	const handleKeyPress = (e: {
+		nativeEvent: { key: string; shiftKey?: boolean };
+		preventDefault?: () => void;
+	}) => {
+		if (
+			Platform.OS === "web" &&
+			e.nativeEvent.key === "Enter" &&
+			!e.nativeEvent.shiftKey
+		) {
+			e.preventDefault?.();
+			void handleSend();
+		}
+	};
+
 	return (
 		<View
 			style={{
@@ -396,6 +414,10 @@ export function ChatComposer({
 						placeholderTextColor="rgba(0, 0, 0, 0.45)"
 						multiline
 						numberOfLines={1}
+						submitBehavior="submit"
+						blurOnSubmit={false}
+						onSubmitEditing={handleSend}
+						onKeyPress={handleKeyPress}
 						maxLength={2000}
 						style={
 							Platform.OS === "web"
