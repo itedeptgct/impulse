@@ -138,7 +138,7 @@ export const ConversationRow = memo(function ConversationRow({
 						role={other.role}
 						accountType={other.account_type}
 						size="sm"
-						className="mt-1"
+						className="mt-1 self-start"
 					/>
 				) : null}
 

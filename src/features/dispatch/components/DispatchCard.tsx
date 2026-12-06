@@ -284,7 +284,7 @@ function DispatchCardComponent({
 								)}
 							</View>
 
-							<View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-1.5 gap-y-1">
+							<View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-2">
 								<Text
 									numberOfLines={1}
 									className="shrink font-bold text-xs tracking-wider text-foreground uppercase">

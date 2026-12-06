@@ -82,7 +82,8 @@ export const NeoBadge = React.forwardRef(function NeoBadge(
 	ref: React.ForwardedRef<View>,
 ) {
 	const containerClasses = [
-		"flex-row items-center justify-center border rounded-none gap-1 self-start select-none",
+		"flex-row items-center justify-center border rounded-none gap-1 select-none",
+		/\bself-/.test(className) ? "" : "self-start",
 		variantContainerClasses[variant],
 		sizeContainerClasses[size],
 		className,
@@ -91,7 +92,7 @@ export const NeoBadge = React.forwardRef(function NeoBadge(
 		.join(" ");
 
 	const textClasses = [
-		"font-bold uppercase tracking-widest",
+		"font-bold uppercase tracking-widest leading-none",
 		variantTextClasses[variant],
 		sizeTextClasses[size],
 		textClassName,

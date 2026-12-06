@@ -674,7 +674,7 @@ export default function ProfileScreen() {
 
 									{/* Name & Handle */}
 									<View className="mt-3">
-										<View className="flex-row flex-wrap items-center gap-x-2 gap-y-1.5">
+										<View className="flex-row flex-wrap items-center gap-2">
 											<Text
 												numberOfLines={1}
 												className="shrink font-ndot-caps text-2xl leading-none tracking-wide text-foreground uppercase">
@@ -1528,10 +1528,6 @@ export default function ProfileScreen() {
 									/>
 								</View>
 							</View>
-							<Text className="mt-1.5 font-mono text-3xs leading-snug text-muted-foreground">
-								Private · Used only by admins to verify your
-								Garcia College of Technology (GCT) ID.
-							</Text>
 						</View>
 
 						<View className="my-2 items-center justify-center rounded-none border-2 border-dashed border-border bg-background p-5">

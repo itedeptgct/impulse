@@ -623,15 +623,6 @@ export default function SignUpScreen() {
 											}`}>
 											STUDENT
 										</Text>
-										<Text
-											numberOfLines={1}
-											className={`font-mono text-3xs ${
-												accountType === "student"
-													? "text-primary-foreground"
-													: "text-muted-foreground"
-											}`}>
-											GCT Student ID
-										</Text>
 									</View>
 								</Pressable>
 
@@ -664,15 +655,6 @@ export default function SignUpScreen() {
 											numberOfLines={1}
 											className="font-bold text-xs tracking-wider text-foreground uppercase">
 											INSTRUCTOR
-										</Text>
-										<Text
-											numberOfLines={1}
-											className={`font-mono text-3xs ${
-												accountType === "instructor"
-													? "text-foreground"
-													: "text-muted-foreground"
-											}`}>
-											GCT Faculty ID
 										</Text>
 									</View>
 								</Pressable>

@@ -909,7 +909,7 @@ export default function PostDetailScreen() {
 								</View>
 
 								<View className="min-w-0 flex-1">
-									<View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-1">
+									<View className="flex-row flex-wrap items-center gap-2">
 										<Text
 											numberOfLines={1}
 											className="shrink font-bold text-xs tracking-wider text-foreground uppercase">
@@ -1307,7 +1307,7 @@ export default function PostDetailScreen() {
 												}`}>
 												{/* Comment Header */}
 												<View className="flex-row items-center justify-between gap-2">
-													<View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-2 gap-y-1">
+													<View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-2">
 														{isDeleted ? (
 															<Text className="italic font-semibold text-xs text-muted-foreground">
 																[deleted]

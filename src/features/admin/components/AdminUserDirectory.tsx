@@ -637,7 +637,7 @@ export function AdminUserDirectory({
 											</View>
 
 											<View className="min-w-0 flex-1">
-												<View className="flex-row flex-wrap items-center justify-between gap-x-2 gap-y-1">
+												<View className="flex-row flex-wrap items-center justify-between gap-2">
 													<View className="max-w-full shrink flex-row items-center gap-1.5">
 														<Text
 															numberOfLines={1}

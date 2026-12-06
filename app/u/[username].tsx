@@ -455,7 +455,7 @@ export default function UserProfileScreen() {
 
 											{/* Name & Handle */}
 											<View className="mt-3">
-												<View className="flex-row flex-wrap items-center gap-x-2 gap-y-1.5">
+												<View className="flex-row flex-wrap items-center gap-2">
 													<Text className="shrink font-ndot-caps text-2xl leading-none tracking-wide text-foreground uppercase">
 														{displayName}
 													</Text>

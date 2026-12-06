@@ -109,6 +109,7 @@ export const UserRoleBadge = React.memo(function UserRoleBadge({
 			: null;
 		const combinedContainerClass = [
 			"border-2 border-border shadow-neo-xs",
+			/\bself-/.test(extraClassName ?? "") ? "" : "self-center",
 			extraClassName,
 		]
 			.filter(Boolean)
@@ -134,7 +135,8 @@ export const UserRoleBadge = React.memo(function UserRoleBadge({
 	}
 
 	const wrapperClass = [
-		"max-w-full shrink-0 flex-row flex-wrap items-center gap-1",
+		"max-w-full shrink-0 flex-row flex-wrap items-center gap-1.5",
+		/\bself-/.test(className) ? "" : "self-center",
 		className,
 	]
 		.filter(Boolean)
@@ -142,7 +144,7 @@ export const UserRoleBadge = React.memo(function UserRoleBadge({
 
 	return (
 		<View className={wrapperClass} style={style}>
-			{resolvedBadges.map((item) => renderPill(item))}
+			{resolvedBadges.map((item) => renderPill(item, "self-center"))}
 		</View>
 	);
 });

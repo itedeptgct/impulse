@@ -514,7 +514,7 @@ export default function SearchScreen() {
 												: undefined
 										}
 										size="sm"
-										className="mt-1.5"
+										className="mt-1.5 self-start"
 									/>
 								</View>
 							</View>
