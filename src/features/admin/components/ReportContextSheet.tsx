@@ -180,6 +180,8 @@ function AuthorSection({
 	const avatarUrl = author?.avatar_url ?? fallbackAuthor?.avatar_url ?? null;
 	const guild = author?.guild ?? fallbackAuthor?.guild ?? null;
 	const role = author?.role ?? fallbackAuthor?.role ?? null;
+	const accountType =
+		author?.account_type ?? fallbackAuthor?.account_type ?? null;
 	const isVerified = author?.is_verified ?? null;
 	const restrictedUntil =
 		author?.restricted_until ?? fallbackAuthor?.restricted_until ?? null;
@@ -280,6 +282,7 @@ function AuthorSection({
 									) : null}
 									<UserRoleBadge
 										role={role}
+										accountType={accountType}
 										isVerified={isVerified}
 										guild={guild}
 										size="sm"

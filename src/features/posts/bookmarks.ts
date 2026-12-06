@@ -112,6 +112,7 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => ({
 							display_name,
 							avatar_url,
 							role,
+							account_type,
 							guild
 						)
 					)

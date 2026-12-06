@@ -1,3 +1,4 @@
+import type { AccountType } from "@/features/auth/types";
 import type { GuildId } from "@/features/guilds/types";
 
 export type ReportTargetType = "post" | "comment";
@@ -76,6 +77,7 @@ export interface ModerationReport {
 		| (ReportReporter & {
 				guild?: GuildId | null;
 				role?: string | null;
+				account_type?: AccountType | null;
 				restricted_until?: string | null;
 		  })
 		| null;
@@ -174,6 +176,7 @@ export interface StaffModerator {
 	display_name?: string | null;
 	avatar_url?: string | null;
 	role: "admin" | "mod" | "house_mod";
+	account_type?: AccountType | null;
 	guild?: GuildId | null;
 }
 
@@ -184,6 +187,7 @@ export interface ReportContextAuthor {
 	avatar_url?: string | null;
 	guild?: GuildId | null;
 	role?: string | null;
+	account_type?: AccountType | null;
 	karma?: number | null;
 	is_verified?: boolean | null;
 	restricted_until?: string | null;
@@ -205,7 +209,7 @@ export interface ReportContextPost {
 	downvotes_count?: number | null;
 	comments_count?: number | null;
 	created_at: string;
-	author?: ReportReporter | null;
+	author?: ReportContextAuthor | null;
 }
 
 export interface ReportContextComment {
@@ -216,7 +220,7 @@ export interface ReportContextComment {
 	content: string;
 	is_deleted?: boolean | null;
 	created_at: string;
-	author?: ReportReporter | null;
+	author?: ReportContextAuthor | null;
 }
 
 export interface ReportContextData {

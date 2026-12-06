@@ -1,11 +1,12 @@
 import type { NeoBadgeVariant } from "@/components/ui";
-import type { UserRole } from "@/features/auth/types";
+import type { AccountType, UserRole } from "@/features/auth/types";
 import type { GuildId } from "@/features/guilds/types";
 
 export type BadgeTierId =
 	| "admin"
 	| "mod"
 	| "house_mod"
+	| "instructor"
 	| "verified"
 	| "house_member";
 
@@ -14,11 +15,18 @@ export interface UserBadgeInfo {
 	label: string;
 	variant: NeoBadgeVariant;
 	colorHex: string;
-	iconName: "ShieldCheck" | "Shield" | "Award" | "CheckCircle2" | "Building2";
+	iconName:
+		| "ShieldCheck"
+		| "Shield"
+		| "Award"
+		| "GraduationCap"
+		| "CheckCircle2"
+		| "Building2";
 }
 
 export interface BadgeResolverParams {
 	role?: UserRole | (string & {}) | null;
+	accountType?: AccountType | (string & {}) | null;
 	isVerified?: boolean | null;
 	guild?: GuildId | (string & {}) | null;
 }
@@ -81,6 +89,16 @@ export function getAllBadges(params: BadgeResolverParams): UserBadgeInfo[] {
 		});
 	}
 
+	if (params.accountType === "instructor") {
+		badges.push({
+			id: "instructor",
+			label: "INSTRUCTOR",
+			variant: "warning",
+			colorHex: "#000000",
+			iconName: "GraduationCap",
+		});
+	}
+
 	if (params.isVerified) {
 		badges.push({
 			id: "verified",
@@ -109,6 +127,24 @@ export function getAllBadges(params: BadgeResolverParams): UserBadgeInfo[] {
 	}
 
 	return badges;
+}
+
+const STAFF_BADGE_IDS = new Set<BadgeTierId>(["admin", "mod", "house_mod"]);
+
+export function getDisplayBadges(params: BadgeResolverParams): UserBadgeInfo[] {
+	const badges = getAllBadges(params);
+	if (badges.length === 0) {
+		return [];
+	}
+
+	const staffBadge = badges.find((badge) => STAFF_BADGE_IDS.has(badge.id));
+	const instructorBadge = badges.find((badge) => badge.id === "instructor");
+
+	if (staffBadge && instructorBadge) {
+		return [staffBadge, instructorBadge];
+	}
+
+	return [badges[0]];
 }
 
 export function getHighestBadge(

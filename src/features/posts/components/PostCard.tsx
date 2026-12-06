@@ -241,6 +241,7 @@ function PostCardComponent({
 									</Text>
 									<UserRoleBadge
 										role={post.author?.role}
+										accountType={post.author?.account_type}
 										isVerified={post.author?.is_verified}
 										guild={post.author?.guild || post.guild}
 										size="sm"
@@ -705,6 +706,7 @@ function areEqual(prevProps: PostCardProps, nextProps: PostCardProps): boolean {
 		p.author?.display_name !== n.author?.display_name ||
 		p.author?.avatar_url !== n.author?.avatar_url ||
 		p.author?.role !== n.author?.role ||
+		p.author?.account_type !== n.author?.account_type ||
 		p.author?.guild !== n.author?.guild ||
 		p.author?.is_verified !== n.author?.is_verified
 	) {

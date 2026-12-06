@@ -31,6 +31,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MobileTopBar, NeoButton, NetworkErrorCard } from "@/components/ui";
+import { UserRoleBadge } from "@/features/auth/components/UserRoleBadge";
 import { GuildBadge } from "@/features/guilds/components/GuildBadge";
 import {
 	normalizePostMedia,
@@ -504,6 +505,12 @@ export default function SearchScreen() {
 												.join(" · ")}
 										</Text>
 									) : null}
+									<UserRoleBadge
+										role={usr.role}
+										accountType={usr.account_type}
+										size="sm"
+										className="mt-1.5"
+									/>
 								</View>
 							</View>
 

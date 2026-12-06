@@ -268,7 +268,7 @@ export async function fetchModerationReports(
 						const { data: posts } = await supabase
 							.from("posts")
 							.select(
-								"id, title, content, author:profiles!author_id(id, username, display_name, avatar_url, guild, role, restricted_until)",
+								"id, title, content, author:profiles!author_id(id, username, display_name, avatar_url, guild, role, account_type, restricted_until)",
 							)
 							.in("id", postIds);
 						if (posts) {
@@ -305,7 +305,7 @@ export async function fetchModerationReports(
 						const { data: comments } = await supabase
 							.from("comments")
 							.select(
-								"id, post_id, content, is_deleted, author:profiles!author_id(id, username, display_name, avatar_url, guild, role, restricted_until)",
+								"id, post_id, content, is_deleted, author:profiles!author_id(id, username, display_name, avatar_url, guild, role, account_type, restricted_until)",
 							)
 							.in("id", commentIds);
 						if (comments) {
@@ -382,14 +382,14 @@ export async function fetchReportContext(
 		const { data: post } = await supabase
 			.from("posts")
 			.select(
-				"id, author_id, title, content, guild, image_url, code_snippet, code_language, tags, upvotes_count, downvotes_count, comments_count, created_at, author:profiles!author_id(id, username, display_name, avatar_url)",
+				"id, author_id, title, content, guild, image_url, code_snippet, code_language, tags, upvotes_count, downvotes_count, comments_count, created_at, author:profiles!author_id(id, username, display_name, avatar_url, role, account_type, guild)",
 			)
 			.eq("id", targetId)
 			.maybeSingle();
 
 		if (post) {
-			const row = post as ReportContextPost & {
-				author?: ReportReporter | ReportReporter[] | null;
+			const row = post as unknown as Omit<ReportContextPost, "author"> & {
+				author?: ReportContextAuthor | ReportContextAuthor[] | null;
 			};
 			targetPost = {
 				...row,
@@ -402,14 +402,17 @@ export async function fetchReportContext(
 		const { data: comment } = await supabase
 			.from("comments")
 			.select(
-				"id, post_id, author_id, parent_id, content, is_deleted, created_at, author:profiles!author_id(id, username, display_name, avatar_url)",
+				"id, post_id, author_id, parent_id, content, is_deleted, created_at, author:profiles!author_id(id, username, display_name, avatar_url, role, account_type, guild)",
 			)
 			.eq("id", targetId)
 			.maybeSingle();
 
 		if (comment) {
-			const row = comment as ReportContextComment & {
-				author?: ReportReporter | ReportReporter[] | null;
+			const row = comment as unknown as Omit<
+				ReportContextComment,
+				"author"
+			> & {
+				author?: ReportContextAuthor | ReportContextAuthor[] | null;
 			};
 			targetComment = {
 				...row,
@@ -431,7 +434,7 @@ export async function fetchReportContext(
 			? supabase
 					.from("posts")
 					.select(
-						"id, author_id, title, content, guild, image_url, code_snippet, code_language, tags, upvotes_count, downvotes_count, comments_count, created_at, author:profiles!author_id(id, username, display_name, avatar_url)",
+						"id, author_id, title, content, guild, image_url, code_snippet, code_language, tags, upvotes_count, downvotes_count, comments_count, created_at, author:profiles!author_id(id, username, display_name, avatar_url, role, account_type, guild)",
 					)
 					.eq("id", parentPostId)
 					.maybeSingle()
@@ -440,7 +443,7 @@ export async function fetchReportContext(
 			? supabase
 					.from("comments")
 					.select(
-						"id, post_id, author_id, parent_id, content, is_deleted, created_at, author:profiles!author_id(id, username, display_name, avatar_url)",
+						"id, post_id, author_id, parent_id, content, is_deleted, created_at, author:profiles!author_id(id, username, display_name, avatar_url, role, account_type, guild)",
 					)
 					.eq("post_id", parentPostId)
 					.order("created_at", { ascending: true })
@@ -450,7 +453,7 @@ export async function fetchReportContext(
 			? supabase
 					.from("profiles")
 					.select(
-						"id, username, display_name, avatar_url, guild, role, karma, restricted_until, created_at",
+						"id, username, display_name, avatar_url, guild, role, account_type, karma, restricted_until, created_at",
 					)
 					.eq("id", authorId)
 					.maybeSingle()
@@ -485,8 +488,11 @@ export async function fetchReportContext(
 	]);
 
 	if (targetType === "comment" && parentPostResult.data) {
-		const row = parentPostResult.data as ReportContextPost & {
-			author?: ReportReporter | ReportReporter[] | null;
+		const row = parentPostResult.data as unknown as Omit<
+			ReportContextPost,
+			"author"
+		> & {
+			author?: ReportContextAuthor | ReportContextAuthor[] | null;
 		};
 		targetPost = {
 			...row,
@@ -495,9 +501,9 @@ export async function fetchReportContext(
 	}
 
 	const allComments: ReportContextComment[] = (
-		(nearbyCommentsResult.data || []) as Array<
-			ReportContextComment & {
-				author?: ReportReporter | ReportReporter[] | null;
+		(nearbyCommentsResult.data || []) as unknown as Array<
+			Omit<ReportContextComment, "author"> & {
+				author?: ReportContextAuthor | ReportContextAuthor[] | null;
 			}
 		>
 	).map((c) => ({
@@ -1070,7 +1076,9 @@ export async function fetchStaffModerators(
 	const roles = guild ? ["admin", "mod", "house_mod"] : ["admin", "mod"];
 	const { data, error } = await supabase
 		.from("profiles")
-		.select("id, username, display_name, avatar_url, role, guild")
+		.select(
+			"id, username, display_name, avatar_url, role, account_type, guild",
+		)
 		.in("role", roles)
 		.order("username", { ascending: true });
 

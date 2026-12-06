@@ -425,6 +425,8 @@ export default function PostDetailScreen() {
 				profile?.display_name || profile?.username || "Student",
 			avatar_url: profile?.avatar_url || null,
 			email: profile?.email || user.email,
+			role: profile?.role || "user",
+			account_type: profile?.account_type ?? "student",
 			guild: profile?.guild || null,
 		};
 
@@ -915,6 +917,9 @@ export default function PostDetailScreen() {
 										</Text>
 										<UserRoleBadge
 											role={post.author?.role}
+											accountType={
+												post.author?.account_type
+											}
 											isVerified={
 												post.author?.is_verified
 											}
@@ -1302,7 +1307,7 @@ export default function PostDetailScreen() {
 												}`}>
 												{/* Comment Header */}
 												<View className="flex-row items-center justify-between gap-2">
-													<View className="min-w-0 flex-1 flex-row items-center gap-2">
+													<View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-2 gap-y-1">
 														{isDeleted ? (
 															<Text className="italic font-semibold text-xs text-muted-foreground">
 																[deleted]
@@ -1340,7 +1345,7 @@ export default function PostDetailScreen() {
 																		}
 																	}
 																}}
-																className="flex-row items-center gap-2 active:opacity-75">
+																className="min-w-0 shrink flex-row items-center gap-2 active:opacity-75">
 																<View className="size-6 items-center justify-center overflow-hidden border border-border bg-secondary">
 																	{comment.author?.avatar_url?.startsWith(
 																		"http",
@@ -1369,7 +1374,7 @@ export default function PostDetailScreen() {
 																	numberOfLines={
 																		1
 																	}
-																	className="font-bold text-xs text-foreground uppercase">
+																	className="shrink font-bold text-xs text-foreground uppercase">
 																	@
 																	{comment
 																		.author
@@ -1380,13 +1385,20 @@ export default function PostDetailScreen() {
 														)}
 
 														{!isDeleted &&
-															comment.author
-																?.role && (
+															(comment.author
+																?.role ||
+																comment.author
+																	?.account_type) && (
 																<UserRoleBadge
 																	role={
 																		comment
 																			.author
-																			.role
+																			?.role
+																	}
+																	accountType={
+																		comment
+																			.author
+																			?.account_type
 																	}
 																	size="sm"
 																/>

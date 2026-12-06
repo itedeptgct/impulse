@@ -5,6 +5,7 @@ import { memo, useMemo, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 
+import { UserRoleBadge } from "@/features/auth/components/UserRoleBadge";
 import {
 	getFeedMediaUrl,
 	getOriginalMediaUrl,
@@ -339,9 +340,16 @@ export const MessageBubble = memo(function MessageBubble({
 					isSameSenderAsPrevious ? "mb-1.5" : "mb-3"
 				} ${isOwnMessage ? "self-end" : "self-start"}`}>
 				{showSender ? (
-					<Text className="mb-1 ml-0.5 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
-						{senderName}
-					</Text>
+					<View className="mb-1 ml-0.5 flex-row flex-wrap items-center gap-1.5">
+						<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+							{senderName}
+						</Text>
+						<UserRoleBadge
+							role={message.sender?.role}
+							accountType={message.sender?.account_type}
+							size="sm"
+						/>
+					</View>
 				) : null}
 
 				{isUnsent ? (

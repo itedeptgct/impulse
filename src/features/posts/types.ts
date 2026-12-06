@@ -1,3 +1,4 @@
+import type { AccountType } from "@/features/auth/types";
 import type { GuildId } from "@/features/guilds/types";
 
 export type VoteType = 1 | -1 | 0;
@@ -11,6 +12,7 @@ export interface PostAuthor {
 	avatar_url?: string | null;
 	email?: string;
 	role?: string;
+	account_type?: AccountType | null;
 	guild?: GuildId | null;
 	is_verified?: boolean | null;
 	show_active_status?: boolean;

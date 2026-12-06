@@ -32,6 +32,7 @@ import {
 	NeoButton,
 	NetworkErrorCard,
 } from "@/components/ui";
+import { UserRoleBadge } from "@/features/auth/components/UserRoleBadge";
 import {
 	applyReactionToggle,
 	editMessage,
@@ -1005,7 +1006,7 @@ export default function ChatThreadScreen() {
 							className="font-display text-base leading-tight tracking-tight text-foreground uppercase">
 							{title}
 						</Text>
-						<View className="mt-0.5 flex-row items-center gap-1.5">
+						<View className="mt-0.5 flex-row flex-wrap items-center gap-1.5">
 							{otherOnline ? (
 								<View className="size-1.5 border border-border bg-neo-green" />
 							) : null}
@@ -1018,6 +1019,13 @@ export default function ChatThreadScreen() {
 								}`}>
 								{presenceSubtitle}
 							</Text>
+							{!isGroup && other ? (
+								<UserRoleBadge
+									role={other.role}
+									accountType={other.account_type}
+									size="sm"
+								/>
+							) : null}
 						</View>
 					</View>
 				</Pressable>

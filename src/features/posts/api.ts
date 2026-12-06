@@ -294,10 +294,10 @@ async function fetchUserVotesForPosts(
 }
 
 const POST_PROJECTION =
-	"id, author_id, title, content, visibility, guild, code_snippet, code_language, image_url, tags, post_type, event_date, event_location, upvotes_count, downvotes_count, comments_count, is_edited, created_at, updated_at, author:author_id(id, username, display_name, avatar_url, role, guild)";
+	"id, author_id, title, content, visibility, guild, code_snippet, code_language, image_url, tags, post_type, event_date, event_location, upvotes_count, downvotes_count, comments_count, is_edited, created_at, updated_at, author:author_id(id, username, display_name, avatar_url, role, account_type, guild)";
 
 const LEGACY_POST_PROJECTION =
-	"id, author_id, title, content, visibility, guild, code_snippet, code_language, image_url, tags, upvotes_count, downvotes_count, comments_count, is_edited, created_at, updated_at, author:author_id(id, username, display_name, avatar_url, role, guild)";
+	"id, author_id, title, content, visibility, guild, code_snippet, code_language, image_url, tags, upvotes_count, downvotes_count, comments_count, is_edited, created_at, updated_at, author:author_id(id, username, display_name, avatar_url, role, account_type, guild)";
 
 export async function fetchFeedPosts(
 	filter: FeedGuildFilter = "all",
@@ -667,6 +667,15 @@ export async function createPost(
 		if (data.tags) {
 			newPost.tags = normalizePostTags(data.tags);
 		}
+		const authorObj = Array.isArray(data.author)
+			? data.author[0]
+			: data.author;
+		if (authorObj) {
+			newPost.author = {
+				...author,
+				...(authorObj as Partial<PostAuthor>),
+			};
+		}
 	}
 
 	const { error: voteError } = await supabase.from("post_votes").upsert(
@@ -749,7 +758,7 @@ export async function updatePost(
 		.update({ ...updatePayload, is_edited: true })
 		.eq("id", postId)
 		.select(
-			"*, author:author_id(id, username, display_name, avatar_url, role, guild)",
+			"*, author:author_id(id, username, display_name, avatar_url, role, account_type, guild)",
 		)
 		.maybeSingle();
 
@@ -759,7 +768,7 @@ export async function updatePost(
 			.update(updatePayload)
 			.eq("id", postId)
 			.select(
-				"*, author:author_id(id, username, display_name, avatar_url, role, guild)",
+				"*, author:author_id(id, username, display_name, avatar_url, role, account_type, guild)",
 			)
 			.maybeSingle();
 		data = fallbackRes.data;
@@ -875,7 +884,7 @@ export async function fetchPostById(
 		const { data, error } = await supabase
 			.from("posts")
 			.select(
-				"*, author:author_id(id, username, display_name, avatar_url, role, guild)",
+				"*, author:author_id(id, username, display_name, avatar_url, role, account_type, guild)",
 			)
 			.eq("id", postId)
 			.maybeSingle();
@@ -1148,7 +1157,7 @@ export async function fetchPostComments(postId: string): Promise<Comment[]> {
 		const { data, error } = await supabase
 			.from("comments")
 			.select(
-				"id, post_id, author_id, content, parent_id, reply_to_username, is_deleted, updated_at, created_at, author:author_id(id, username, display_name, avatar_url, guild)",
+				"id, post_id, author_id, content, parent_id, reply_to_username, is_deleted, updated_at, created_at, author:author_id(id, username, display_name, avatar_url, role, account_type, guild)",
 			)
 			.eq("post_id", postId)
 			.order("created_at", { ascending: true });
@@ -1259,7 +1268,7 @@ export async function editComment(
 		})
 		.eq("id", commentId)
 		.select(
-			"id, post_id, author_id, content, parent_id, reply_to_username, is_deleted, updated_at, created_at, author:author_id(id, username, display_name, avatar_url, guild)",
+			"id, post_id, author_id, content, parent_id, reply_to_username, is_deleted, updated_at, created_at, author:author_id(id, username, display_name, avatar_url, role, account_type, guild)",
 		)
 		.single();
 

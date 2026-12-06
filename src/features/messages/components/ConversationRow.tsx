@@ -3,6 +3,7 @@ import { Pin, Users } from "lucide-react-native";
 import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { UserRoleBadge } from "@/features/auth/components/UserRoleBadge";
 import { GuildBadge } from "@/features/guilds/components/GuildBadge";
 import { ActiveDot } from "@/features/presence";
 
@@ -131,6 +132,15 @@ export const ConversationRow = memo(function ConversationRow({
 						</Text>
 					</View>
 				</View>
+
+				{!isGroup && other ? (
+					<UserRoleBadge
+						role={other.role}
+						accountType={other.account_type}
+						size="sm"
+						className="mt-1"
+					/>
+				) : null}
 
 				<View className="mt-1 flex-row items-center justify-between gap-3">
 					<Text

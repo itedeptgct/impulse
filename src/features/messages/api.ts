@@ -62,6 +62,7 @@ export async function fetchConversations(
 				display_name,
 				avatar_url,
 				role,
+				account_type,
 				guild,
 				show_active_status,
 				last_seen_at
@@ -95,6 +96,8 @@ export async function fetchConversations(
 				username,
 				display_name,
 				avatar_url,
+				role,
+				account_type,
 				guild
 			)
 		`,
@@ -229,6 +232,8 @@ const BASE_MESSAGE_SELECT = `
 		username,
 		display_name,
 		avatar_url,
+		role,
+		account_type,
 		guild
 	),
 	shared_post:shared_post_id (
@@ -246,6 +251,8 @@ const BASE_MESSAGE_SELECT = `
 			username,
 			display_name,
 			avatar_url,
+			role,
+			account_type,
 			guild
 		)
 	)
@@ -272,6 +279,8 @@ const EXTENDED_MESSAGE_SELECT = `
 		username,
 		display_name,
 		avatar_url,
+		role,
+		account_type,
 		guild
 	),
 	shared_post:shared_post_id (
@@ -289,6 +298,8 @@ const EXTENDED_MESSAGE_SELECT = `
 			username,
 			display_name,
 			avatar_url,
+			role,
+			account_type,
 			guild
 		)
 	)
@@ -670,6 +681,7 @@ export async function addGroupMember(
 				display_name,
 				avatar_url,
 				role,
+				account_type,
 				guild,
 				show_active_status,
 				last_seen_at
