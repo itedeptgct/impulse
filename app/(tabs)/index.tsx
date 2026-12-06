@@ -233,6 +233,15 @@ export default function FeedScreen() {
 		removePostFromFeedCaches(deletedId);
 	}, []);
 
+	const getItemType = useCallback((item: Post) => {
+		const hasMedia = Boolean(
+			item.image_url || (item.image_urls && item.image_urls.length > 0),
+		);
+		if (hasMedia) return "media";
+		if (item.code_snippet) return "code";
+		return "text";
+	}, []);
+
 	const renderItem = useCallback(
 		({ item }: { item: Post }) => (
 			<FeedColumn>
@@ -534,9 +543,11 @@ export default function FeedScreen() {
 				ref={listRef}
 				data={posts}
 				keyExtractor={(item) => item.id}
+				getItemType={getItemType}
+				maintainVisibleContentPosition={{ disabled: true }}
 				renderItem={renderItem}
-				ListHeaderComponent={renderHeader}
-				ListEmptyComponent={renderEmpty}
+				ListHeaderComponent={renderHeader()}
+				ListEmptyComponent={renderEmpty()}
 				ListFooterComponent={
 					isLoadingMore ? (
 						<FeedColumn>

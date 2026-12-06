@@ -157,7 +157,7 @@
 		--color-accent: #ff2a00;
 		--color-accent-foreground: #faf9f5;
 		--color-destructive: #ff2a00;
-		--color-destructive-foreground: #faf9f5;
+		--color-destructive-foreground: #ff2a00;
 		--color-destructive-solid-foreground: #faf9f5;
 		--color-info: #000000;
 		--color-info-foreground: #000000;
@@ -169,7 +169,7 @@
 		--color-warning-foreground: #ff2a00;
 		--color-warning-solid-foreground: #faf9f5;
 		--color-border: #000000;
-		--color-input: #f4f4f0;
+		--color-input: #000000;
 		--color-ring: #000000;
 		--color-surface: #ffffff;
 		--color-surface-secondary: #f4f4f0;
@@ -217,7 +217,7 @@
 			--color-accent: #ff2a00;
 			--color-accent-foreground: #faf9f5;
 			--color-destructive: #ff2a00;
-			--color-destructive-foreground: #faf9f5;
+			--color-destructive-foreground: #ff2a00;
 			--color-destructive-solid-foreground: #faf9f5;
 			--color-info: #000000;
 			--color-info-foreground: #000000;
@@ -229,7 +229,7 @@
 			--color-warning-foreground: #ff2a00;
 			--color-warning-solid-foreground: #faf9f5;
 			--color-border: #000000;
-			--color-input: #f4f4f0;
+			--color-input: #000000;
 			--color-ring: #000000;
 			--color-surface: #ffffff;
 			--color-surface-secondary: #f4f4f0;
@@ -269,7 +269,7 @@
 			--color-accent: #ff2a00;
 			--color-accent-foreground: #faf9f5;
 			--color-destructive: #ff2a00;
-			--color-destructive-foreground: #faf9f5;
+			--color-destructive-foreground: #ff2a00;
 			--color-destructive-solid-foreground: #faf9f5;
 			--color-info: #000000;
 			--color-info-foreground: #000000;
@@ -281,7 +281,7 @@
 			--color-warning-foreground: #ff2a00;
 			--color-warning-solid-foreground: #faf9f5;
 			--color-border: #000000;
-			--color-input: #f4f4f0;
+			--color-input: #000000;
 			--color-ring: #000000;
 			--color-surface: #ffffff;
 			--color-surface-secondary: #f4f4f0;

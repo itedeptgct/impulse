@@ -1,14 +1,12 @@
 import * as Haptics from "expo-haptics";
+import { Button, type ButtonVariant, cn, type ViewRef } from "panelui-native";
 import React from "react";
 import {
-	ActivityIndicator,
-	GestureResponderEvent,
+	type GestureResponderEvent,
 	Platform,
-	Pressable,
 	type PressableProps,
 	Text,
 	type TextStyle,
-	View,
 } from "react-native";
 
 export type NeoButtonVariant =
@@ -32,6 +30,14 @@ export interface NeoButtonProps extends Omit<PressableProps, "children"> {
 	textStyle?: TextStyle;
 }
 
+const panelVariantMap: Record<NeoButtonVariant, ButtonVariant> = {
+	primary: "primary",
+	secondary: "secondary",
+	outline: "outline",
+	destructive: "destructive",
+	green: "secondary",
+};
+
 const variantContainerClasses: Record<NeoButtonVariant, string> = {
 	primary: "bg-primary border-border",
 	secondary: "bg-secondary border-border",
@@ -44,7 +50,7 @@ const variantTextClasses: Record<NeoButtonVariant, string> = {
 	primary: "text-primary-foreground",
 	secondary: "text-foreground",
 	outline: "text-foreground",
-	destructive: "text-destructive-foreground",
+	destructive: "text-destructive-solid-foreground",
 	green: "text-foreground",
 };
 
@@ -56,10 +62,18 @@ const variantIndicatorColor: Record<NeoButtonVariant, string> = {
 	green: "#000000",
 };
 
+const variantIndicatorTrackColor: Record<NeoButtonVariant, string> = {
+	primary: "rgba(250, 249, 245, 0.3)",
+	secondary: "rgba(0, 0, 0, 0.2)",
+	outline: "rgba(0, 0, 0, 0.2)",
+	destructive: "rgba(250, 249, 245, 0.3)",
+	green: "rgba(0, 0, 0, 0.2)",
+};
+
 const sizeContainerClasses: Record<NeoButtonSize, string> = {
-	sm: "h-9 px-3 shadow-neo-sm",
-	md: "h-11 px-4 shadow-neo",
-	lg: "h-12 px-6 shadow-neo",
+	sm: "h-9 px-3 py-0 shadow-neo-sm",
+	md: "h-11 px-4 py-0 shadow-neo",
+	lg: "h-12 px-6 py-0 shadow-neo",
 };
 
 const sizeTextClasses: Record<NeoButtonSize, string> = {
@@ -81,9 +95,10 @@ export const NeoButton = React.forwardRef(function NeoButton(
 		textClassName = "",
 		textStyle,
 		onPress,
+		accessibilityLabel,
 		...rest
 	}: NeoButtonProps,
-	ref: React.ForwardedRef<View>,
+	ref: React.ForwardedRef<ViewRef>,
 ) {
 	const isDisabled = disabled || loading;
 
@@ -97,54 +112,60 @@ export const NeoButton = React.forwardRef(function NeoButton(
 		onPress?.(e);
 	};
 
-	const containerClasses = [
-		"flex-row items-center justify-center border-2 rounded-none gap-2 select-none",
+	const containerClasses = cn(
+		"flex-row items-center justify-center gap-2 rounded-none border-2 select-none",
 		"active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
 		variantContainerClasses[variant],
 		sizeContainerClasses[size],
-		isDisabled ? "opacity-50 pointer-events-none" : "",
+		isDisabled ? "pointer-events-none opacity-50" : undefined,
 		className,
-	]
-		.filter(Boolean)
-		.join(" ");
+	);
 
 	const preserveCase =
 		textClassName.includes("normal-case") ||
 		textClassName.includes("lowercase");
 
-	const textClasses = [
-		"font-bold tracking-wider text-center px-0.5",
+	const textClasses = cn(
+		"px-0.5 text-center font-bold tracking-wider",
 		variantTextClasses[variant],
 		sizeTextClasses[size],
 		textClassName,
-	]
-		.filter(Boolean)
-		.join(" ");
+	);
+
+	const isTextChild =
+		typeof children === "string" || typeof children === "number";
 
 	const renderedChildren =
 		typeof children === "string" && !preserveCase
 			? children.toUpperCase()
 			: children;
 
-	return (
-		<Pressable
-			ref={ref}
-			disabled={isDisabled}
-			onPress={handlePress}
-			className={containerClasses}
-			accessibilityRole="button"
-			accessibilityState={{ disabled: isDisabled, busy: loading }}
-			{...rest}>
-			{loading ? (
-				<ActivityIndicator
-					size={size === "sm" ? 14 : 18}
-					color={variantIndicatorColor[variant]}
-				/>
-			) : (
-				startContent
-			)}
+	const resolvedAccessibilityLabel =
+		accessibilityLabel ??
+		(typeof renderedChildren === "string" ||
+		typeof renderedChildren === "number"
+			? String(renderedChildren)
+			: undefined);
 
-			{typeof children === "string" || typeof children === "number" ? (
+	return (
+		<Button
+			ref={ref}
+			variant={panelVariantMap[variant]}
+			size={size}
+			loading={loading}
+			disabled={disabled}
+			pressScale={1}
+			startContent={startContent}
+			endContent={endContent}
+			spinnerProps={{
+				color: variantIndicatorColor[variant],
+				trackColor: variantIndicatorTrackColor[variant],
+			}}
+			onPress={handlePress}
+			accessibilityLabel={resolvedAccessibilityLabel}
+			className={containerClasses}
+			{...rest}>
+			{isTextChild ? (
 				<Text
 					numberOfLines={1}
 					className={textClasses}
@@ -154,9 +175,7 @@ export const NeoButton = React.forwardRef(function NeoButton(
 			) : (
 				children
 			)}
-
-			{!loading && endContent}
-		</Pressable>
+		</Button>
 	);
 });
 

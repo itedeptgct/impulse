@@ -1,0 +1,533 @@
+import { deleteOwnAccount, signOut, updateUserProfile } from "@auth/api";
+import { AccountSettingsModal } from "@auth/components/AccountSettingsModal";
+import { useAuthStore } from "@auth/store";
+import { useQueryClient } from "@tanstack/react-query";
+import * as Haptics from "expo-haptics";
+import { Redirect, router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import {
+	ArrowUpRight,
+	CheckCircle2,
+	Code2,
+	FileText,
+	LogOut,
+	Moon,
+	Settings,
+	ShieldCheck,
+	Sun,
+} from "lucide-react-native";
+import { useState } from "react";
+import {
+	ActivityIndicator,
+	Platform,
+	Pressable,
+	ScrollView,
+	Switch,
+	Text,
+	View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { MobileAlertSheet, MobileTopBar, NeoButton } from "@/components/ui";
+import { toast } from "@/lib/toast";
+
+const triggerHaptic = () => {
+	if (Platform.OS !== "web") {
+		Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+	}
+};
+
+export default function SettingsScreen() {
+	const insets = useSafeAreaInsets();
+	const queryClient = useQueryClient();
+
+	const session = useAuthStore((state) => state.session);
+	const isAuthLoading = useAuthStore((state) => state.isLoading);
+	const user = useAuthStore((state) => state.user);
+	const profile = useAuthStore((state) => state.profile);
+	const verification = useAuthStore((state) => state.verification);
+	const clearSession = useAuthStore((state) => state.clearSession);
+
+	const [isAccountSettingsOpen, setIsAccountSettingsOpen] = useState(false);
+	const [isUpdatingPresence, setIsUpdatingPresence] = useState(false);
+
+	const [isSignOutDialogOpen, setIsSignOutDialogOpen] = useState(false);
+	const [signOutError, setSignOutError] = useState<string | null>(null);
+	const [isSigningOut, setIsSigningOut] = useState(false);
+
+	const [isDeleteAccountDialogOpen, setIsDeleteAccountDialogOpen] =
+		useState(false);
+	const [deleteAccountError, setDeleteAccountError] = useState<string | null>(
+		null,
+	);
+	const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+
+	if (isAuthLoading) {
+		return (
+			<View className="flex-1 items-center justify-center bg-background">
+				<ActivityIndicator color="#000000" size="large" />
+			</View>
+		);
+	}
+
+	if (!session) {
+		return <Redirect href="/(onboarding)/onboarding" />;
+	}
+
+	if (!profile) {
+		return (
+			<View className="flex-1 items-center justify-center bg-background">
+				<ActivityIndicator color="#000000" size="large" />
+			</View>
+		);
+	}
+
+	const role = profile.role || "user";
+	const verificationStatus = verification?.status || "pending";
+	const isStaff = role === "admin" || role === "mod" || role === "house_mod";
+	const isFacultyVerification =
+		profile.account_type === "instructor" ||
+		verification?.requested_account_type === "instructor";
+
+	const handleBack = () => {
+		if (router.canGoBack()) {
+			router.back();
+		} else {
+			router.replace("/(tabs)/profile");
+		}
+	};
+
+	const handleConfirmSignOut = async () => {
+		setIsSigningOut(true);
+		setSignOutError(null);
+		try {
+			await signOut();
+			queryClient.clear();
+			clearSession();
+			setIsSignOutDialogOpen(false);
+			router.replace("/(onboarding)/onboarding");
+		} catch (error: unknown) {
+			const err = error as Error;
+			setSignOutError(err.message || "Failed to sign out.");
+		} finally {
+			setIsSigningOut(false);
+		}
+	};
+
+	const handleConfirmDeleteAccount = async () => {
+		setIsDeletingAccount(true);
+		setDeleteAccountError(null);
+		try {
+			await deleteOwnAccount();
+			queryClient.clear();
+			setIsDeleteAccountDialogOpen(false);
+			router.replace("/(auth)/sign-in");
+		} catch (error: unknown) {
+			const err = error as Error;
+			setDeleteAccountError(
+				err.message || "Failed to permanently delete account.",
+			);
+		} finally {
+			setIsDeletingAccount(false);
+		}
+	};
+
+	return (
+		<View className="flex-1 bg-background text-foreground">
+			<StatusBar style="dark" />
+			<MobileTopBar
+				sector="SETTINGS"
+				dotColor="#00FF66"
+				showBackButton={true}
+				onBackPress={handleBack}
+			/>
+
+			<ScrollView
+				className="flex-1"
+				contentContainerStyle={{
+					flexGrow: 1,
+					paddingTop: 20,
+					paddingBottom: Math.max(insets.bottom, 16) + 32,
+					paddingHorizontal: 16,
+					maxWidth: 672,
+					width: "100%",
+					alignSelf: "center",
+				}}
+				showsVerticalScrollIndicator={false}>
+				<View className="mb-6 border-b-2 border-border pb-4">
+					<Text className="font-display text-3xl leading-none tracking-tight text-foreground uppercase">
+						ACCOUNT &amp; SETTINGS
+					</Text>
+					<Text className="mt-1.5 font-mono text-xs text-muted-foreground">
+						Manage your account, appearance, privacy, and app info.
+					</Text>
+				</View>
+
+				<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+					ACCOUNT
+				</Text>
+				<View className="mb-6 border-2 border-border bg-surface shadow-neo-xs">
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Account settings"
+						onPress={() => {
+							triggerHaptic();
+							setIsAccountSettingsOpen(true);
+						}}
+						className="min-h-14 cursor-pointer flex-row items-center justify-between gap-3 border-b-2 border-border px-4 py-3 hover:bg-secondary/60 active:bg-secondary">
+						<View className="min-w-0 flex-1 flex-row items-center gap-3">
+							<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-card">
+								<Settings
+									size={16}
+									color="#000000"
+									strokeWidth={2.3}
+								/>
+							</View>
+							<View className="min-w-0 flex-1">
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									ACCOUNT SETTINGS
+								</Text>
+								<Text className="mt-0.5 font-mono text-2xs text-muted-foreground">
+									Username, email, and password
+								</Text>
+							</View>
+						</View>
+						<ArrowUpRight
+							size={16}
+							color="#000000"
+							strokeWidth={2.4}
+						/>
+					</Pressable>
+
+					{isStaff ? (
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Open moderation desk"
+							onPress={() => {
+								triggerHaptic();
+								router.push("/admin");
+							}}
+							className="min-h-14 cursor-pointer flex-row items-center justify-between gap-3 border-b-2 border-border bg-primary px-4 py-3 hover:opacity-95 active:opacity-85">
+							<View className="min-w-0 flex-1 flex-row items-center gap-3">
+								<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-neo-green">
+									<ShieldCheck
+										size={16}
+										color="#000000"
+										strokeWidth={2.4}
+									/>
+								</View>
+								<View className="min-w-0 flex-1">
+									<Text className="font-bold text-xs tracking-wider text-primary-foreground uppercase">
+										{role === "house_mod"
+											? "HOUSE MODERATION"
+											: role === "mod"
+												? "MODERATION DESK"
+												: "ADMIN MODERATION"}
+									</Text>
+									<Text className="mt-0.5 font-mono text-2xs text-primary-foreground/75">
+										Review reports and verifications
+									</Text>
+								</View>
+							</View>
+							<ArrowUpRight
+								size={16}
+								color="#faf9f5"
+								strokeWidth={2.4}
+							/>
+						</Pressable>
+					) : null}
+
+					<View className="min-h-14 flex-row items-center justify-between gap-3 px-4 py-3">
+						<View className="min-w-0 flex-1 flex-row items-center gap-3">
+							<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-card">
+								<CheckCircle2
+									size={16}
+									color="#000000"
+									strokeWidth={2.3}
+								/>
+							</View>
+							<View className="min-w-0 flex-1">
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									{isFacultyVerification
+										? "FACULTY ID VERIFICATION"
+										: "STUDENT ID VERIFICATION"}
+								</Text>
+								<Text className="mt-0.5 font-mono text-2xs text-muted-foreground">
+									Status: {verificationStatus}
+								</Text>
+							</View>
+						</View>
+
+						{verificationStatus === "rejected" ? (
+							<NeoButton
+								size="sm"
+								variant="destructive"
+								onPress={() => {
+									triggerHaptic();
+									router.push({
+										pathname: "/(tabs)/profile",
+										params: { resubmit: "1" },
+									});
+								}}>
+								RESUBMIT
+							</NeoButton>
+						) : (
+							<View
+								className={`border-2 border-border px-2.5 py-1 ${
+									verificationStatus === "approved"
+										? "bg-neo-green"
+										: "bg-neo-yellow"
+								}`}>
+								<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+									{verificationStatus.toUpperCase()}
+								</Text>
+							</View>
+						)}
+					</View>
+				</View>
+
+				<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+					PRIVACY
+				</Text>
+				<View className="mb-6 border-2 border-border bg-surface px-4 py-3.5 shadow-neo-xs">
+					<View className="flex-row items-center justify-between gap-3">
+						<View className="flex-1">
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								SHOW ACTIVE STATUS
+							</Text>
+							<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
+								Let others see when you&apos;re active. When
+								off, you won&apos;t see others&apos; status
+								either.
+							</Text>
+						</View>
+						<Switch
+							value={profile.show_active_status ?? true}
+							disabled={isUpdatingPresence}
+							trackColor={{
+								false: "#d4d4d8",
+								true: "#00ff66",
+							}}
+							thumbColor="#000000"
+							accessibilityLabel="Show Active Status"
+							onValueChange={async (nextValue) => {
+								if (!user?.id || isUpdatingPresence) return;
+								triggerHaptic();
+								setIsUpdatingPresence(true);
+								try {
+									const updated = await updateUserProfile(
+										user.id,
+										{ show_active_status: nextValue },
+									);
+									useAuthStore.getState().setProfile(updated);
+								} catch {
+									toast.error(
+										"Failed to update active status.",
+									);
+								} finally {
+									setIsUpdatingPresence(false);
+								}
+							}}
+						/>
+					</View>
+				</View>
+
+				<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+					APPEARANCE
+				</Text>
+				{/* shortcut: dark mode option is a non-interactive stub, wire to theme store once dark palette tokens are implemented */}
+				<View className="mb-6 border-2 border-border bg-surface p-3.5 shadow-neo-xs">
+					<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+						THEME
+					</Text>
+					<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
+						Dark mode is in the works and coming soon.
+					</Text>
+
+					<View className="mt-3 flex-row items-stretch border-2 border-border bg-surface">
+						<View
+							accessibilityRole="radio"
+							accessibilityState={{ checked: true }}
+							accessibilityLabel="Light theme, currently active"
+							className="min-h-12 flex-1 flex-row items-center justify-center gap-2 border-r-2 border-border bg-primary px-3 py-2.5">
+							<Sun size={15} color="#faf9f5" strokeWidth={2.4} />
+							<Text className="font-bold text-xs tracking-wider text-primary-foreground uppercase">
+								LIGHT
+							</Text>
+						</View>
+
+						<View
+							accessibilityRole="radio"
+							accessibilityState={{
+								checked: false,
+								disabled: true,
+							}}
+							accessibilityLabel="Dark theme, coming soon"
+							className="min-h-12 flex-1 flex-row items-center justify-center gap-2 bg-secondary px-3 py-2.5 opacity-80">
+							<Moon size={15} color="#4c4546" strokeWidth={2.4} />
+							<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
+								DARK
+							</Text>
+							<View className="border border-border bg-neo-yellow px-1.5 py-0.5">
+								<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+									SOON
+								</Text>
+							</View>
+						</View>
+					</View>
+				</View>
+
+				<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+					ABOUT &amp; LEGAL
+				</Text>
+				<View className="mb-6 border-2 border-border bg-surface shadow-neo-xs">
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Terms of Service"
+						onPress={() => {
+							triggerHaptic();
+							router.push("/legal/terms");
+						}}
+						className="min-h-13 cursor-pointer flex-row items-center justify-between border-b-2 border-border px-4 py-3 hover:bg-secondary/60 active:bg-secondary">
+						<View className="flex-row items-center gap-3">
+							<FileText
+								size={16}
+								color="#000000"
+								strokeWidth={2.3}
+							/>
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								TERMS OF SERVICE
+							</Text>
+						</View>
+						<ArrowUpRight
+							size={15}
+							color="#000000"
+							strokeWidth={2.4}
+						/>
+					</Pressable>
+
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Privacy Policy"
+						onPress={() => {
+							triggerHaptic();
+							router.push("/legal/privacy");
+						}}
+						className="min-h-13 cursor-pointer flex-row items-center justify-between border-b-2 border-border px-4 py-3 hover:bg-secondary/60 active:bg-secondary">
+						<View className="flex-row items-center gap-3">
+							<ShieldCheck
+								size={16}
+								color="#000000"
+								strokeWidth={2.3}
+							/>
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								PRIVACY POLICY
+							</Text>
+						</View>
+						<ArrowUpRight
+							size={15}
+							color="#000000"
+							strokeWidth={2.4}
+						/>
+					</Pressable>
+
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Developers"
+						onPress={() => {
+							triggerHaptic();
+							router.push("/developers");
+						}}
+						className="min-h-13 cursor-pointer flex-row items-center justify-between px-4 py-3 hover:bg-secondary/60 active:bg-secondary">
+						<View className="flex-row items-center gap-3">
+							<Code2
+								size={16}
+								color="#000000"
+								strokeWidth={2.3}
+							/>
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								DEVELOPERS
+							</Text>
+						</View>
+						<ArrowUpRight
+							size={15}
+							color="#000000"
+							strokeWidth={2.4}
+						/>
+					</Pressable>
+				</View>
+
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel="Sign out"
+					onPress={() => {
+						triggerHaptic();
+						setIsSignOutDialogOpen(true);
+					}}
+					className="min-h-13 cursor-pointer flex-row items-center justify-center gap-2.5 border-2 border-destructive bg-destructive/10 px-4 py-3 hover:bg-destructive/15 active:bg-destructive/20">
+					<LogOut size={16} color="#ff2a00" strokeWidth={2.4} />
+					<Text className="font-bold text-xs tracking-wider text-destructive uppercase">
+						SIGN OUT
+					</Text>
+				</Pressable>
+			</ScrollView>
+
+			<AccountSettingsModal
+				open={isAccountSettingsOpen}
+				onOpenChange={setIsAccountSettingsOpen}
+				onDeleteAccountPress={() => {
+					setIsAccountSettingsOpen(false);
+					setIsDeleteAccountDialogOpen(true);
+				}}
+			/>
+
+			<MobileAlertSheet
+				open={isSignOutDialogOpen}
+				onOpenChange={setIsSignOutDialogOpen}
+				title="Sign Out"
+				type="warning"
+				description={
+					signOutError ||
+					"Are you sure you want to sign out of your Impulse account?"
+				}
+				actions={[
+					{
+						label: "Sign Out",
+						onPress: handleConfirmSignOut,
+						variant: "destructive",
+						loading: isSigningOut,
+					},
+					{
+						label: "Cancel",
+						onPress: () => setIsSignOutDialogOpen(false),
+						variant: "outline",
+					},
+				]}
+			/>
+
+			<MobileAlertSheet
+				open={isDeleteAccountDialogOpen}
+				onOpenChange={setIsDeleteAccountDialogOpen}
+				title="Delete Account"
+				type="error"
+				description={
+					deleteAccountError ||
+					"Are you sure you want to permanently delete your account? Your profile, posts, and comments will be permanently deleted. This action cannot be undone."
+				}
+				actions={[
+					{
+						label: "Delete Permanently",
+						onPress: handleConfirmDeleteAccount,
+						variant: "destructive",
+						loading: isDeletingAccount,
+					},
+					{
+						label: "Cancel",
+						onPress: () => setIsDeleteAccountDialogOpen(false),
+						variant: "outline",
+					},
+				]}
+			/>
+		</View>
+	);
+}

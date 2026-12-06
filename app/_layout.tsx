@@ -31,7 +31,9 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Uniwind } from "uniwind";
 
 import { WebAppShell } from "@/components/layout";
-import { MobileAlertSheet, NeoCard, NeoToastViewport } from "@/components/ui";
+import { MobileAlertSheet, NeoCard } from "@/components/ui";
+import { DispatchComposerModal } from "@/features/dispatch/components/DispatchComposerModal";
+import { useDispatchComposerStore } from "@/features/dispatch/store";
 import {
 	useNotificationRealtime,
 	resolveNotificationRoute,
@@ -66,6 +68,15 @@ export default function RootLayout() {
 	const isComposerOpen = useComposerStore((state) => state.isOpen);
 	const composerInitialTray = useComposerStore((state) => state.initialTray);
 	const closeComposer = useComposerStore((state) => state.closeComposer);
+	const isDispatchComposerOpen = useDispatchComposerStore(
+		(state) => state.isOpen,
+	);
+	const closeDispatchComposer = useDispatchComposerStore(
+		(state) => state.closeComposer,
+	);
+	const setLastCreatedDispatch = useDispatchComposerStore(
+		(state) => state.setLastCreated,
+	);
 	const sessionExpiredMessage = useAuthStore(
 		(state) => state.sessionExpiredMessage,
 	);
@@ -276,6 +287,10 @@ export default function RootLayout() {
 									options={{ headerShown: false }}
 								/>
 								<Stack.Screen
+									name="settings"
+									options={{ headerShown: false }}
+								/>
+								<Stack.Screen
 									name="messages/[id]"
 									options={{ headerShown: false }}
 								/>
@@ -289,16 +304,27 @@ export default function RootLayout() {
 							</Stack>
 						</WebAppShell>
 						{session ? (
-							<PostComposerModal
-								visible={isComposerOpen}
-								initialTray={composerInitialTray}
-								onClose={closeComposer}
-								onCreated={() => {
-									void invalidateFeedCaches();
-									closeComposer();
-									router.replace("/(tabs)");
-								}}
-							/>
+							<>
+								<PostComposerModal
+									visible={isComposerOpen}
+									initialTray={composerInitialTray}
+									onClose={closeComposer}
+									onCreated={() => {
+										void invalidateFeedCaches();
+										closeComposer();
+										router.replace("/(tabs)");
+									}}
+								/>
+								<DispatchComposerModal
+									visible={isDispatchComposerOpen}
+									onClose={closeDispatchComposer}
+									onCreated={(newDispatch) => {
+										setLastCreatedDispatch(newDispatch);
+										closeDispatchComposer();
+										router.navigate("/(tabs)/dispatch");
+									}}
+								/>
+							</>
 						) : null}
 						<MobileAlertSheet
 							open={Boolean(sessionExpiredMessage)}
@@ -330,7 +356,6 @@ export default function RootLayout() {
 						/>
 					</QueryClientProvider>
 				</PanelUIProvider>
-				<NeoToastViewport />
 			</SafeAreaProvider>
 		</GestureHandlerRootView>
 	);

@@ -111,7 +111,7 @@ const ACTION_OPTIONS: ActionOptionConfig[] = [
 		description:
 			"Temporarily restricts author from posting/commenting for 7 days + notifies author.",
 		badgeClass: "bg-destructive",
-		badgeTextClass: "text-destructive-foreground",
+		badgeTextClass: "text-destructive-solid-foreground",
 		selectedBgClass: "bg-destructive/10",
 		renderIcon: (color) => (
 			<ShieldAlert size={16} color={color} strokeWidth={2.4} />
@@ -124,7 +124,7 @@ const ACTION_OPTIONS: ActionOptionConfig[] = [
 		description:
 			"Permanently deletes the reported post/comment, resolves all matching open reports, notifies author with explanation & appeal option.",
 		badgeClass: "bg-destructive",
-		badgeTextClass: "text-destructive-foreground",
+		badgeTextClass: "text-destructive-solid-foreground",
 		selectedBgClass: "bg-destructive/10",
 		destructive: true,
 		renderIcon: (color) => (
@@ -298,7 +298,7 @@ function ModerationDecisionForm({
 										color="#faf9f5"
 										strokeWidth={2.5}
 									/>
-									<Text className="flex-1 font-bold text-xs tracking-wider text-destructive-foreground uppercase">
+									<Text className="flex-1 font-bold text-xs tracking-wider text-destructive-solid-foreground uppercase">
 										CONFIRM PERMANENT CONTENT PURGE
 									</Text>
 								</View>

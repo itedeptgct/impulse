@@ -1,9 +1,9 @@
+import { Badge, type BadgeProps, cn, type ViewRef } from "panelui-native";
 import React from "react";
 import {
 	type StyleProp,
 	Text,
 	type TextStyle,
-	View,
 	type ViewProps,
 	type ViewStyle,
 } from "react-native";
@@ -32,6 +32,21 @@ export interface NeoBadgeProps extends Omit<ViewProps, "style"> {
 	textStyle?: StyleProp<TextStyle>;
 }
 
+const panelVariantMap: Record<
+	NeoBadgeVariant,
+	NonNullable<BadgeProps["variant"]>
+> = {
+	default: "secondary",
+	primary: "default",
+	accent: "default",
+	outline: "outline",
+	destructive: "destructive",
+	warning: "warning",
+	green: "success",
+	magenta: "default",
+	cyan: "info",
+};
+
 const variantContainerClasses: Record<NeoBadgeVariant, string> = {
 	default: "bg-secondary border-border",
 	primary: "bg-primary border-border",
@@ -49,7 +64,7 @@ const variantTextClasses: Record<NeoBadgeVariant, string> = {
 	primary: "text-primary-foreground",
 	accent: "text-accent-foreground",
 	outline: "text-foreground",
-	destructive: "text-destructive-foreground",
+	destructive: "text-destructive-solid-foreground",
 	warning: "text-foreground",
 	green: "text-foreground",
 	magenta: "text-primary-foreground",
@@ -79,26 +94,22 @@ export const NeoBadge = React.forwardRef(function NeoBadge(
 		textStyle,
 		...rest
 	}: NeoBadgeProps,
-	ref: React.ForwardedRef<View>,
+	ref: React.ForwardedRef<ViewRef>,
 ) {
-	const containerClasses = [
-		"flex-row items-center justify-center border rounded-none gap-1 select-none",
-		/\bself-/.test(className) ? "" : "self-start",
+	const containerClasses = cn(
+		"flex-row items-center justify-center gap-1 rounded-none border select-none",
+		/\bself-/.test(className) ? undefined : "self-start",
 		variantContainerClasses[variant],
 		sizeContainerClasses[size],
 		className,
-	]
-		.filter(Boolean)
-		.join(" ");
+	);
 
-	const textClasses = [
-		"font-bold uppercase tracking-widest leading-none",
+	const textClasses = cn(
+		"font-bold leading-none tracking-widest uppercase",
 		variantTextClasses[variant],
 		sizeTextClasses[size],
 		textClassName,
-	]
-		.filter(Boolean)
-		.join(" ");
+	);
 
 	const renderContent = () => {
 		if (children == null) return null;
@@ -136,11 +147,17 @@ export const NeoBadge = React.forwardRef(function NeoBadge(
 	};
 
 	return (
-		<View ref={ref} className={containerClasses} style={style} {...rest}>
+		<Badge
+			ref={ref}
+			variant={panelVariantMap[variant]}
+			size={size}
+			className={containerClasses}
+			style={style}
+			{...rest}>
 			{renderAdornment(startContent)}
 			{renderContent()}
 			{renderAdornment(endContent)}
-		</View>
+		</Badge>
 	);
 });
 

@@ -1,3 +1,4 @@
+import { Skeleton } from "panelui-native";
 import { View } from "react-native";
 
 export function InboxSkeleton({ count = 6 }: { count?: number }) {
@@ -7,13 +8,16 @@ export function InboxSkeleton({ count = 6 }: { count?: number }) {
 				<View
 					key={idx}
 					className="flex-row items-center gap-3.5 border-b border-border/20 bg-background px-4 py-3.5">
-					<View className="size-12 animate-pulse border-2 border-border/30 bg-card" />
+					<Skeleton
+						label={idx === 0 ? "Loading messages" : undefined}
+						className="size-12 border-2 border-border/30 bg-card"
+					/>
 					<View className="min-w-0 flex-1 gap-2">
 						<View className="flex-row items-center justify-between gap-2">
-							<View className="h-4 w-36 animate-pulse bg-secondary" />
-							<View className="h-3 w-10 animate-pulse bg-secondary" />
+							<Skeleton className="h-4 w-36 bg-secondary" />
+							<Skeleton className="h-3 w-10 bg-secondary" />
 						</View>
-						<View className="h-3 w-4/5 animate-pulse bg-card" />
+						<Skeleton className="h-3 w-4/5 bg-card" />
 					</View>
 				</View>
 			))}

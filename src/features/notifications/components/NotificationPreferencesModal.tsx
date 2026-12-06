@@ -1,7 +1,6 @@
 import * as Haptics from "expo-haptics";
 import * as Notifications from "expo-notifications";
 import {
-	AlertCircle,
 	AtSign,
 	Bell,
 	BellOff,
@@ -12,6 +11,7 @@ import {
 	Radio,
 	Settings,
 } from "lucide-react-native";
+import { Alert, cn, Item, Skeleton } from "panelui-native";
 import React, { useEffect, useState } from "react";
 import { AppState, Linking, Platform, Switch, Text, View } from "react-native";
 
@@ -157,10 +157,13 @@ export function NotificationPreferencesModal({
 					<View className="gap-3">
 						<View className="flex-row items-center justify-between border-2 border-border bg-card p-3.5 shadow-neo-xs">
 							<View className="flex-1 gap-2 pr-4">
-								<View className="h-3.5 w-36 bg-skeleton" />
-								<View className="h-3 w-52 bg-skeleton" />
+								<Skeleton
+									label="Loading notification preferences"
+									className="h-3.5 w-36"
+								/>
+								<Skeleton className="h-3 w-52" />
 							</View>
-							<View className="h-7 w-12 bg-skeleton" />
+							<Skeleton className="h-7 w-12" />
 						</View>
 						<View className="border-2 border-border bg-surface">
 							{[0, 1, 2, 3].map((idx) => (
@@ -172,42 +175,42 @@ export function NotificationPreferencesModal({
 											: ""
 									}`}>
 									<View className="flex-1 gap-2 pr-4">
-										<View className="h-3.5 w-40 bg-skeleton" />
-										<View className="h-3 w-48 bg-skeleton" />
+										<Skeleton className="h-3.5 w-40" />
+										<Skeleton className="h-3 w-48" />
 									</View>
-									<View className="h-7 w-12 bg-skeleton" />
+									<Skeleton className="h-7 w-12" />
 								</View>
 							))}
 						</View>
 					</View>
 				) : isError ? (
-					<View className="border-2 border-destructive bg-destructive/10 p-4 shadow-neo-xs">
+					<Alert
+						variant="destructive"
+						className="flex-col items-stretch gap-3 rounded-none border-2 border-destructive bg-destructive-soft p-4 shadow-neo-xs">
 						<View className="flex-row items-start gap-2.5">
-							<AlertCircle
-								size={18}
-								color="#ff2a00"
-								strokeWidth={2.5}
+							<Alert.Indicator
+								iconProps={{ size: 18, color: "#ff2a00" }}
 							/>
-							<View className="flex-1">
-								<Text className="font-bold text-xs tracking-wider text-destructive uppercase">
+							<Alert.Content>
+								<Alert.Title className="font-bold text-xs tracking-wider text-destructive uppercase">
 									FAILED TO LOAD PREFERENCES
-								</Text>
-								<Text className="mt-1 font-mono text-xs leading-relaxed text-foreground">
+								</Alert.Title>
+								<Alert.Description className="mt-1 font-mono text-xs leading-relaxed text-foreground">
 									Unable to sync your notification settings
 									right now.
-								</Text>
-							</View>
+								</Alert.Description>
+							</Alert.Content>
 						</View>
-						<View className="mt-3.5">
+						<View>
 							<NeoButton
 								variant="outline"
 								size="sm"
-								className="bg-surface"
+								className="self-start bg-surface"
 								onPress={() => refetch()}>
 								Retry
 							</NeoButton>
 						</View>
-					</View>
+					</Alert>
 				) : (
 					<View className="gap-4">
 						{/* Master Push Switch Card */}
@@ -261,30 +264,33 @@ export function NotificationPreferencesModal({
 
 						{Platform.OS !== "web" &&
 							osPermissionStatus === "denied" && (
-								<View className="border-2 border-destructive bg-destructive/10 p-3.5 shadow-neo-xs">
+								<Alert
+									variant="destructive"
+									className="flex-col items-stretch gap-3 rounded-none border-2 border-destructive bg-destructive-soft p-3.5 shadow-neo-xs">
 									<View className="flex-row items-start gap-2.5">
-										<AlertCircle
-											size={16}
-											color="#ff2a00"
-											strokeWidth={2.5}
+										<Alert.Indicator
+											iconProps={{
+												size: 16,
+												color: "#ff2a00",
+											}}
 										/>
-										<View className="min-w-0 flex-1">
-											<Text className="font-bold text-xs tracking-wide text-destructive uppercase">
+										<Alert.Content className="min-w-0 flex-1">
+											<Alert.Title className="font-bold text-xs tracking-wide text-destructive uppercase">
 												SYSTEM NOTIFICATIONS BLOCKED
-											</Text>
-											<Text className="mt-1 font-mono text-2xs leading-relaxed text-foreground">
+											</Alert.Title>
+											<Alert.Description className="mt-1 font-mono text-2xs leading-relaxed text-foreground">
 												Notifications are disabled in
 												your device settings. Enable
 												them to receive alerts when the
 												app is closed.
-											</Text>
-										</View>
+											</Alert.Description>
+										</Alert.Content>
 									</View>
-									<View className="mt-3">
+									<View>
 										<NeoButton
 											variant="outline"
 											size="sm"
-											className="bg-surface"
+											className="self-start bg-surface"
 											onPress={handleOpenSettings}>
 											<View className="flex-row items-center gap-1.5">
 												<ExternalLink
@@ -298,7 +304,7 @@ export function NotificationPreferencesModal({
 											</View>
 										</NeoButton>
 									</View>
-								</View>
+								</Alert>
 							)}
 
 						{Platform.OS === "android" &&
@@ -332,56 +338,64 @@ export function NotificationPreferencesModal({
 							<Text className="font-bold text-2xs tracking-widest text-muted-foreground uppercase">
 								ALERT CATEGORIES
 							</Text>
-							<View className="border-2 border-border bg-surface shadow-neo-xs">
+							<Item.Group className="border-2 border-border bg-surface shadow-neo-xs">
 								{CATEGORY_ROWS.map((row, idx) => {
 									const value =
 										preferences?.[row.key] ?? true;
 									const Icon = row.icon;
 									return (
-										<View
+										<Item
 											key={row.key}
-											className={`flex-row items-center justify-between gap-3 px-3.5 py-3 ${
+											size="sm"
+											className={cn(
+												"rounded-none px-3.5 py-3",
 												idx < CATEGORY_ROWS.length - 1
 													? "border-b-2 border-border"
-													: ""
-											}`}>
-											<View className="flex-1 flex-row items-center gap-3">
-												<View className="size-8 shrink-0 items-center justify-center border-2 border-border bg-card">
-													<Icon
-														size={14}
-														color="#000000"
-														strokeWidth={2.5}
-													/>
-												</View>
-												<View className="min-w-0 flex-1">
-													<Text className="font-bold text-xs text-foreground uppercase">
-														{row.label}
-													</Text>
-													<Text className="mt-0.5 font-mono text-2xs leading-snug text-muted-foreground">
-														{row.description}
-													</Text>
-												</View>
-											</View>
-											<Switch
-												value={value}
-												disabled={!userId}
-												trackColor={{
-													false: "#d4d4d8",
-													true: "#00ff66",
-												}}
-												thumbColor="#000000"
-												accessibilityLabel={row.label}
-												onValueChange={(nextValue) =>
-													handleToggle(
-														row.key,
+													: undefined,
+											)}>
+											<Item.Media
+												variant="icon"
+												className="rounded-none border-2 border-border bg-card">
+												<Icon
+													size={14}
+													color="#000000"
+													strokeWidth={2.5}
+												/>
+											</Item.Media>
+											<Item.Content className="min-w-0 flex-1">
+												<Item.Title className="font-bold text-xs text-foreground uppercase">
+													{row.label}
+												</Item.Title>
+												<Item.Description className="font-mono text-2xs leading-snug text-muted-foreground">
+													{row.description}
+												</Item.Description>
+											</Item.Content>
+											<Item.Actions>
+												<Switch
+													value={value}
+													disabled={!userId}
+													trackColor={{
+														false: "#d4d4d8",
+														true: "#00ff66",
+													}}
+													thumbColor="#000000"
+													accessibilityLabel={
+														row.label
+													}
+													onValueChange={(
 														nextValue,
-													)
-												}
-											/>
-										</View>
+													) =>
+														handleToggle(
+															row.key,
+															nextValue,
+														)
+													}
+												/>
+											</Item.Actions>
+										</Item>
 									);
 								})}
-							</View>
+							</Item.Group>
 						</View>
 					</View>
 				)}

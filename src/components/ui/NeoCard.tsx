@@ -1,12 +1,11 @@
 import * as Haptics from "expo-haptics";
+import { AnimatedPressable, Card, cn, type ViewRef } from "panelui-native";
 import React from "react";
 import {
-	GestureResponderEvent,
+	type GestureResponderEvent,
 	Platform,
-	Pressable,
 	type PressableProps,
 	type StyleProp,
-	View,
 	type ViewProps,
 	type ViewStyle,
 } from "react-native";
@@ -37,11 +36,14 @@ export function NeoCardHeader({
 	...props
 }: NeoCardHeaderProps) {
 	return (
-		<View
-			className={`mb-3 flex-row items-center justify-between border-b border-border pb-2 ${className}`}
+		<Card.Header
+			className={cn(
+				"mb-3 flex-row items-center justify-between border-b border-border p-0 pb-2",
+				className,
+			)}
 			{...props}>
 			{children}
-		</View>
+		</Card.Header>
 	);
 }
 
@@ -52,7 +54,7 @@ const variantClasses: Record<NeoCardVariant, string> = {
 };
 
 interface NeoCardComponent extends React.ForwardRefExoticComponent<
-	NeoCardProps & React.RefAttributes<View>
+	NeoCardProps & React.RefAttributes<ViewRef>
 > {
 	Header: typeof NeoCardHeader;
 }
@@ -68,15 +70,13 @@ export const NeoCard = React.forwardRef(function NeoCard(
 		pressableProps,
 		...rest
 	}: NeoCardProps,
-	ref: React.ForwardedRef<View>,
+	ref: React.ForwardedRef<ViewRef>,
 ) {
-	const baseClasses = [
-		"border-2 border-border rounded-none shadow-neo p-4",
+	const baseClasses = cn(
+		"rounded-none border-2 border-border p-4 shadow-neo",
 		variantClasses[variant],
 		className,
-	]
-		.filter(Boolean)
-		.join(" ");
+	);
 
 	if (onPress) {
 		const handlePress = (e: GestureResponderEvent) => {
@@ -89,18 +89,17 @@ export const NeoCard = React.forwardRef(function NeoCard(
 			onPress(e);
 		};
 
-		const interactiveClasses = [
+		const interactiveClasses = cn(
 			baseClasses,
-			"active:translate-x-0.5 active:translate-y-0.5 active:shadow-none select-none",
-			disabled ? "opacity-50 pointer-events-none" : "",
-		]
-			.filter(Boolean)
-			.join(" ");
+			"select-none active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
+			disabled ? "pointer-events-none opacity-50" : undefined,
+		);
 
 		return (
-			<Pressable
+			<AnimatedPressable
 				ref={ref}
 				disabled={disabled}
+				pressScale={1}
 				onPress={handlePress}
 				className={interactiveClasses}
 				style={style}
@@ -109,14 +108,14 @@ export const NeoCard = React.forwardRef(function NeoCard(
 				{...pressableProps}
 				{...rest}>
 				{children}
-			</Pressable>
+			</AnimatedPressable>
 		);
 	}
 
 	return (
-		<View ref={ref} className={baseClasses} style={style} {...rest}>
+		<Card ref={ref} className={baseClasses} style={style} {...rest}>
 			{children}
-		</View>
+		</Card>
 	);
 }) as unknown as NeoCardComponent;
 

@@ -105,7 +105,7 @@ export function PostMediaCarousel({
 
 	const handleLayout = (width: number) => {
 		const rounded = Math.round(width);
-		if (rounded > 0 && rounded !== cardWidth) {
+		if (rounded > 0 && Math.abs(rounded - cardWidth) > 1) {
 			setCardWidth(rounded);
 		}
 	};

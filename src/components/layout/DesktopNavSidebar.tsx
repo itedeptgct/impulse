@@ -15,10 +15,11 @@ import {
 import React from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
+import { canCreateDispatch } from "@/features/auth/permissions";
+import { useDispatchComposerStore } from "@/features/dispatch/store";
 import { useMessagesStore } from "@/features/messages/store";
 import { useUnreadNotificationCount } from "@/features/notifications";
 import { useComposerStore } from "@/features/posts/store";
-import { useAccountMenuStore } from "@/lib/account-menu-events";
 import { LAYOUT_WIDTHS } from "@/lib/responsive";
 import { emitTabReselect, type TabReselectKey } from "@/lib/tab-events";
 
@@ -44,13 +45,15 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 	const profile = useAuthStore((state) => state.profile);
 	const openComposer = useComposerStore((state) => state.openComposer);
 	const isComposerOpen = useComposerStore((state) => state.isOpen);
-	const openAccountMenu = useAccountMenuStore((state) => state.openMenu);
+	const openDispatchComposer = useDispatchComposerStore(
+		(state) => state.openComposer,
+	);
+	const isDispatchComposerOpen = useDispatchComposerStore(
+		(state) => state.isOpen,
+	);
 
-	const handleOpenAccountMenu = () => {
-		openAccountMenu();
-		if (!pathname.startsWith("/profile")) {
-			router.navigate("/(tabs)/profile");
-		}
+	const handleOpenSettings = () => {
+		router.push("/settings");
 	};
 
 	const totalUnreadMessages = useMessagesStore((s) =>
@@ -61,7 +64,11 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 	);
 
 	const role = profile?.role;
+	const userGuild = profile?.guild ?? null;
 	const isStaff = role === "admin" || role === "mod" || role === "house_mod";
+	const canAuthorDispatch =
+		canCreateDispatch(role, userGuild, null) ||
+		(userGuild ? canCreateDispatch(role, userGuild, userGuild) : false);
 
 	const displayName =
 		profile?.display_name ||
@@ -71,19 +78,23 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 	const handle = profile?.username ? `@${profile.username}` : user?.email;
 	const initials = displayName.slice(0, 2).toUpperCase();
 
+	const isAnyComposerOpen = isComposerOpen || isDispatchComposerOpen;
 	const isFeedActive =
 		(pathname === "/" || pathname === "/index" || pathname === "/(tabs)") &&
-		!isComposerOpen;
-	const isGuildsActive = pathname.startsWith("/guilds") && !isComposerOpen;
+		!isAnyComposerOpen;
+	const isGuildsActive = pathname.startsWith("/guilds") && !isAnyComposerOpen;
 	const isDispatchActive =
-		pathname.startsWith("/dispatch") && !isComposerOpen;
+		pathname.startsWith("/dispatch") && !isAnyComposerOpen;
 	const isMessagesActive =
-		pathname.startsWith("/messages") && !isComposerOpen;
-	const isSearchActive = pathname.startsWith("/search") && !isComposerOpen;
+		pathname.startsWith("/messages") && !isAnyComposerOpen;
+	const isSearchActive = pathname.startsWith("/search") && !isAnyComposerOpen;
 	const isNotificationsActive =
-		pathname.startsWith("/notifications") && !isComposerOpen;
-	const isProfileActive = pathname.startsWith("/profile") && !isComposerOpen;
-	const isAdminActive = pathname.startsWith("/admin") && !isComposerOpen;
+		pathname.startsWith("/notifications") && !isAnyComposerOpen;
+	const isProfileActive =
+		pathname.startsWith("/profile") && !isAnyComposerOpen;
+	const isSettingsActive =
+		pathname.startsWith("/settings") && !isAnyComposerOpen;
+	const isAdminActive = pathname.startsWith("/admin") && !isAnyComposerOpen;
 
 	const navItems: NavItem[] = [
 		{
@@ -288,7 +299,7 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 				})}
 
 				{/* Compose Action */}
-				<View className="mt-3 border-t-2 border-border/15 pt-4">
+				<View className="mt-3 gap-2.5 border-t-2 border-border/15 pt-4">
 					<Pressable
 						accessibilityRole="button"
 						accessibilityLabel="Create new post"
@@ -303,6 +314,35 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 							</Text>
 						) : null}
 					</Pressable>
+
+					{canAuthorDispatch ? (
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Create official dispatch"
+							onPress={() => openDispatchComposer()}
+							className={`cursor-pointer flex-row items-center justify-center gap-2 border-2 border-border bg-neo-yellow shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${
+								compact ? "h-12" : "h-11 px-4"
+							}`}>
+							{compact ? (
+								<Radio
+									size={17}
+									color="#000000"
+									strokeWidth={2.6}
+								/>
+							) : (
+								<>
+									<Plus
+										size={17}
+										color="#000000"
+										strokeWidth={3}
+									/>
+									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+										NEW DISPATCH
+									</Text>
+								</>
+							)}
+						</Pressable>
+					) : null}
 				</View>
 			</ScrollView>
 
@@ -340,12 +380,17 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 						</Pressable>
 						<Pressable
 							accessibilityRole="button"
-							accessibilityLabel="Account and settings menu"
-							onPress={handleOpenAccountMenu}
-							className="size-11 cursor-pointer items-center justify-center border-2 border-border bg-surface shadow-neo-xs hover:bg-secondary active:translate-x-px active:translate-y-px active:shadow-none">
+							accessibilityLabel="Account and settings"
+							accessibilityState={{ selected: isSettingsActive }}
+							onPress={handleOpenSettings}
+							className={`size-11 cursor-pointer items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none ${
+								isSettingsActive
+									? "bg-primary"
+									: "bg-surface hover:bg-secondary"
+							}`}>
 							<Settings
 								size={16}
-								color="#000000"
+								color={isSettingsActive ? "#FAF9F5" : "#000000"}
 								strokeWidth={2.4}
 							/>
 						</Pressable>
@@ -418,12 +463,17 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 
 						<Pressable
 							accessibilityRole="button"
-							accessibilityLabel="Account and settings menu"
-							onPress={handleOpenAccountMenu}
-							className="w-10 shrink-0 cursor-pointer items-center justify-center border-l-2 border-border bg-card hover:bg-secondary active:bg-secondary">
+							accessibilityLabel="Account and settings"
+							accessibilityState={{ selected: isSettingsActive }}
+							onPress={handleOpenSettings}
+							className={`w-10 shrink-0 cursor-pointer items-center justify-center border-l-2 border-border ${
+								isSettingsActive
+									? "bg-primary"
+									: "bg-card hover:bg-secondary active:bg-secondary"
+							}`}>
 							<Settings
 								size={15}
-								color="#000000"
+								color={isSettingsActive ? "#FAF9F5" : "#000000"}
 								strokeWidth={2.4}
 							/>
 						</Pressable>

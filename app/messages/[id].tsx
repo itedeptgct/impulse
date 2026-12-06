@@ -766,12 +766,17 @@ export default function ChatThreadScreen() {
 		setMessageActionsOpen(true);
 	}, []);
 
-	const handleOpenEdit = useCallback(() => {
-		if (!selectedMessage) return;
-		setEditDraft(selectedMessage.content ?? "");
-		setMessageActionsOpen(false);
-		setEditSheetOpen(true);
-	}, [selectedMessage]);
+	const handleOpenEdit = useCallback(
+		(target?: OptimisticMessage) => {
+			const msg = target ?? selectedMessage;
+			if (!msg) return;
+			setSelectedMessage(msg);
+			setEditDraft(msg.content ?? "");
+			setMessageActionsOpen(false);
+			setEditSheetOpen(true);
+		},
+		[selectedMessage],
+	);
 
 	const handleSaveEdit = useCallback(async () => {
 		if (!selectedMessage || !conversationId || isSavingEdit) return;
@@ -853,35 +858,39 @@ export default function ChatThreadScreen() {
 		],
 	);
 
-	const handleUnsendMessage = useCallback(async () => {
-		if (!selectedMessage || !conversationId) return;
-		setMessageActionsOpen(false);
-		const nowIso = new Date().toISOString();
-		updateMessageInThread(conversationId, selectedMessage.id, (m) => ({
-			...m,
-			content: null,
-			media_urls: [],
-			attachments: [],
-			shared_post_id: null,
-			shared_post: undefined,
-			is_pinned: false,
-			pinned_by: null,
-			unsent_at: nowIso,
-		}));
-		try {
-			const updated = await unsendMessage(selectedMessage.id);
-			void channelRef.current?.send({
-				type: "broadcast",
-				event: "message_updated",
-				payload: { message: updated },
-			});
-			toast.success("Message unsent");
-		} catch (err: unknown) {
-			const e = err as Error;
-			toast.error(e?.message || "Failed to unsend message.");
-			void loadThread();
-		}
-	}, [selectedMessage, conversationId, updateMessageInThread, loadThread]);
+	const handleUnsendMessage = useCallback(
+		async (target?: OptimisticMessage) => {
+			const msg = target ?? selectedMessage;
+			if (!msg || !conversationId) return;
+			setMessageActionsOpen(false);
+			const nowIso = new Date().toISOString();
+			updateMessageInThread(conversationId, msg.id, (m) => ({
+				...m,
+				content: null,
+				media_urls: [],
+				attachments: [],
+				shared_post_id: null,
+				shared_post: undefined,
+				is_pinned: false,
+				pinned_by: null,
+				unsent_at: nowIso,
+			}));
+			try {
+				const updated = await unsendMessage(msg.id);
+				void channelRef.current?.send({
+					type: "broadcast",
+					event: "message_updated",
+					payload: { message: updated },
+				});
+				toast.success("Message unsent");
+			} catch (err: unknown) {
+				const e = err as Error;
+				toast.error(e?.message || "Failed to unsend message.");
+				void loadThread();
+			}
+		},
+		[selectedMessage, conversationId, updateMessageInThread, loadThread],
+	);
 
 	const handleJumpToMessage = useCallback(
 		(messageId: string) => {
@@ -1195,6 +1204,7 @@ export default function ChatThreadScreen() {
 									message={item}
 									isOwnMessage={item.sender_id === userId}
 									currentUserId={userId}
+									currentUserAvatarUrl={profile?.avatar_url}
 									conversationType={
 										conversation?.type ?? "direct"
 									}
@@ -1207,6 +1217,13 @@ export default function ChatThreadScreen() {
 									onJumpToReply={handleJumpToMessage}
 									onToggleReaction={(m, emoji) =>
 										void handleToggleReaction(m, emoji)
+									}
+									onEditMessage={handleOpenEdit}
+									onTogglePin={(m) =>
+										void handleTogglePinMessage(m.id)
+									}
+									onUnsendMessage={(m) =>
+										void handleUnsendMessage(m)
 									}
 									onMediaPress={handleMediaPress}
 								/>
@@ -1342,7 +1359,7 @@ export default function ChatThreadScreen() {
 						Boolean(selectedMessage?.content) ? (
 							<Pressable
 								accessibilityRole="button"
-								onPress={handleOpenEdit}
+								onPress={() => handleOpenEdit()}
 								className="min-h-13 flex-row items-center gap-3.5 border-b-2 border-border px-4 py-3 active:bg-secondary">
 								<Edit3
 									size={18}

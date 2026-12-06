@@ -3,14 +3,13 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Calendar, Plus, Radio } from "lucide-react-native";
+import { Calendar, Globe, Plus, Radio } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	FlatList,
 	Platform,
 	Pressable,
 	RefreshControl,
-	ScrollView,
 	Text,
 	View,
 } from "react-native";
@@ -19,11 +18,9 @@ import { FeedColumn } from "@/components/layout";
 import { MobileTopBar, NetworkErrorCard } from "@/components/ui";
 import { canCreateDispatch } from "@/features/auth/permissions";
 import { DispatchCard } from "@/features/dispatch/components/DispatchCard";
-import { DispatchComposerModal } from "@/features/dispatch/components/DispatchComposerModal";
-import {
-	type DispatchFilterType,
-	filterDispatches,
-} from "@/features/dispatch/utils/filter";
+import { useDispatchComposerStore } from "@/features/dispatch/store";
+import { filterDispatches } from "@/features/dispatch/utils/filter";
+import type { GuildId } from "@/features/guilds/types";
 import { fetchFeedPosts, votePost } from "@/features/posts/api";
 import { FeedSkeleton } from "@/features/posts/components/FeedSkeleton";
 import type { Post } from "@/features/posts/types";
@@ -33,27 +30,13 @@ import { toast } from "@/lib/toast";
 
 const STORAGE_POSTS_KEY = "impulse_posts_cache_v2";
 
-const HOUSE_FILTERS: {
-	id: "octagram" | "chameleon" | "blue_jays";
-	label: string;
-	accessibilityLabel: string;
-}[] = [
-	{
-		id: "octagram",
-		label: "OCTAGRAM",
-		accessibilityLabel: "Filter Octagram dispatches",
-	},
-	{
-		id: "chameleon",
-		label: "CHAMELEON",
-		accessibilityLabel: "Filter Chameleon dispatches",
-	},
-	{
-		id: "blue_jays",
-		label: "BLUE JAYS",
-		accessibilityLabel: "Filter Blue Jays dispatches",
-	},
-];
+type DispatchScopeFilter = "all" | "global" | "my_house";
+
+const HOUSE_META: Record<GuildId, { label: string; dotClass: string }> = {
+	octagram: { label: "OCTAGRAM", dotClass: "bg-primary" },
+	chameleon: { label: "CHAMELEON", dotClass: "bg-neo-green" },
+	blue_jays: { label: "BLUE JAYS", dotClass: "bg-neo-cyan" },
+};
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -72,9 +55,17 @@ export default function DispatchScreen() {
 	const [isLoading, setIsLoading] = useState(true);
 	const [isRefreshing, setIsRefreshing] = useState(false);
 	const [selectedFilter, setSelectedFilter] =
-		useState<DispatchFilterType>("all");
+		useState<DispatchScopeFilter>("all");
 	const [eventsOnly, setEventsOnly] = useState(false);
-	const [isComposerOpen, setIsComposerOpen] = useState(false);
+	const openComposer = useDispatchComposerStore(
+		(state) => state.openComposer,
+	);
+	const lastCreatedDispatch = useDispatchComposerStore(
+		(state) => state.lastCreated,
+	);
+	const setLastCreatedDispatch = useDispatchComposerStore(
+		(state) => state.setLastCreated,
+	);
 	const [error, setError] = useState<string | null>(null);
 	const [isRetrying, setIsRetrying] = useState(false);
 
@@ -252,20 +243,24 @@ export default function DispatchScreen() {
 		setPosts((prev) => prev.filter((p) => p.id !== deletedId));
 	}, []);
 
-	const handlePostCreated = useCallback((newDispatch: Post) => {
-		setPosts((prev) => [newDispatch, ...prev]);
-	}, []);
+	useEffect(() => {
+		if (!lastCreatedDispatch) return;
+		queueMicrotask(() => {
+			setPosts((prev) =>
+				prev.some((p) => p.id === lastCreatedDispatch.id)
+					? prev
+					: [lastCreatedDispatch, ...prev],
+			);
+			setLastCreatedDispatch(null);
+		});
+	}, [lastCreatedDispatch, setLastCreatedDispatch]);
 
-	const effectiveFilter: DispatchFilterType =
-		userGuild && selectedFilter === userGuild ? "my_house" : selectedFilter;
+	const houseMeta = userGuild ? HOUSE_META[userGuild] : null;
+	const effectiveFilter: DispatchScopeFilter =
+		selectedFilter === "my_house" && !userGuild ? "all" : selectedFilter;
 
 	// Map selected filter to standard filter options
-	const mappedFilter:
-		| "all"
-		| "global"
-		| "octagram"
-		| "chameleon"
-		| "blue_jays" =
+	const mappedFilter: "all" | "global" | GuildId =
 		effectiveFilter === "my_house" ? (userGuild ?? "all") : effectiveFilter;
 
 	const filteredPosts = filterDispatches(posts, mappedFilter, eventsOnly);
@@ -287,28 +282,10 @@ export default function DispatchScreen() {
 					subtitle:
 						"Official broadcasts issued across all campus houses will be transmitted here.",
 				};
-			case "octagram":
-				return {
-					title: "NO ACTIVE DISPATCHES FOR OCTOGRAM",
-					subtitle:
-						"Official broadcasts and notices from Octagram house leadership will appear here.",
-				};
-			case "chameleon":
-				return {
-					title: "NO ACTIVE DISPATCHES FOR CHAMELEON",
-					subtitle:
-						"Official broadcasts and notices from Chameleon house leadership will appear here.",
-				};
-			case "blue_jays":
-				return {
-					title: "NO ACTIVE DISPATCHES FOR BLUE JAYS",
-					subtitle:
-						"Official broadcasts and notices from Blue Jays house leadership will appear here.",
-				};
 			case "my_house":
 				if (userGuild === "octagram") {
 					return {
-						title: "NO ACTIVE DISPATCHES FOR OCTOGRAM",
+						title: "NO ACTIVE DISPATCHES FOR OCTAGRAM",
 						subtitle:
 							"Official broadcasts for your house will appear here.",
 					};
@@ -398,7 +375,7 @@ export default function DispatchScreen() {
 							accessibilityLabel="Issue official dispatch"
 							onPress={() => {
 								triggerHaptic();
-								setIsComposerOpen(true);
+								openComposer();
 							}}
 							className="cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-4 py-2.5 shadow-neo-xs hover:opacity-95 active:translate-x-px active:translate-y-px">
 							<Plus size={14} color="#000000" strokeWidth={2.8} />
@@ -413,25 +390,36 @@ export default function DispatchScreen() {
 	};
 
 	const renderHeader = () => {
-		const channelChips = (
-			<>
-				{/* ALL */}
+		const isAllSelected = effectiveFilter === "all";
+		const isGlobalSelected = effectiveFilter === "global";
+		const isHouseSelected = Boolean(
+			userGuild && houseMeta && effectiveFilter === "my_house",
+		);
+
+		const scopeSwitcher = (
+			<View
+				className={`flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs ${
+					isWideViewport ? "shrink-0" : "w-full"
+				}`}>
 				<Pressable
-					accessibilityRole="button"
-					accessibilityState={{ selected: effectiveFilter === "all" }}
+					accessibilityRole="tab"
+					accessibilityState={{ selected: isAllSelected }}
 					accessibilityLabel="Filter all dispatches"
 					onPress={() => {
 						triggerHaptic();
 						setSelectedFilter("all");
 					}}
-					className={`min-h-10 cursor-pointer items-center justify-center border-2 border-border px-3 py-2 shadow-neo-xs active:translate-x-px active:translate-y-px ${
-						effectiveFilter === "all"
+					className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 py-2 active:opacity-85 ${
+						isWideViewport ? "px-3.5" : "flex-1 px-2.5"
+					} ${
+						isAllSelected
 							? "bg-primary"
-							: "bg-surface hover:bg-secondary"
+							: "bg-transparent hover:bg-secondary"
 					}`}>
 					<Text
+						numberOfLines={1}
 						className={`font-bold text-xs tracking-wider uppercase ${
-							effectiveFilter === "all"
+							isAllSelected
 								? "text-primary-foreground"
 								: "text-foreground"
 						}`}>
@@ -439,25 +427,30 @@ export default function DispatchScreen() {
 					</Text>
 				</Pressable>
 
-				{/* GLOBAL */}
 				<Pressable
-					accessibilityRole="button"
-					accessibilityState={{
-						selected: effectiveFilter === "global",
-					}}
+					accessibilityRole="tab"
+					accessibilityState={{ selected: isGlobalSelected }}
 					accessibilityLabel="Filter global dispatches"
 					onPress={() => {
 						triggerHaptic();
 						setSelectedFilter("global");
 					}}
-					className={`min-h-10 cursor-pointer items-center justify-center border-2 border-border px-3 py-2 shadow-neo-xs active:translate-x-px active:translate-y-px ${
-						effectiveFilter === "global"
+					className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 py-2 active:opacity-85 ${
+						isWideViewport ? "px-3.5" : "flex-1 px-2.5"
+					} ${
+						isGlobalSelected
 							? "bg-primary"
-							: "bg-surface hover:bg-secondary"
+							: "bg-transparent hover:bg-secondary"
 					}`}>
+					<Globe
+						size={12}
+						color={isGlobalSelected ? "#FAF9F5" : "#000000"}
+						strokeWidth={2.5}
+					/>
 					<Text
+						numberOfLines={1}
 						className={`font-bold text-xs tracking-wider uppercase ${
-							effectiveFilter === "global"
+							isGlobalSelected
 								? "text-primary-foreground"
 								: "text-foreground"
 						}`}>
@@ -465,65 +458,41 @@ export default function DispatchScreen() {
 					</Text>
 				</Pressable>
 
-				{/* MY HOUSE (if aligned) */}
-				{userGuild && (
+				{userGuild && houseMeta && (
 					<Pressable
-						accessibilityRole="button"
-						accessibilityState={{
-							selected: effectiveFilter === "my_house",
-						}}
-						accessibilityLabel="Filter my house dispatches"
+						accessibilityRole="tab"
+						accessibilityState={{ selected: isHouseSelected }}
+						accessibilityLabel={`Filter ${houseMeta.label} dispatches`}
 						onPress={() => {
 							triggerHaptic();
 							setSelectedFilter("my_house");
 						}}
-						className={`min-h-10 cursor-pointer items-center justify-center border-2 border-border px-3 py-2 shadow-neo-xs active:translate-x-px active:translate-y-px ${
-							effectiveFilter === "my_house"
+						className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 py-2 active:opacity-85 ${
+							isWideViewport ? "px-3.5" : "flex-1 px-2.5"
+						} ${
+							isHouseSelected
 								? "bg-primary"
-								: "bg-surface hover:bg-secondary"
+								: "bg-transparent hover:bg-secondary"
 						}`}>
+						<View
+							className={`size-2 border ${
+								isHouseSelected
+									? "border-primary-foreground/60"
+									: "border-border"
+							} ${houseMeta.dotClass}`}
+						/>
 						<Text
+							numberOfLines={1}
 							className={`font-bold text-xs tracking-wider uppercase ${
-								effectiveFilter === "my_house"
+								isHouseSelected
 									? "text-primary-foreground"
 									: "text-foreground"
 							}`}>
-							MY HOUSE
+							{houseMeta.label}
 						</Text>
 					</Pressable>
 				)}
-
-				{/* OTHER HOUSES (exclude user's own house when aligned) */}
-				{HOUSE_FILTERS.filter((house) => house.id !== userGuild).map(
-					(house) => (
-						<Pressable
-							key={house.id}
-							accessibilityRole="button"
-							accessibilityState={{
-								selected: effectiveFilter === house.id,
-							}}
-							accessibilityLabel={house.accessibilityLabel}
-							onPress={() => {
-								triggerHaptic();
-								setSelectedFilter(house.id);
-							}}
-							className={`min-h-10 cursor-pointer items-center justify-center border-2 border-border px-3 py-2 shadow-neo-xs active:translate-x-px active:translate-y-px ${
-								effectiveFilter === house.id
-									? "bg-primary"
-									: "bg-surface hover:bg-secondary"
-							}`}>
-							<Text
-								className={`font-bold text-xs tracking-wider uppercase ${
-									effectiveFilter === house.id
-										? "text-primary-foreground"
-										: "text-foreground"
-								}`}>
-								{house.label}
-							</Text>
-						</Pressable>
-					),
-				)}
-			</>
+			</View>
 		);
 
 		const eventsChip = (
@@ -551,45 +520,20 @@ export default function DispatchScreen() {
 			<FeedColumn>
 				<View
 					className={`border-b border-border/25 ${
-						isWideViewport ? "mb-5 pb-3.5" : "mb-4 pb-3"
+						isWideViewport ? "mb-5 pb-3.5" : "mb-3 pb-2.5"
 					}`}>
 					{isWideViewport ? (
-						<View className="flex-row flex-wrap items-center justify-between gap-2">
-							<View className="flex-row flex-wrap items-center gap-2">
-								{channelChips}
-							</View>
-							<View className="flex-row items-center gap-2">
-								{eventsChip}
-								{canAuthor && showDesktopNav && (
-									<Pressable
-										accessibilityRole="button"
-										accessibilityLabel="Create official dispatch"
-										onPress={() => {
-											triggerHaptic();
-											setIsComposerOpen(true);
-										}}
-										className="min-h-10 cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-3.5 py-2 shadow-neo-xs hover:opacity-95 active:translate-x-px active:translate-y-px">
-										<Plus
-											size={14}
-											color="#000000"
-											strokeWidth={3}
-										/>
-										<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-											DISPATCH
-										</Text>
-									</Pressable>
-								)}
-							</View>
+						<View className="flex-row flex-wrap items-center justify-between gap-3">
+							{scopeSwitcher}
+							{eventsChip}
 						</View>
 					) : (
-						<ScrollView
-							horizontal
-							showsHorizontalScrollIndicator={false}
-							contentContainerStyle={{ gap: 8 }}
-							className="py-1">
-							{channelChips}
-							{eventsChip}
-						</ScrollView>
+						<>
+							{scopeSwitcher}
+							<View className="mt-2 self-start">
+								{eventsChip}
+							</View>
+						</>
 					)}
 
 					{error && posts.length > 0 && (
@@ -630,8 +574,8 @@ export default function DispatchScreen() {
 				ListHeaderComponent={renderHeader}
 				ListEmptyComponent={renderEmpty}
 				contentContainerStyle={{
-					paddingTop: isWideViewport ? 16 : 12,
-					paddingBottom: showDesktopNav ? 40 : 96,
+					paddingTop: isWideViewport ? 16 : 8,
+					paddingBottom: showDesktopNav ? 40 : 92,
 					paddingHorizontal: isWideViewport ? 24 : 16,
 				}}
 				refreshControl={
@@ -645,26 +589,22 @@ export default function DispatchScreen() {
 			/>
 
 			{canAuthor && !showDesktopNav && (
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel="Create official dispatch"
-					onPress={() => {
-						triggerHaptic();
-						setIsComposerOpen(true);
-					}}
-					className="absolute right-4 bottom-6 z-20 cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-4 py-3 shadow-neo active:translate-x-0.5 active:translate-y-0.5">
-					<Plus size={16} color="#000000" strokeWidth={3} />
-					<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-						[DISPATCH]
-					</Text>
-				</Pressable>
+				<View className="absolute right-4 bottom-4 z-20">
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Create official dispatch"
+						onPress={() => {
+							triggerHaptic();
+							openComposer();
+						}}
+						className="cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-4 py-3 shadow-neo active:translate-x-0.5 active:translate-y-0.5 active:shadow-neo-xs">
+						<Plus size={16} color="#000000" strokeWidth={3} />
+						<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+							[NEW DISPATCH]
+						</Text>
+					</Pressable>
+				</View>
 			)}
-
-			<DispatchComposerModal
-				visible={isComposerOpen}
-				onClose={() => setIsComposerOpen(false)}
-				onCreated={handlePostCreated}
-			/>
 		</View>
 	);
 }
