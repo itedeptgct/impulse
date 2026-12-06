@@ -1,101 +1,101 @@
 {
-  "name": "impulse",
-  "version": "1.0.0",
-  "private": true,
-  "main": "expo-router/entry",
-  "scripts": {
-    "dev": "APP_VARIANT=development expo start",
-    "dev:tunnel": "APP_VARIANT=development EXPO_TUNNEL_SUBDOMAIN='sussy-baka-jnlghmz-8081' expo start --tunnel",
-    "android": "APP_VARIANT=development expo start --android",
-    "web": "expo start --web",
-    "build:web": "node scripts/write-assetlinks.mjs && expo export -p web",
-    "lint": "oxlint",
-    "fmt": "oxfmt",
-    "fmt:check": "oxfmt --check",
-    "typecheck": "tsc --noEmit",
-    "prepare": "husky"
-  },
-  "dependencies": {
-    "@expo-google-fonts/anton": "^0.4.2",
-    "@expo-google-fonts/courier-prime": "^0.4.1",
-    "@expo-google-fonts/jetbrains-mono": "^0.4.1",
-    "@hugeicons/core-free-icons": "^4.4.0",
-    "@react-native-async-storage/async-storage": "2.2.0",
-    "@react-native-clipboard/clipboard": "^1.16.3",
-    "@react-native-community/datetimepicker": "9.1.0",
-    "@react-native-masked-view/masked-view": "0.3.2",
-    "@shopify/flash-list": "2.0.2",
-    "@supabase/supabase-js": "^2.119.0",
-    "@tanstack/react-query": "^5.107.1",
-    "expo": "~57.0.34",
-    "expo-build-properties": "~57.0.24",
-    "expo-constants": "57.0.25",
-    "expo-dev-client": "~57.0.22",
-    "expo-file-system": "~57.0.7",
-    "expo-font": "~57.0.4",
-    "expo-haptics": "~57.0.3",
-    "expo-image": "~57.0.5",
-    "expo-image-manipulator": "~57.0.23",
-    "expo-image-picker": "~57.0.22",
-    "expo-linear-gradient": "~57.0.2",
-    "expo-linking": "~57.0.14",
-    "expo-notifications": "~57.0.26",
-    "expo-router": "~57.0.32",
-    "expo-sharing": "~57.0.27",
-    "expo-splash-screen": "~57.0.12",
-    "expo-status-bar": "~57.0.1",
-    "expo-updates": "~57.0.29",
-    "expo-web-browser": "~57.0.3",
-    "katex": "^0.19.1",
-    "lucide-react-native": "^1.72.0",
-    "panelui-native": "^1.4.0",
-    "react": "19.2.3",
-    "react-dom": "19.2.3",
-    "react-native": "0.86.3",
-    "react-native-enriched-markdown": "^1.2.0",
-    "react-native-gesture-handler": "~2.32.0",
-    "react-native-reanimated": "4.5.1",
-    "react-native-safe-area-context": "~5.7.0",
-    "react-native-screens": "~4.26.0",
-    "react-native-svg": "15.15.4",
-    "react-native-url-polyfill": "^4.0.0",
-    "react-native-web": "^0.21.4",
-    "react-native-worklets": "0.10.1",
-    "tailwindcss": "^4.3.5",
-    "uniwind": "^1.13.2",
-    "zod": "^4.6.7",
-    "zustand": "^5.1.0"
-  },
-  "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261113.1",
-    "@commitlint/cli": "^21.2.4",
-    "@commitlint/config-conventional": "^21.2.4",
-    "@types/bun": "1.3.14",
-    "@types/node": "^26.6.6",
-    "@types/react": "~19.2.2",
-    "husky": "^9.1.7",
-    "lint-staged": "^17.6.0",
-    "oxfmt": "^0.74.0",
-    "oxlint": "^1.93.0",
-    "oxlint-tsgolint": "^7.0.2007",
-    "typescript": "~6.0.3",
-    "wrangler": "^4.161.0"
-  },
-  "lint-staged": {
-    "*.{js,jsx,ts,tsx}": [
-      "oxlint",
-      "oxfmt"
-    ]
-  },
-  "expo": {
-    "doctor": {
-      "reactNativeDirectoryCheck": {
-        "exclude": [],
-        "listUnknownPackages": false
-      }
-    }
-  },
-  "trustedDependencies": [
-    "react-native-enriched-markdown"
-  ]
+	"name": "impulse",
+	"version": "1.0.0",
+	"private": true,
+	"main": "expo-router/entry",
+	"scripts": {
+		"dev": "APP_VARIANT=development expo start",
+		"dev:tunnel": "APP_VARIANT=development EXPO_TUNNEL_SUBDOMAIN='sussy-baka-jnlghmz-8081' expo start --tunnel",
+		"android": "APP_VARIANT=development expo start --android",
+		"web": "expo start --web",
+		"build:web": "node scripts/write-assetlinks.mjs && expo export -p web",
+		"lint": "oxlint",
+		"fmt": "oxfmt",
+		"fmt:check": "oxfmt --check",
+		"typecheck": "tsc --noEmit",
+		"prepare": "husky"
+	},
+	"dependencies": {
+		"@expo-google-fonts/anton": "^0.4.2",
+		"@expo-google-fonts/courier-prime": "^0.4.1",
+		"@expo-google-fonts/jetbrains-mono": "^0.4.1",
+		"@hugeicons/core-free-icons": "^4.4.0",
+		"@react-native-async-storage/async-storage": "2.2.0",
+		"@react-native-clipboard/clipboard": "^1.16.3",
+		"@react-native-community/datetimepicker": "9.1.0",
+		"@react-native-masked-view/masked-view": "0.3.2",
+		"@shopify/flash-list": "2.0.2",
+		"@supabase/supabase-js": "^2.119.0",
+		"@tanstack/react-query": "^5.107.1",
+		"expo": "~57.0.34",
+		"expo-build-properties": "~57.0.24",
+		"expo-constants": "57.0.25",
+		"expo-dev-client": "~57.0.22",
+		"expo-file-system": "~57.0.7",
+		"expo-font": "~57.0.4",
+		"expo-haptics": "~57.0.3",
+		"expo-image": "~57.0.5",
+		"expo-image-manipulator": "~57.0.23",
+		"expo-image-picker": "~57.0.22",
+		"expo-linear-gradient": "~57.0.2",
+		"expo-linking": "~57.0.14",
+		"expo-notifications": "~57.0.26",
+		"expo-router": "~57.0.32",
+		"expo-sharing": "~57.0.27",
+		"expo-splash-screen": "~57.0.12",
+		"expo-status-bar": "~57.0.1",
+		"expo-updates": "~57.0.29",
+		"expo-web-browser": "~57.0.3",
+		"katex": "^0.19.1",
+		"lucide-react-native": "^1.72.0",
+		"panelui-native": "^1.4.0",
+		"react": "19.2.3",
+		"react-dom": "19.2.3",
+		"react-native": "0.86.3",
+		"react-native-enriched-markdown": "^1.2.0",
+		"react-native-gesture-handler": "~2.32.0",
+		"react-native-reanimated": "4.5.1",
+		"react-native-safe-area-context": "~5.7.0",
+		"react-native-screens": "~4.26.0",
+		"react-native-svg": "15.15.4",
+		"react-native-url-polyfill": "^4.0.0",
+		"react-native-web": "^0.21.4",
+		"react-native-worklets": "0.10.1",
+		"tailwindcss": "^4.3.5",
+		"uniwind": "^1.13.2",
+		"zod": "^4.6.7",
+		"zustand": "^5.1.0"
+	},
+	"devDependencies": {
+		"@cloudflare/workers-types": "^5.20261113.1",
+		"@commitlint/cli": "^21.2.4",
+		"@commitlint/config-conventional": "^21.2.4",
+		"@types/bun": "1.3.14",
+		"@types/node": "^26.6.6",
+		"@types/react": "~19.2.2",
+		"husky": "^9.1.7",
+		"lint-staged": "^17.6.0",
+		"oxfmt": "^0.74.0",
+		"oxlint": "^1.93.0",
+		"oxlint-tsgolint": "^7.0.2007",
+		"typescript": "~6.0.3",
+		"wrangler": "^4.161.0"
+	},
+	"lint-staged": {
+		"*.{js,jsx,ts,tsx}": [
+			"oxlint",
+			"oxfmt"
+		]
+	},
+	"expo": {
+		"doctor": {
+			"reactNativeDirectoryCheck": {
+				"exclude": [],
+				"listUnknownPackages": false
+			}
+		}
+	},
+	"trustedDependencies": [
+		"react-native-enriched-markdown"
+	]
 }
