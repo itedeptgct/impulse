@@ -191,7 +191,7 @@ export default function SignInScreen() {
 						SIGN IN
 					</Text>
 					<Text className="mt-2 font-mono text-xs leading-relaxed text-muted-foreground">
-						Sign in with your verified GCT student account.
+						Sign in with your verified GCT account.
 					</Text>
 				</View>
 
@@ -213,7 +213,7 @@ export default function SignInScreen() {
 					<View className="gap-5">
 						<NeoInput
 							label="EMAIL ADDRESS"
-							placeholder="student@example.com"
+							placeholder="you@example.com"
 							value={email}
 							onChangeText={(text) => {
 								setEmail(text);
@@ -349,7 +349,7 @@ export default function SignInScreen() {
 
 				<View className="mt-auto flex-row items-center justify-center pt-8">
 					<Text className="font-mono text-xs text-muted-foreground">
-						New student?{" "}
+						New to Impulse?{" "}
 					</Text>
 					<Pressable
 						accessibilityRole="button"
@@ -496,7 +496,7 @@ export default function SignInScreen() {
 
 							<NeoInput
 								label="EMAIL ADDRESS"
-								placeholder="student@example.com"
+								placeholder="you@example.com"
 								value={forgotEmail}
 								onChangeText={(text) => {
 									setForgotEmail(text);

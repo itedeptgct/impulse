@@ -202,7 +202,7 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 								<Text className="text-destructive">.</Text>
 							</Text>
 							<Text className="mt-1 font-mono text-2xs tracking-wider text-muted-foreground uppercase">
-								ITE STUDENT NETWORK
+								ITE DEPARTMENT NETWORK
 							</Text>
 						</View>
 					)}

@@ -287,7 +287,7 @@ export function AdminUserDirectory({
 			});
 			setNowMs(Date.now());
 			toast.success(
-				`Restricted @${restrictTarget.username || "student"} for ${
+				`Restricted @${restrictTarget.username || "member"} for ${
 					restrictDuration === "24h" ? "24 hours" : "7 days"
 				}.`,
 			);
@@ -311,7 +311,7 @@ export function AdminUserDirectory({
 			});
 			setNowMs(Date.now());
 			toast.success(
-				`Lifted restriction for @${liftTarget.username || "student"}.`,
+				`Lifted restriction for @${liftTarget.username || "member"}.`,
 			);
 			setLiftTarget(null);
 			setLiftError(null);
@@ -631,7 +631,7 @@ export function AdminUserDirectory({
 														{u.username
 															?.slice(0, 2)
 															.toUpperCase() ||
-															"ST"}
+															"MB"}
 													</Text>
 												)}
 											</View>
@@ -916,7 +916,7 @@ export function AdminUserDirectory({
 				title="RESTRICT USER"
 				subtitle={
 					restrictTarget
-						? `@${restrictTarget.username || "student"}`
+						? `@${restrictTarget.username || "member"}`
 						: undefined
 				}>
 				<MobileSheet.Body
@@ -1049,7 +1049,7 @@ export function AdminUserDirectory({
 				}}
 				title="Lift User Restriction"
 				type="info"
-				description={`Restore posting privileges for @${liftTarget?.username || "student"}? This action will be recorded in the moderation audit log.`}
+				description={`Restore posting privileges for @${liftTarget?.username || "member"}? This action will be recorded in the moderation audit log.`}
 				actions={[
 					{
 						label: liftRestrictionMutation.isPending

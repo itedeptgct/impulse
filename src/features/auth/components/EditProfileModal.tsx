@@ -212,7 +212,7 @@ export function EditProfileModal({
 	};
 
 	const isInstructor = profile?.account_type === "instructor";
-	const initials = (displayName || profile?.username || "ST")
+	const initials = (displayName || profile?.username || "MB")
 		.slice(0, 2)
 		.toUpperCase();
 	const academicPreview = formatAcademicLabel({

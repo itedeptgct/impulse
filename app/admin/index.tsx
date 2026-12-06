@@ -520,8 +520,8 @@ export default function AdminScreen() {
 								</Text>
 								<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
 									{isHouseMod
-										? "Review student appeals for moderation actions within your house."
-										: "Review student appeals, uphold decisions, or lift active restrictions."}
+										? "Review member appeals for moderation actions within your house."
+										: "Review member appeals, uphold decisions, or lift active restrictions."}
 								</Text>
 							</View>
 							<AdminAppealsQueue />
@@ -554,7 +554,7 @@ export default function AdminScreen() {
 									Post Management
 								</Text>
 								<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
-									Inspect, edit, and moderate student posts
+									Inspect, edit, and moderate member posts
 									across public and house feeds.
 								</Text>
 							</View>
@@ -585,7 +585,7 @@ export default function AdminScreen() {
 									Platform Metrics & Stats
 								</Text>
 								<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
-									Audit metrics for student identity
+									Audit metrics for member identity
 									verifications and campus network accounts.
 								</Text>
 							</View>
@@ -604,8 +604,8 @@ export default function AdminScreen() {
 								</Text>
 								<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
 									{isAdmin
-										? "Search registered student profiles, manage restrictions, and adjust administrator access privileges."
-										: "Search registered student profiles and manage temporary posting restrictions."}
+										? "Search registered member profiles, manage restrictions, and adjust administrator access privileges."
+										: "Search registered member profiles and manage temporary posting restrictions."}
 								</Text>
 							</View>
 							<AdminUserDirectory

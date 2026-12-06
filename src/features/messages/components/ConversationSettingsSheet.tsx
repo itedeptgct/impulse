@@ -521,7 +521,7 @@ export function ConversationSettingsSheet({
 								onChangeText={(text) =>
 									void handleSearchUsers(text)
 								}
-								placeholder="Search students by name or @handle..."
+								placeholder="Search members by name or @handle..."
 								placeholderTextColor="rgba(0, 0, 0, 0.45)"
 								autoFocus
 								autoCapitalize="none"
@@ -558,7 +558,7 @@ export function ConversationSettingsSheet({
 								<View className="border-2 border-border bg-card px-4 py-6">
 									<Text className="text-center font-mono text-xs text-muted-foreground">
 										{memberQuery.trim()
-											? "No matching students found."
+											? "No matching members found."
 											: "Search by display name or @handle to add members."}
 									</Text>
 								</View>

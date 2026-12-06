@@ -35,7 +35,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
 			title: "02 // ACADEMIC INTEGRITY & USER CONDUCT",
 			clauses: [
 				"Impulse is not a place to cheat, impersonate, harass, scam, or sabotage other members. Do not use the app to:",
-				"- submit or request work meant to be passed off as your own;\n- leak exams, private class material, answer keys, or another student's work;\n- bully, threaten, target, or expose another person;\n- spam, manipulate votes, scrape the app, or create fake accounts;\n- try to break into accounts, houses, or systems;\n- post private information without permission; or\n- evade a restriction, moderation action, or account suspension.",
+				"- submit or request work meant to be passed off as your own;\n- leak exams, private class material, answer keys, or another member's work;\n- bully, threaten, target, or expose another person;\n- spam, manipulate votes, scrape the app, or create fake accounts;\n- try to break into accounts, houses, or systems;\n- post private information without permission; or\n- evade a restriction, moderation action, or account suspension.",
 				"Use your judgment. If something would get someone in trouble at school or put another member at risk, do not post it.",
 			],
 		},
@@ -84,7 +84,7 @@ export const PRIVACY_POLICY: LegalDocument = {
 	lastUpdated: "NOVEMBER 2026",
 	version: "v1.0",
 	subtitle:
-		"TELEMETRY DISCLOSURE, STUDENT DATA PRIVACY, AND RECORD RETENTION STANDARDS.",
+		"TELEMETRY DISCLOSURE, MEMBER DATA PRIVACY, AND RECORD RETENTION STANDARDS.",
 	sections: [
 		{
 			id: "01",

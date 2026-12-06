@@ -48,7 +48,7 @@ export function AdminHeader({
 							variant="outline"
 							className="size-9 px-0"
 							onPress={() => router.replace("/(tabs)")}
-							accessibilityLabel="Return to Student Portal">
+							accessibilityLabel="Return to Campus Feed">
 							<ArrowLeft
 								size={16}
 								color="#000000"

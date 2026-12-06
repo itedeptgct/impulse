@@ -113,6 +113,11 @@ export default function FeedScreen() {
 		verification?.status !== "approved",
 	);
 	const isVerificationRejected = verification?.status === "rejected";
+	const isFacultyVerification =
+		verification?.requested_account_type === "instructor";
+	const verificationIdLabel = isFacultyVerification
+		? "Faculty ID"
+		: "Student ID";
 
 	const targetHouse = (profileGuild ?? currentHouse ?? undefined) as
 		| GuildId
@@ -404,9 +409,9 @@ export default function FeedScreen() {
 								<Text className="mt-0.5 font-mono text-2xs leading-relaxed text-muted-foreground">
 									{isVerificationRejected
 										? verification?.rejection_reason?.trim()
-											? `${verification.rejection_reason.trim()} Tap to resubmit your student ID.`
-											: "Your student ID was rejected. Tap to resubmit in Profile."
-										: "Your student ID is under review. House features will unlock once approved — we'll email you when it's ready."}
+											? `${verification.rejection_reason.trim()} Tap to resubmit your ${verificationIdLabel}.`
+											: `Your ${verificationIdLabel} was rejected. Tap to resubmit in Profile.`
+										: `Your ${verificationIdLabel} is under review. House features will unlock once approved — we'll email you when it's ready.`}
 								</Text>
 							</Pressable>
 							<Pressable

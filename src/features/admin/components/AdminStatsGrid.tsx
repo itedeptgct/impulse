@@ -347,7 +347,7 @@ export function AdminStatsGrid({
 								<Text
 									numberOfLines={1}
 									className="mt-1 font-mono text-2xs text-muted-foreground">
-									Verified students
+									Verified members
 								</Text>
 							</View>
 
@@ -486,7 +486,7 @@ export function AdminStatsGrid({
 									<Text
 										numberOfLines={1}
 										className="mt-1 font-mono text-2xs text-muted-foreground">
-										Verified students
+										Verified members
 									</Text>
 								</View>
 

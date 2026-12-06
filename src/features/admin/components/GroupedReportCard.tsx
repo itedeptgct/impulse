@@ -496,7 +496,7 @@ export function GroupedReportCard({
 											<Text className="font-bold text-foreground">
 												@
 												{primaryReport.reporter
-													?.username || "student"}
+													?.username || "member"}
 											</Text>
 										</Text>
 									</View>
@@ -583,7 +583,7 @@ export function GroupedReportCard({
 																@
 																{report.reporter
 																	?.username ||
-																	"student"}
+																	"member"}
 															</Text>
 															<View
 																className={`border border-border px-1.5 py-0.5 ${reasonMeta.containerClass}`}>

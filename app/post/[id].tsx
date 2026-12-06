@@ -420,9 +420,9 @@ export default function PostDetailScreen() {
 		const author = {
 			id: user.id,
 			username:
-				profile?.username || user.email?.split("@")[0] || "Student",
+				profile?.username || user.email?.split("@")[0] || "member",
 			display_name:
-				profile?.display_name || profile?.username || "Student",
+				profile?.display_name || profile?.username || "Member",
 			avatar_url: profile?.avatar_url || null,
 			email: profile?.email || user.email,
 			role: profile?.role || "user",
@@ -746,9 +746,9 @@ export default function PostDetailScreen() {
 	}
 
 	const authorDisplayName =
-		post?.author?.display_name || post?.author?.username || "Student";
+		post?.author?.display_name || post?.author?.username || "Member";
 	const authorUsername = (post?.author?.username || "anon").toUpperCase();
-	const authorInitials = (authorDisplayName || "ST")
+	const authorInitials = (authorDisplayName || "MB")
 		.slice(0, 2)
 		.toUpperCase();
 	const isUpvoted = post?.user_vote === 1;
@@ -1227,7 +1227,7 @@ export default function PostDetailScreen() {
 											? "[deleted]"
 											: comment.author?.display_name ||
 												comment.author?.username ||
-												"Student";
+												"Member";
 										const cInitials = cDisplayName
 											.slice(0, 2)
 											.toUpperCase();
@@ -1580,7 +1580,7 @@ export default function PostDetailScreen() {
 																						comment
 																							.author
 																							?.username ||
-																						"student",
+																						"member",
 																				},
 																			);
 																		}}
@@ -1899,7 +1899,7 @@ export default function PostDetailScreen() {
 						title="Post Controls"
 						subtitle={
 							isAdminModAction
-								? `Moderation for @${post.author?.username || "student"}'s post`
+								? `Moderation for @${post.author?.username || "member"}'s post`
 								: "Update or report this post."
 						}>
 						<View className="gap-2.5 pb-4">
@@ -2054,7 +2054,7 @@ export default function PostDetailScreen() {
 				guild={post?.guild || commentToReport?.author?.guild}
 				targetTitle={
 					commentToReport
-						? `@${commentToReport.author?.username || "student"}: "${commentToReport.content.slice(0, 60)}"`
+						? `@${commentToReport.author?.username || "member"}: "${commentToReport.content.slice(0, 60)}"`
 						: undefined
 				}
 			/>

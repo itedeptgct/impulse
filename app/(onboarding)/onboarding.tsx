@@ -80,7 +80,7 @@ export default function OnboardingScreen() {
 						</Text>
 
 						<Text className="mt-2 text-center font-display text-base tracking-widest text-muted-foreground uppercase">
-							THE ITE DEPARTMENT STUDENT NETWORK
+							THE ITE DEPARTMENT NETWORK
 						</Text>
 					</View>
 				</GestureDetector>

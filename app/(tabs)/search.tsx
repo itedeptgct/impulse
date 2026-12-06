@@ -430,7 +430,7 @@ export default function SearchScreen() {
 			if (item.type === "user") {
 				const usr = item.user;
 				const uName = usr.display_name || usr.username || "User";
-				const uInitials = (uName || "S").slice(0, 2).toUpperCase();
+				const uInitials = (uName || "MB").slice(0, 2).toUpperCase();
 				const academicText = [
 					usr.course,
 					formatYearLevel(usr.year_level, "long"),

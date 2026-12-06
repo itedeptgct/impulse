@@ -98,8 +98,8 @@ function formatShortDate(isoString?: string | null): string | null {
 }
 
 function getInitials(username?: string | null, displayName?: string | null) {
-	const raw = (username || displayName || "ST").trim();
-	return raw.slice(0, 2).toUpperCase() || "ST";
+	const raw = (username || displayName || "MB").trim();
+	return raw.slice(0, 2).toUpperCase() || "MB";
 }
 
 function SectionHeading({
@@ -407,7 +407,7 @@ function CommentThreadRow({
 	badgeLabel?: string;
 	highlighted?: boolean;
 }) {
-	const authorName = comment.author?.username || "student";
+	const authorName = comment.author?.username || "member";
 	const isDeleted = Boolean(comment.is_deleted);
 
 	return (
@@ -516,7 +516,7 @@ function DiscussionSection({
 									<Text className="font-bold text-3xs tracking-wider text-muted-foreground uppercase">
 										PARENT POST · @
 										{targetPost.author?.username ||
-											"student"}
+											"member"}
 									</Text>
 									<Text className="font-mono text-2xs text-muted-foreground uppercase tabular-nums">
 										{formatRelativeTime(

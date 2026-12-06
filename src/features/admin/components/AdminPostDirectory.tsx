@@ -556,7 +556,7 @@ export function AdminPostDirectory() {
 							const authorName =
 								post.author?.display_name ||
 								post.author?.username ||
-								"Student";
+								"Member";
 							const canManage = canManagePost(
 								post,
 								userId,
@@ -743,7 +743,7 @@ export function AdminPostDirectory() {
 													className="font-mono text-2xs text-muted-foreground">
 													@
 													{post.author?.username ||
-														"student"}
+														"member"}
 												</Text>
 											</Pressable>
 
@@ -924,7 +924,7 @@ export function AdminPostDirectory() {
 				}}
 				title="Delete Post"
 				type="error"
-				description={`Are you sure you want to permanently delete "${deletingPost?.title || "this post"}" by @${deletingPost?.author?.username || "student"}?`}
+				description={`Are you sure you want to permanently delete "${deletingPost?.title || "this post"}" by @${deletingPost?.author?.username || "member"}?`}
 				actions={[
 					{
 						label: "Delete Permanently",

@@ -462,8 +462,8 @@ export async function fetchUserProfile(
 	if (localGuild) {
 		return {
 			id: userId,
-			username: "student",
-			display_name: "Student",
+			username: "member",
+			display_name: "Member",
 			email: privateEmail || "",
 			first_name: privateFirstName,
 			last_name: privateLastName,
@@ -499,8 +499,8 @@ export async function updateUserProfile(
 ): Promise<Profile> {
 	const current = (await fetchUserProfile(userId)) || {
 		id: userId,
-		username: updates.username || "student",
-		display_name: updates.display_name || "Student",
+		username: updates.username || "member",
+		display_name: updates.display_name || "Member",
 		email: updates.email || "",
 		role: "user" as const,
 		created_at: new Date().toISOString(),
@@ -514,7 +514,7 @@ export async function updateUserProfile(
 			updates.display_name ||
 			current.display_name ||
 			current.username ||
-			"Student",
+			"Member",
 		updated_at: new Date().toISOString(),
 	};
 

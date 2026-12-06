@@ -138,7 +138,7 @@ export default function NewConversationModal() {
 					<Text className="mt-1 font-mono text-2xs text-muted-foreground">
 						{mode === "direct"
 							? "Start a 1-on-1 conversation"
-							: "Create a group chat with classmates"}
+							: "Create a group chat with members"}
 					</Text>
 				</View>
 				<Pressable
@@ -260,7 +260,7 @@ export default function NewConversationModal() {
 					<TextInput
 						value={query}
 						onChangeText={setQuery}
-						placeholder="Search students by name or @handle..."
+						placeholder="Search people by name or @handle..."
 						placeholderTextColor="rgba(0, 0, 0, 0.45)"
 						autoCapitalize="none"
 						autoCorrect={false}
@@ -305,8 +305,8 @@ export default function NewConversationModal() {
 							<View className="border-2 border-border bg-card px-5 py-4 shadow-neo-xs">
 								<Text className="text-center font-bold text-xs tracking-wider text-foreground uppercase">
 									{query.trim()
-										? `NO STUDENTS MATCHING "${query.trim()}"`
-										: "FIND A CLASSMATE"}
+										? `NO PEOPLE MATCHING "${query.trim()}"`
+										: "FIND PEOPLE"}
 								</Text>
 								<Text className="mt-1 text-center font-mono text-2xs text-muted-foreground">
 									{query.trim()

@@ -262,7 +262,7 @@ export function AdminEditUserModal({
 						keyboardShouldPersistTaps="handled"
 						className="flex-1 px-4 pt-4">
 						<View className="mx-auto w-full max-w-xl gap-5">
-							{/* Student Identity Card */}
+							{/* Member Identity Card */}
 							<View className="border-2 border-border bg-card p-4 shadow-neo-sm">
 								<View className="flex-row items-center gap-3.5">
 									<View className="size-13 shrink-0 items-center justify-center overflow-hidden border-2 border-border bg-surface">
@@ -282,7 +282,7 @@ export function AdminEditUserModal({
 											<Text className="font-bold text-sm text-foreground">
 												{user.username
 													?.slice(0, 2)
-													.toUpperCase() || "ST"}
+													.toUpperCase() || "MB"}
 											</Text>
 										)}
 									</View>

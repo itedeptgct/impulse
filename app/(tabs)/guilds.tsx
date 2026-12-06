@@ -86,6 +86,11 @@ export default function GuildsScreen() {
 	const isPending =
 		profile?.role !== "admin" &&
 		(verification?.status === "pending" || !verification);
+	const isFacultyVerification =
+		verification?.requested_account_type === "instructor";
+	const verificationIdLabel = isFacultyVerification
+		? "Faculty ID"
+		: "Student ID";
 
 	const handleJoinGuild = async (guild: GuildInfo) => {
 		if (!user?.id) return;
@@ -105,7 +110,7 @@ export default function GuildsScreen() {
 
 		if (isPending) {
 			setErrorAlert(
-				"House affiliation restricted: Your student identification is currently pending verification. House selection will be unlocked once your account is approved by an administrator.",
+				`House affiliation restricted: Your ${verificationIdLabel} is currently pending verification. House selection will be unlocked once your account is approved by an administrator.`,
 			);
 			return;
 		}
@@ -217,8 +222,9 @@ export default function GuildsScreen() {
 							VERIFICATION PENDING
 						</Text>
 						<Text className="font-mono text-2xs text-foreground/80 uppercase">
-							House affiliation is locked while your student ID is
-							pending administrative review.
+							House affiliation is locked while your{" "}
+							{verificationIdLabel} is pending administrative
+							review.
 						</Text>
 					</View>
 				</View>

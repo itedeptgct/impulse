@@ -37,8 +37,8 @@ export function InboxEmptyState({
 		: activeFilter === "unread"
 			? "You have no unread conversations right now."
 			: activeFilter === "groups"
-				? "Create a group chat to coordinate with classmates or project teams."
-				: "Message any verified student directly or start a group chat.";
+				? "Create a group chat to coordinate with members or project teams."
+				: "Message any verified member directly or start a group chat.";
 
 	return (
 		<View className="flex-1 items-center justify-center px-6 py-14">

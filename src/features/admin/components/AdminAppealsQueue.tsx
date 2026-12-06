@@ -381,7 +381,7 @@ export function AdminAppealsQueue() {
 								appeal.action?.guild ??
 								null;
 							const appellantHandle =
-								appeal.appellant?.username || "student";
+								appeal.appellant?.username || "member";
 							const reviewerHandle =
 								appeal.reviewer?.username || "staff";
 
@@ -605,7 +605,7 @@ export function AdminAppealsQueue() {
 				}
 				subtitle={
 					reviewTarget
-						? `@${reviewTarget.appeal.appellant?.username || "student"} · ${
+						? `@${reviewTarget.appeal.appellant?.username || "member"} · ${
 								reviewTarget.appeal.action
 									? ACTION_BADGE_CONFIG[
 											reviewTarget.appeal.action.action
@@ -631,7 +631,7 @@ export function AdminAppealsQueue() {
 											? `Approving this appeal will automatically lift @${
 													reviewTarget?.appeal
 														.appellant?.username ||
-													"student"
+													"member"
 												}'s active posting restriction and record a lift_restriction entry in the audit log.`
 											: "Approving this appeal will automatically clear any remaining posting restriction from this action and log a lift_restriction audit entry."}
 									</Text>

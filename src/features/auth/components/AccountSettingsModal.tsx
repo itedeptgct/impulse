@@ -451,8 +451,7 @@ export function AccountSettingsModal({
 												</Text>
 											</View>
 											<Text className="font-bold text-xs text-foreground">
-												@
-												{profile?.username || "student"}
+												@{profile?.username || "member"}
 											</Text>
 										</View>
 

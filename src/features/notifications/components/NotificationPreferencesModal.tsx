@@ -58,7 +58,7 @@ const CATEGORY_ROWS: CategoryRowConfig[] = [
 	{
 		key: "mentions_enabled",
 		label: "@Mentions",
-		description: "When another student mentions your @username.",
+		description: "When another member mentions your @username.",
 		icon: AtSign,
 	},
 	{
