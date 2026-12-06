@@ -1,5 +1,11 @@
+import { VerificationSyncErrorView } from "@auth/components/VerificationSyncErrorView";
 import { useAuthStore } from "@auth/store";
 import { isAuthCallbackUrl } from "@auth/utils/callback-url";
+import {
+	getPostAuthRoute,
+	isRouteAllowedWhileUnverified,
+	resolveVerificationAccess,
+} from "@auth/utils/verification-gate";
 import { Anton_400Regular } from "@expo-google-fonts/anton";
 import {
 	CourierPrime_400Regular,
@@ -20,12 +26,18 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import * as Linking from "expo-linking";
 import * as Notifications from "expo-notifications";
-import { router, Stack } from "expo-router";
+import { router, Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { AlertTriangle } from "lucide-react-native";
 import { PanelUIProvider } from "panelui-native";
 import { useEffect, useRef } from "react";
-import { ActivityIndicator, Platform, Text, View } from "react-native";
+import {
+	ActivityIndicator,
+	Platform,
+	StyleSheet,
+	Text,
+	View,
+} from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Uniwind } from "uniwind";
@@ -41,6 +53,8 @@ import {
 	setupNotificationResponseListener,
 	setupPushTokenRefreshListener,
 } from "@/features/notifications";
+import { WorkspaceTourProvider } from "@/features/onboarding/components/WorkspaceTourProvider";
+import { useOnboardingStore } from "@/features/onboarding/store";
 import { PostComposerModal } from "@/features/posts/components/PostComposerModal";
 import { invalidateFeedCaches } from "@/features/posts/queries";
 import { useComposerStore } from "@/features/posts/store";
@@ -64,7 +78,26 @@ function NotificationRealtimeSync({ userId }: { userId?: string | null }) {
 export default function RootLayout() {
 	const user = useAuthStore((state) => state.user);
 	const session = useAuthStore((state) => state.session);
+	const isLoading = useAuthStore((state) => state.isLoading);
+	const loadedUserId = useAuthStore((state) => state.loadedUserId);
+	const syncError = useAuthStore((state) => state.syncError);
+	const profile = useAuthStore((state) => state.profile);
+	const verification = useAuthStore((state) => state.verification);
+	const isPasswordRecovery = useAuthStore(
+		(state) => state.isPasswordRecovery,
+	);
+	const pathname = usePathname();
 	const userId = user?.id;
+
+	const accessState = resolveVerificationAccess({
+		session,
+		isLoading,
+		loadedUserId,
+		syncError,
+		profile,
+		verification,
+	});
+	const isApproved = accessState === "approved";
 	const isComposerOpen = useComposerStore((state) => state.isOpen);
 	const composerInitialTray = useComposerStore((state) => state.initialTray);
 	const closeComposer = useComposerStore((state) => state.closeComposer);
@@ -85,7 +118,20 @@ export default function RootLayout() {
 	);
 	const lastHandledResponseIdRef = useRef<string | null>(null);
 
-	useGlobalPresence();
+	useGlobalPresence(isApproved);
+
+	useEffect(() => {
+		if (!userId) {
+			useOnboardingStore.getState().reset();
+		}
+	}, [userId]);
+
+	useEffect(() => {
+		if (isPasswordRecovery || !session) return;
+		if (accessState !== "pending" && accessState !== "rejected") return;
+		if (isRouteAllowedWhileUnverified(pathname)) return;
+		router.replace(getPostAuthRoute(accessState));
+	}, [accessState, isPasswordRecovery, pathname, session]);
 
 	useEffect(() => {
 		const captureCallbackUrl = (incomingUrl: string | null | undefined) => {
@@ -107,13 +153,13 @@ export default function RootLayout() {
 	}, []);
 
 	useEffect(() => {
-		if (!userId) return;
+		if (!userId || !isApproved) return;
 		void registerForPushNotificationsAsync(userId);
 		return setupPushTokenRefreshListener(userId);
-	}, [userId]);
+	}, [userId, isApproved]);
 
 	useEffect(() => {
-		if (!userId || Platform.OS === "web") return;
+		if (!userId || !isApproved || Platform.OS === "web") return;
 
 		let isMounted = true;
 		void Notifications.getLastNotificationResponseAsync().then(
@@ -141,9 +187,10 @@ export default function RootLayout() {
 		return () => {
 			isMounted = false;
 		};
-	}, [userId]);
+	}, [userId, isApproved]);
 
 	useEffect(() => {
+		if (!isApproved) return;
 		return setupNotificationResponseListener((path, response) => {
 			const responseId = response?.notification?.request?.identifier;
 			if (responseId && lastHandledResponseIdRef.current === responseId) {
@@ -154,7 +201,7 @@ export default function RootLayout() {
 			}
 			router.push(path as never);
 		});
-	}, []);
+	}, [isApproved]);
 
 	useEffect(() => {
 		if (sessionExpiredMessage) {
@@ -247,63 +294,89 @@ export default function RootLayout() {
 		);
 	}
 
+	const showUnverifiedVeil =
+		Boolean(session) &&
+		!isPasswordRecovery &&
+		!isRouteAllowedWhileUnverified(pathname) &&
+		!isApproved;
+
 	return (
 		<GestureHandlerRootView style={{ flex: 1, backgroundColor: "#faf9f5" }}>
 			<StatusBar style="dark" />
 			<SafeAreaProvider>
 				<PanelUIProvider>
 					<QueryClientProvider client={queryClient}>
-						<NotificationRealtimeSync userId={user?.id} />
-						<WebAppShell>
-							<Stack
-								screenOptions={{
-									headerShown: false,
-									contentStyle: {
-										backgroundColor: "#faf9f5",
-									},
-								}}>
-								<Stack.Screen
-									name="(tabs)"
-									options={{ headerShown: false }}
-								/>
-								<Stack.Screen
-									name="post/[id]"
-									options={{ headerShown: false }}
-								/>
-								<Stack.Screen
-									name="u/[username]"
-									options={{ headerShown: false }}
-								/>
-								<Stack.Screen
-									name="legal/terms"
-									options={{ headerShown: false }}
-								/>
-								<Stack.Screen
-									name="legal/privacy"
-									options={{ headerShown: false }}
-								/>
-								<Stack.Screen
-									name="developers"
-									options={{ headerShown: false }}
-								/>
-								<Stack.Screen
-									name="settings"
-									options={{ headerShown: false }}
-								/>
-								<Stack.Screen
-									name="messages/[id]"
-									options={{ headerShown: false }}
-								/>
-								<Stack.Screen
-									name="messages/new"
-									options={{
-										presentation: "modal",
+						<NotificationRealtimeSync
+							userId={isApproved ? user?.id : null}
+						/>
+						<WorkspaceTourProvider>
+							<WebAppShell>
+								<Stack
+									screenOptions={{
 										headerShown: false,
-									}}
-								/>
-							</Stack>
-						</WebAppShell>
-						{session ? (
+										contentStyle: {
+											backgroundColor: "#faf9f5",
+										},
+									}}>
+									<Stack.Screen
+										name="(tabs)"
+										options={{ headerShown: false }}
+									/>
+									<Stack.Screen
+										name="post/[id]"
+										options={{ headerShown: false }}
+									/>
+									<Stack.Screen
+										name="u/[username]"
+										options={{ headerShown: false }}
+									/>
+									<Stack.Screen
+										name="legal/terms"
+										options={{ headerShown: false }}
+									/>
+									<Stack.Screen
+										name="legal/privacy"
+										options={{ headerShown: false }}
+									/>
+									<Stack.Screen
+										name="developers"
+										options={{ headerShown: false }}
+									/>
+									<Stack.Screen
+										name="settings"
+										options={{ headerShown: false }}
+									/>
+									<Stack.Screen
+										name="messages/[id]"
+										options={{ headerShown: false }}
+									/>
+									<Stack.Screen
+										name="messages/new"
+										options={{
+											presentation: "modal",
+											headerShown: false,
+										}}
+									/>
+								</Stack>
+							</WebAppShell>
+						</WorkspaceTourProvider>
+						{showUnverifiedVeil ? (
+							<View
+								style={StyleSheet.absoluteFill}
+								className="z-50 bg-background">
+								{accessState === "sync_error" ? (
+									<VerificationSyncErrorView />
+								) : (
+									<View className="flex-1 items-center justify-center bg-background">
+										<ActivityIndicator
+											color="#000000"
+											size="large"
+										/>
+									</View>
+								)}
+							</View>
+						) : null}
+						{session && isApproved ? (
 							<>
 								<PostComposerModal
 									visible={isComposerOpen}

@@ -1,6 +1,5 @@
 import {
 	createIdVerification,
-	signOut,
 	updatePrivateProfileNames,
 	uploadIdDocument,
 } from "@auth/api";
@@ -392,30 +391,28 @@ export default function SignUpScreen() {
 				);
 			}
 
-			const isAutoDecided =
-				createdVerification?.status === "approved" ||
-				createdVerification?.status === "rejected";
+			const authStore = useAuthStore.getState();
+			const resolvedSession =
+				activeSession ??
+				authStore.session ??
+				(await supabase.auth.getSession()).data.session;
 
-			if (isAutoDecided && currentUserId && createdVerification) {
-				const authStore = useAuthStore.getState();
-				const resolvedSession =
-					activeSession ??
-					authStore.session ??
-					(await supabase.auth.getSession()).data.session;
+			if (resolvedSession && currentUserId && createdVerification) {
+				authStore.setSession(resolvedSession);
+				authStore.setVerification(createdVerification);
+				await authStore.syncUserData(currentUserId, true);
 
-				if (resolvedSession) {
-					authStore.setSession(resolvedSession);
-					authStore.setVerification(createdVerification);
-					await authStore.syncUserData(currentUserId, true);
+				if (createdVerification.status === "approved") {
 					router.replace("/(tabs)");
 					return;
 				}
+				if (createdVerification.status === "rejected") {
+					router.replace("/(auth)/verification-rejected");
+					return;
+				}
+				router.replace("/(auth)/verification-pending");
+				return;
 			}
-
-			try {
-				await signOut();
-				useAuthStore.getState().clearSession();
-			} catch {}
 
 			setStep("pending_approval");
 		} catch (err: unknown) {

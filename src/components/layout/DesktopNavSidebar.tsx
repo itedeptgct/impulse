@@ -12,6 +12,7 @@ import {
 	Shield,
 	Terminal,
 } from "lucide-react-native";
+import { Tour } from "panelui-native";
 import React from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
@@ -109,8 +110,8 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 		},
 		{
 			key: "guilds",
-			label: "HOUSES",
-			a11yLabel: "Houses",
+			label: "HOUSE",
+			a11yLabel: "House",
 			href: "/(tabs)/guilds",
 			icon: Building2,
 			active: isGuildsActive,
@@ -232,7 +233,7 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 				{navItems.map((item) => {
 					const Icon = item.icon;
 					const badge = item.badgeCount ?? 0;
-					return (
+					const navButton = (
 						<Pressable
 							key={item.key}
 							accessibilityRole="link"
@@ -296,24 +297,64 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 							) : null}
 						</Pressable>
 					);
+
+					if (item.key === "guilds") {
+						return (
+							<Tour.Step
+								key={item.key}
+								order={2}
+								title="YOUR HOUSE"
+								description="Take the sorting quiz to join Octagram, Chameleon, or Blue Jays and unlock your House badge.">
+								{navButton}
+							</Tour.Step>
+						);
+					}
+					if (item.key === "dispatch") {
+						return (
+							<Tour.Step
+								key={item.key}
+								order={3}
+								title="OFFICIAL DISPATCH"
+								description="Read official ITE department announcements, deadlines, and campus events.">
+								{navButton}
+							</Tour.Step>
+						);
+					}
+					if (item.key === "messages") {
+						return (
+							<Tour.Step
+								key={item.key}
+								order={4}
+								title="DIRECT & GROUP MESSAGES"
+								description="Chat 1-on-1 or spin up project group threads with classmates and faculty.">
+								{navButton}
+							</Tour.Step>
+						);
+					}
+					return navButton;
 				})}
 
 				{/* Compose Action */}
 				<View className="mt-3 gap-2.5 border-t-2 border-border/15 pt-4">
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Create new post"
-						onPress={() => openComposer()}
-						className={`cursor-pointer flex-row items-center justify-center gap-2 border-2 border-border bg-neo-green shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${
-							compact ? "h-12" : "h-11 px-4"
-						}`}>
-						<Plus size={17} color="#000000" strokeWidth={3} />
-						{!compact ? (
-							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-								NEW POST
-							</Text>
-						) : null}
-					</Pressable>
+					<Tour.Step
+						order={1}
+						title="CREATE A POST"
+						description="Share code snippets, ask questions, or post campus updates with Markdown.">
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Create new post"
+							onPress={() => openComposer()}
+							className={`cursor-pointer flex-row items-center justify-center gap-2 border-2 border-border bg-neo-green shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${
+								compact ? "h-12" : "h-11 px-4"
+							}`}>
+							<Plus size={17} color="#000000" strokeWidth={3} />
+							{!compact ? (
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									NEW POST
+								</Text>
+							) : null}
+						</Pressable>
+					</Tour.Step>
 
 					{canAuthorDispatch ? (
 						<Pressable
@@ -347,71 +388,27 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 			</ScrollView>
 
 			{/* Operator Footer */}
-			<View
-				className={`border-t-2 border-border bg-background ${
-					compact ? "items-center gap-2 p-2.5" : "p-3.5"
-				}`}>
-				{compact ? (
-					<>
-						<Pressable
-							accessibilityRole="button"
-							accessibilityLabel="Open your profile"
-							accessibilityState={{ selected: isProfileActive }}
-							onPress={() => router.navigate("/(tabs)/profile")}
-							className={`size-11 cursor-pointer items-center justify-center overflow-hidden border-2 border-border shadow-neo-xs hover:opacity-90 active:translate-x-px active:translate-y-px active:shadow-none ${
-								isProfileActive ? "bg-neo-green" : "bg-primary"
-							}`}>
-							{profile?.avatar_url?.startsWith("http") ? (
-								<ExpoImage
-									source={{ uri: profile.avatar_url }}
-									style={{ width: "100%", height: "100%" }}
-									contentFit="cover"
-								/>
-							) : (
-								<Text
-									className={`font-bold text-xs ${
-										isProfileActive
-											? "text-foreground"
-											: "text-primary-foreground"
-									}`}>
-									{initials}
-								</Text>
-							)}
-						</Pressable>
-						<Pressable
-							accessibilityRole="button"
-							accessibilityLabel="Account and settings"
-							accessibilityState={{ selected: isSettingsActive }}
-							onPress={handleOpenSettings}
-							className={`size-11 cursor-pointer items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none ${
-								isSettingsActive
-									? "bg-primary"
-									: "bg-surface hover:bg-secondary"
-							}`}>
-							<Settings
-								size={16}
-								color={isSettingsActive ? "#FAF9F5" : "#000000"}
-								strokeWidth={2.4}
-							/>
-						</Pressable>
-					</>
-				) : (
-					<View className="flex-row items-stretch border-2 border-border bg-surface shadow-neo-xs">
-						<Pressable
-							accessibilityRole="button"
-							accessibilityLabel="Open your profile"
-							accessibilityState={{ selected: isProfileActive }}
-							onPress={() => router.navigate("/(tabs)/profile")}
-							className={`relative min-w-0 flex-1 cursor-pointer flex-row items-center gap-2.5 p-2 transition-colors ${
-								isProfileActive
-									? "bg-primary"
-									: "hover:bg-secondary active:bg-secondary"
-							}`}>
-							{isProfileActive ? (
-								<View className="absolute inset-y-0 left-0 w-1 bg-neo-green" />
-							) : null}
-							<View
-								className={`size-9 shrink-0 items-center justify-center overflow-hidden border border-border ${
+			<Tour.Step
+				order={5}
+				title="PROFILE & SETTINGS"
+				description="Open your operator dossier, adjust preferences, or replay this tour anytime in Settings."
+				placement="top">
+				<View
+					className={`border-t-2 border-border bg-background ${
+						compact ? "items-center gap-2 p-2.5" : "p-3.5"
+					}`}>
+					{compact ? (
+						<>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Open your profile"
+								accessibilityState={{
+									selected: isProfileActive,
+								}}
+								onPress={() =>
+									router.navigate("/(tabs)/profile")
+								}
+								className={`size-11 cursor-pointer items-center justify-center overflow-hidden border-2 border-border shadow-neo-xs hover:opacity-90 active:translate-x-px active:translate-y-px active:shadow-none ${
 									isProfileActive
 										? "bg-neo-green"
 										: "bg-primary"
@@ -435,80 +432,151 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 										{initials}
 									</Text>
 								)}
-							</View>
-
-							<View className="min-w-0 flex-1">
-								<Text
-									numberOfLines={1}
-									className={`font-bold text-xs ${
+							</Pressable>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Account and settings"
+								accessibilityState={{
+									selected: isSettingsActive,
+								}}
+								onPress={handleOpenSettings}
+								className={`size-11 cursor-pointer items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none ${
+									isSettingsActive
+										? "bg-primary"
+										: "bg-surface hover:bg-secondary"
+								}`}>
+								<Settings
+									size={16}
+									color={
+										isSettingsActive ? "#FAF9F5" : "#000000"
+									}
+									strokeWidth={2.4}
+								/>
+							</Pressable>
+						</>
+					) : (
+						<View className="flex-row items-stretch border-2 border-border bg-surface shadow-neo-xs">
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Open your profile"
+								accessibilityState={{
+									selected: isProfileActive,
+								}}
+								onPress={() =>
+									router.navigate("/(tabs)/profile")
+								}
+								className={`relative min-w-0 flex-1 cursor-pointer flex-row items-center gap-2.5 p-2 transition-colors ${
+									isProfileActive
+										? "bg-primary"
+										: "hover:bg-secondary active:bg-secondary"
+								}`}>
+								{isProfileActive ? (
+									<View className="absolute inset-y-0 left-0 w-1 bg-neo-green" />
+								) : null}
+								<View
+									className={`size-9 shrink-0 items-center justify-center overflow-hidden border border-border ${
 										isProfileActive
-											? "text-primary-foreground"
-											: "text-foreground"
+											? "bg-neo-green"
+											: "bg-primary"
 									}`}>
-									{displayName}
-								</Text>
-								{handle ? (
+									{profile?.avatar_url?.startsWith("http") ? (
+										<ExpoImage
+											source={{ uri: profile.avatar_url }}
+											style={{
+												width: "100%",
+												height: "100%",
+											}}
+											contentFit="cover"
+										/>
+									) : (
+										<Text
+											className={`font-bold text-xs ${
+												isProfileActive
+													? "text-foreground"
+													: "text-primary-foreground"
+											}`}>
+											{initials}
+										</Text>
+									)}
+								</View>
+
+								<View className="min-w-0 flex-1">
 									<Text
 										numberOfLines={1}
-										className={`font-mono text-2xs ${
+										className={`font-bold text-xs ${
 											isProfileActive
-												? "text-primary-foreground/75"
-												: "text-muted-foreground"
+												? "text-primary-foreground"
+												: "text-foreground"
 										}`}>
-										{handle}
+										{displayName}
 									</Text>
-								) : null}
-							</View>
-						</Pressable>
+									{handle ? (
+										<Text
+											numberOfLines={1}
+											className={`font-mono text-2xs ${
+												isProfileActive
+													? "text-primary-foreground/75"
+													: "text-muted-foreground"
+											}`}>
+											{handle}
+										</Text>
+									) : null}
+								</View>
+							</Pressable>
 
-						<Pressable
-							accessibilityRole="button"
-							accessibilityLabel="Account and settings"
-							accessibilityState={{ selected: isSettingsActive }}
-							onPress={handleOpenSettings}
-							className={`w-10 shrink-0 cursor-pointer items-center justify-center border-l-2 border-border ${
-								isSettingsActive
-									? "bg-primary"
-									: "bg-card hover:bg-secondary active:bg-secondary"
-							}`}>
-							<Settings
-								size={15}
-								color={isSettingsActive ? "#FAF9F5" : "#000000"}
-								strokeWidth={2.4}
-							/>
-						</Pressable>
-					</View>
-				)}
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Account and settings"
+								accessibilityState={{
+									selected: isSettingsActive,
+								}}
+								onPress={handleOpenSettings}
+								className={`w-10 shrink-0 cursor-pointer items-center justify-center border-l-2 border-border ${
+									isSettingsActive
+										? "bg-primary"
+										: "bg-card hover:bg-secondary active:bg-secondary"
+								}`}>
+								<Settings
+									size={15}
+									color={
+										isSettingsActive ? "#FAF9F5" : "#000000"
+									}
+									strokeWidth={2.4}
+								/>
+							</Pressable>
+						</View>
+					)}
 
-				{!compact ? (
-					<View className="mt-2.5 flex-row flex-wrap items-center gap-x-3 gap-y-1 px-0.5">
-						<Pressable
-							accessibilityRole="link"
-							onPress={() => router.push("/developers")}
-							className="cursor-pointer py-0.5 hover:opacity-75">
-							<Text className="font-mono text-2xs text-muted-foreground uppercase">
-								Credits
-							</Text>
-						</Pressable>
-						<Pressable
-							accessibilityRole="link"
-							onPress={() => router.push("/legal/terms")}
-							className="cursor-pointer py-0.5 hover:opacity-75">
-							<Text className="font-mono text-2xs text-muted-foreground uppercase">
-								Terms
-							</Text>
-						</Pressable>
-						<Pressable
-							accessibilityRole="link"
-							onPress={() => router.push("/legal/privacy")}
-							className="cursor-pointer py-0.5 hover:opacity-75">
-							<Text className="font-mono text-2xs text-muted-foreground uppercase">
-								Privacy
-							</Text>
-						</Pressable>
-					</View>
-				) : null}
-			</View>
+					{!compact ? (
+						<View className="mt-2.5 flex-row flex-wrap items-center gap-x-3 gap-y-1 px-0.5">
+							<Pressable
+								accessibilityRole="link"
+								onPress={() => router.push("/developers")}
+								className="cursor-pointer py-0.5 hover:opacity-75">
+								<Text className="font-mono text-2xs text-muted-foreground uppercase">
+									Credits
+								</Text>
+							</Pressable>
+							<Pressable
+								accessibilityRole="link"
+								onPress={() => router.push("/legal/terms")}
+								className="cursor-pointer py-0.5 hover:opacity-75">
+								<Text className="font-mono text-2xs text-muted-foreground uppercase">
+									Terms
+								</Text>
+							</Pressable>
+							<Pressable
+								accessibilityRole="link"
+								onPress={() => router.push("/legal/privacy")}
+								className="cursor-pointer py-0.5 hover:opacity-75">
+								<Text className="font-mono text-2xs text-muted-foreground uppercase">
+									Privacy
+								</Text>
+							</Pressable>
+						</View>
+					) : null}
+				</View>
+			</Tour.Step>
 		</View>
 	);
 }

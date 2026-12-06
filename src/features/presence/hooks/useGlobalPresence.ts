@@ -10,7 +10,7 @@ import type { PresenceStatePayload } from "../types";
 
 const HEARTBEAT_THROTTLE_MS = 5 * 60 * 1000;
 
-export function useGlobalPresence() {
+export function useGlobalPresence(enabled = true) {
 	const userId = useAuthStore((s) => s.user?.id);
 	const showActiveStatus = useAuthStore(
 		(s) => s.profile?.show_active_status ?? true,
@@ -30,7 +30,7 @@ export function useGlobalPresence() {
 	}, [showActiveStatus, setViewerShowActiveStatus]);
 
 	useEffect(() => {
-		if (!isSupabaseConfigured || !userId) {
+		if (!isSupabaseConfigured || !userId || !enabled) {
 			resetPresence();
 			return;
 		}
@@ -112,5 +112,5 @@ export function useGlobalPresence() {
 			void supabase.removeChannel(channel);
 			channelRef.current = null;
 		};
-	}, [userId, showActiveStatus, setOnlineUserIds, resetPresence]);
+	}, [userId, enabled, showActiveStatus, setOnlineUserIds, resetPresence]);
 }

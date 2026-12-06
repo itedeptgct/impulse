@@ -13,6 +13,7 @@ import {
 	X,
 	Zap,
 } from "lucide-react-native";
+import { Tour } from "panelui-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
@@ -27,6 +28,7 @@ import {
 import { FeedColumn } from "@/components/layout";
 import { MobileTopBar, NetworkErrorCard } from "@/components/ui";
 import type { GuildId } from "@/features/guilds/types";
+import { useOnboardingStore } from "@/features/onboarding/store";
 import { votePost } from "@/features/posts/api";
 import { FeedSkeleton } from "@/features/posts/components/FeedSkeleton";
 import { PostCard } from "@/features/posts/components/PostCard";
@@ -69,6 +71,9 @@ export default function FeedScreen() {
 	const loadedUserId = useAuthStore((state) => state.loadedUserId);
 	const refreshUserData = useAuthStore((state) => state.refreshUserData);
 	const openComposer = useComposerStore((state) => state.openComposer);
+	const pendingAutoStartTour = useOnboardingStore(
+		(state) => state.pendingAutoStartTour,
+	);
 	const { isWideViewport, showDesktopNav } = useResponsiveLayout();
 	const listRef = useRef<FlashListRef<Post>>(null);
 	const isRefreshingRef = useRef(false);
@@ -98,6 +103,15 @@ export default function FeedScreen() {
 	}, [params.guild, currentHouse]);
 
 	const userId = user?.id;
+
+	useEffect(() => {
+		if (!pendingAutoStartTour || !userId) return;
+		listRef.current?.scrollToOffset({ offset: 0, animated: false });
+		const timer = setTimeout(() => {
+			useOnboardingStore.getState().startTour();
+		}, 400);
+		return () => clearTimeout(timer);
+	}, [pendingAutoStartTour, userId]);
 	const profileGuild = profile?.guild;
 	const profileRole = profile?.role;
 	const isAdmin = profileRole === "admin";
@@ -264,74 +278,81 @@ export default function FeedScreen() {
 		);
 
 		const scopeSwitcher = (
-			<View
-				className={`flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs ${
-					isWideViewport ? "shrink-0" : "w-full"
-				}`}>
-				<Pressable
-					accessibilityRole="tab"
-					accessibilityState={{ selected: isPublicSelected }}
-					accessibilityLabel="Public feed"
-					onPress={() => {
-						triggerHaptic();
-						setSelectedGuild("all");
-					}}
-					className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 px-3.5 py-2 active:opacity-85 ${
-						isWideViewport ? "" : "flex-1"
-					} ${
-						isPublicSelected
-							? "bg-primary"
-							: "bg-transparent hover:bg-secondary"
+			<Tour.Step
+				order={0}
+				title="FEED SCOPE"
+				description="Switch between the campus-wide Public stream and your House's private feed."
+				placement="bottom"
+				className={isWideViewport ? "shrink-0" : "w-full"}>
+				<View
+					className={`flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs ${
+						isWideViewport ? "shrink-0" : "w-full"
 					}`}>
-					<Globe
-						size={12}
-						color={isPublicSelected ? "#FAF9F5" : "#000000"}
-						strokeWidth={2.5}
-					/>
-					<Text
-						className={`font-bold text-xs tracking-wider uppercase ${
-							isPublicSelected
-								? "text-primary-foreground"
-								: "text-foreground"
-						}`}>
-						PUBLIC
-					</Text>
-				</Pressable>
-
-				{currentHouse && (
 					<Pressable
 						accessibilityRole="tab"
-						accessibilityState={{ selected: isHouseSelected }}
-						accessibilityLabel={`${houseMeta?.label ?? "House"} feed`}
+						accessibilityState={{ selected: isPublicSelected }}
+						accessibilityLabel="Public feed"
 						onPress={() => {
 							triggerHaptic();
-							setSelectedGuild(currentHouse);
+							setSelectedGuild("all");
 						}}
 						className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 px-3.5 py-2 active:opacity-85 ${
 							isWideViewport ? "" : "flex-1"
 						} ${
-							isHouseSelected
+							isPublicSelected
 								? "bg-primary"
 								: "bg-transparent hover:bg-secondary"
 						}`}>
-						<View
-							className={`size-2 border ${
-								isHouseSelected
-									? "border-primary-foreground/60"
-									: "border-border"
-							} ${HOUSE_META[currentHouse]?.dotClass ?? "bg-neo-green"}`}
+						<Globe
+							size={12}
+							color={isPublicSelected ? "#FAF9F5" : "#000000"}
+							strokeWidth={2.5}
 						/>
 						<Text
 							className={`font-bold text-xs tracking-wider uppercase ${
-								isHouseSelected
+								isPublicSelected
 									? "text-primary-foreground"
 									: "text-foreground"
 							}`}>
-							{houseMeta ? "HOUSE FEED" : "NO HOUSE"}
+							PUBLIC
 						</Text>
 					</Pressable>
-				)}
-			</View>
+
+					{currentHouse && (
+						<Pressable
+							accessibilityRole="tab"
+							accessibilityState={{ selected: isHouseSelected }}
+							accessibilityLabel={`${houseMeta?.label ?? "House"} feed`}
+							onPress={() => {
+								triggerHaptic();
+								setSelectedGuild(currentHouse);
+							}}
+							className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 px-3.5 py-2 active:opacity-85 ${
+								isWideViewport ? "" : "flex-1"
+							} ${
+								isHouseSelected
+									? "bg-primary"
+									: "bg-transparent hover:bg-secondary"
+							}`}>
+							<View
+								className={`size-2 border ${
+									isHouseSelected
+										? "border-primary-foreground/60"
+										: "border-border"
+								} ${HOUSE_META[currentHouse]?.dotClass ?? "bg-neo-green"}`}
+							/>
+							<Text
+								className={`font-bold text-xs tracking-wider uppercase ${
+									isHouseSelected
+										? "text-primary-foreground"
+										: "text-foreground"
+								}`}>
+								{houseMeta ? "HOUSE FEED" : "NO HOUSE"}
+							</Text>
+						</Pressable>
+					)}
+				</View>
+			</Tour.Step>
 		);
 
 		const sortButtons = SORT_TABS.map((tab) => {
@@ -537,7 +558,11 @@ export default function FeedScreen() {
 	return (
 		<View className="flex-1 bg-background">
 			<StatusBar style="dark" />
-			<MobileTopBar sector="FEED" dotColor="#00FF66" />
+			<MobileTopBar
+				sector="FEED"
+				dotColor="#00FF66"
+				enableTourSteps={true}
+			/>
 
 			<FlashList
 				ref={listRef}
@@ -575,7 +600,12 @@ export default function FeedScreen() {
 			/>
 
 			{!showDesktopNav && (
-				<View className="absolute right-4 bottom-4 z-20">
+				<Tour.Step
+					order={1}
+					title="CREATE A POST"
+					description="Share code snippets, ask questions, or post campus updates with Markdown."
+					placement="top"
+					className="absolute right-4 bottom-4 z-20">
 					<Pressable
 						accessibilityRole="button"
 						accessibilityLabel="Create new post"
@@ -589,7 +619,7 @@ export default function FeedScreen() {
 							[NEW POST]
 						</Text>
 					</Pressable>
-				</View>
+				</Tour.Step>
 			)}
 		</View>
 	);

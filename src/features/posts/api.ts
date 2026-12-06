@@ -16,6 +16,7 @@ import type {
 	PaginatedPosts,
 	Post,
 	PostAuthor,
+	PostType,
 	UpdatePostInput,
 	VoteType,
 } from "./types";
@@ -299,6 +300,15 @@ const POST_PROJECTION =
 const LEGACY_POST_PROJECTION =
 	"id, author_id, title, content, visibility, guild, code_snippet, code_language, image_url, tags, upvotes_count, downvotes_count, comments_count, is_edited, created_at, updated_at, author:author_id(id, username, display_name, avatar_url, role, account_type, guild)";
 
+function matchesPostType(
+	post: Pick<Post, "post_type">,
+	postType: PostType | "all",
+): boolean {
+	if (postType === "all") return true;
+	if (postType === "dispatch") return post.post_type === "dispatch";
+	return post.post_type !== "dispatch";
+}
+
 export async function fetchFeedPosts(
 	filter: FeedGuildFilter = "all",
 	sort: FeedSort = "new",
@@ -307,6 +317,7 @@ export async function fetchFeedPosts(
 	isAdmin?: boolean,
 	limit = 20,
 	offset = 0,
+	postType: PostType | "all" = "all",
 ): Promise<PaginatedPosts> {
 	let rawPosts: Post[] = [];
 	let hasMore = false;
@@ -320,6 +331,10 @@ export async function fetchFeedPosts(
 
 	try {
 		let query = supabase.from("posts").select(POST_PROJECTION);
+
+		if (postType !== "all") {
+			query = query.eq("post_type", postType);
+		}
 
 		if (!isAdmin) {
 			if (filter === "all") {
@@ -430,6 +445,11 @@ export async function fetchFeedPosts(
 			userId,
 			isAdmin,
 		);
+		if (postType !== "all") {
+			filteredCached = filteredCached.filter((p) =>
+				matchesPostType(p, postType),
+			);
+		}
 		if (!isAdmin) {
 			if (filter === "all") {
 				filteredCached = filteredCached.filter(
@@ -466,6 +486,9 @@ export async function fetchFeedPosts(
 	}
 
 	let posts = filterPostsForUser(rawPosts, userGuild, userId, isAdmin);
+	if (postType !== "all") {
+		posts = posts.filter((p) => matchesPostType(p, postType));
+	}
 
 	if (userId && posts.length > 0) {
 		userVotes = await fetchUserVotesForPosts(
@@ -496,7 +519,12 @@ export async function fetchFeedPosts(
 		sortByRedditHotScore(posts);
 	}
 
-	if (offset === 0 && !isCachedFallback && posts.length > 0) {
+	if (
+		offset === 0 &&
+		!isCachedFallback &&
+		posts.length > 0 &&
+		postType !== "dispatch"
+	) {
 		void saveCachedPosts(posts);
 	}
 

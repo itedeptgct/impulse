@@ -1,4 +1,5 @@
 import { useAuthStore } from "@auth/store";
+import { resolveVerificationAccess } from "@auth/utils/verification-gate";
 import { usePathname } from "expo-router";
 import React from "react";
 import { View } from "react-native";
@@ -25,14 +26,28 @@ interface WebAppShellProps {
 export function WebAppShell({ children }: WebAppShellProps) {
 	const pathname = usePathname();
 	const session = useAuthStore((state) => state.session);
+	const isLoading = useAuthStore((state) => state.isLoading);
+	const loadedUserId = useAuthStore((state) => state.loadedUserId);
+	const syncError = useAuthStore((state) => state.syncError);
+	const profile = useAuthStore((state) => state.profile);
+	const verification = useAuthStore((state) => state.verification);
 	const isPasswordRecovery = useAuthStore(
 		(state) => state.isPasswordRecovery,
 	);
 	const { showDesktopNav, isTabletWeb, isWideWeb } = useResponsiveLayout();
 
+	const accessState = resolveVerificationAccess({
+		session,
+		isLoading,
+		loadedUserId,
+		syncError,
+		profile,
+		verification,
+	});
+
 	const shouldShowShell =
 		showDesktopNav &&
-		Boolean(session) &&
+		accessState === "approved" &&
 		!isPasswordRecovery &&
 		!isStandaloneWebRoute(pathname);
 

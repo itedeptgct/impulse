@@ -506,7 +506,7 @@ export default function ProfileScreen() {
 										) : (
 											<Pressable
 												accessibilityRole="button"
-												accessibilityLabel="Choose House"
+												accessibilityLabel="Take House Quiz"
 												onPress={() =>
 													router.push(
 														"/(tabs)/guilds",
@@ -519,7 +519,7 @@ export default function ProfileScreen() {
 													strokeWidth={3}
 												/>
 												<Text className="font-bold text-2xs tracking-widest text-white uppercase">
-													CHOOSE HOUSE
+													JOIN HOUSE
 												</Text>
 											</Pressable>
 										)}

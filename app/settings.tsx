@@ -1,6 +1,11 @@
 import { deleteOwnAccount, signOut, updateUserProfile } from "@auth/api";
 import { AccountSettingsModal } from "@auth/components/AccountSettingsModal";
+import { VerificationSyncErrorView } from "@auth/components/VerificationSyncErrorView";
 import { useAuthStore } from "@auth/store";
+import {
+	getPostAuthRoute,
+	resolveVerificationAccess,
+} from "@auth/utils/verification-gate";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { Redirect, router } from "expo-router";
@@ -9,6 +14,7 @@ import {
 	ArrowUpRight,
 	CheckCircle2,
 	Code2,
+	Compass,
 	FileText,
 	LogOut,
 	Moon,
@@ -29,6 +35,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MobileAlertSheet, MobileTopBar, NeoButton } from "@/components/ui";
+import { useOnboardingStore } from "@/features/onboarding/store";
 import { toast } from "@/lib/toast";
 
 const triggerHaptic = () => {
@@ -43,10 +50,21 @@ export default function SettingsScreen() {
 
 	const session = useAuthStore((state) => state.session);
 	const isAuthLoading = useAuthStore((state) => state.isLoading);
+	const loadedUserId = useAuthStore((state) => state.loadedUserId);
+	const syncError = useAuthStore((state) => state.syncError);
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
 	const verification = useAuthStore((state) => state.verification);
 	const clearSession = useAuthStore((state) => state.clearSession);
+
+	const accessState = resolveVerificationAccess({
+		session,
+		isLoading: isAuthLoading,
+		loadedUserId,
+		syncError,
+		profile,
+		verification,
+	});
 
 	const [isAccountSettingsOpen, setIsAccountSettingsOpen] = useState(false);
 	const [isUpdatingPresence, setIsUpdatingPresence] = useState(false);
@@ -62,7 +80,7 @@ export default function SettingsScreen() {
 	);
 	const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
-	if (isAuthLoading) {
+	if (accessState === "loading") {
 		return (
 			<View className="flex-1 items-center justify-center bg-background">
 				<ActivityIndicator color="#000000" size="large" />
@@ -70,8 +88,16 @@ export default function SettingsScreen() {
 		);
 	}
 
-	if (!session) {
+	if (accessState === "unauthenticated") {
 		return <Redirect href="/(onboarding)/onboarding" />;
+	}
+
+	if (accessState === "sync_error") {
+		return <VerificationSyncErrorView />;
+	}
+
+	if (accessState === "pending" || accessState === "rejected") {
+		return <Redirect href={getPostAuthRoute(accessState)} />;
 	}
 
 	if (!profile) {
@@ -237,7 +263,7 @@ export default function SettingsScreen() {
 						</Pressable>
 					) : null}
 
-					<View className="min-h-14 flex-row items-center justify-between gap-3 px-4 py-3">
+					<View className="min-h-14 flex-row items-center justify-between gap-3 border-b-2 border-border px-4 py-3">
 						<View className="min-w-0 flex-1 flex-row items-center gap-3">
 							<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-card">
 								<CheckCircle2
@@ -284,6 +310,39 @@ export default function SettingsScreen() {
 							</View>
 						)}
 					</View>
+
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Replay workspace tour"
+						onPress={() => {
+							triggerHaptic();
+							useOnboardingStore.getState().requestReplayTour();
+							router.replace("/(tabs)");
+						}}
+						className="min-h-14 cursor-pointer flex-row items-center justify-between gap-3 px-4 py-3 hover:bg-secondary/60 active:bg-secondary">
+						<View className="min-w-0 flex-1 flex-row items-center gap-3">
+							<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-neo-yellow">
+								<Compass
+									size={16}
+									color="#000000"
+									strokeWidth={2.3}
+								/>
+							</View>
+							<View className="min-w-0 flex-1">
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									WORKSPACE TOUR
+								</Text>
+								<Text className="mt-0.5 font-mono text-2xs text-muted-foreground">
+									Replay the guided spotlight walkthrough
+								</Text>
+							</View>
+						</View>
+						<ArrowUpRight
+							size={16}
+							color="#000000"
+							strokeWidth={2.4}
+						/>
+					</Pressable>
 				</View>
 
 				<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">

@@ -1,8 +1,14 @@
+import { VerificationSyncErrorView } from "@auth/components/VerificationSyncErrorView";
 import { useAuthStore } from "@auth/store";
+import {
+	getPostAuthRoute,
+	resolveVerificationAccess,
+} from "@auth/utils/verification-gate";
 import * as Haptics from "expo-haptics";
 import { Redirect, Tabs, router, usePathname } from "expo-router";
 import { Building2, Radio, Rows2, Terminal } from "lucide-react-native";
-import React, { useMemo } from "react";
+import { Tour } from "panelui-native";
+import React, { useEffect, useMemo } from "react";
 import {
 	ActivityIndicator,
 	Platform,
@@ -16,6 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WipNoticeDialog } from "@/components/ui";
 import { fetchConversations } from "@/features/messages/api";
 import { useMessagesStore } from "@/features/messages/store";
+import { useOnboardingStore } from "@/features/onboarding/store";
 import { useBookmarksStore } from "@/features/posts/bookmarks";
 import { useComposerStore } from "@/features/posts/store";
 import { OtaUpdateBanner } from "@/features/updates";
@@ -33,12 +40,32 @@ const TAB_ORDER = ["index", "guilds", "dispatch", "messages"] as const;
 export default function TabsLayout() {
 	const session = useAuthStore((state) => state.session);
 	const isLoading = useAuthStore((state) => state.isLoading);
+	const loadedUserId = useAuthStore((state) => state.loadedUserId);
+	const syncError = useAuthStore((state) => state.syncError);
+	const profile = useAuthStore((state) => state.profile);
+	const verification = useAuthStore((state) => state.verification);
 	const isPasswordRecovery = useAuthStore(
 		(state) => state.isPasswordRecovery,
 	);
 	const sessionExpiredMessage = useAuthStore(
 		(state) => state.sessionExpiredMessage,
 	);
+	const hydratedUserId = useOnboardingStore((state) => state.hydratedUserId);
+	const tourOpen = useOnboardingStore((state) => state.tourOpen);
+	const pendingAutoStartTour = useOnboardingStore(
+		(state) => state.pendingAutoStartTour,
+	);
+	const hydrateForUser = useOnboardingStore((state) => state.hydrateForUser);
+
+	const accessState = resolveVerificationAccess({
+		session,
+		isLoading,
+		loadedUserId,
+		syncError,
+		profile,
+		verification,
+	});
+	const isApproved = accessState === "approved";
 	const insets = useSafeAreaInsets();
 	const pathname = usePathname();
 	const { showDesktopNav } = useResponsiveLayout();
@@ -49,14 +76,15 @@ export default function TabsLayout() {
 		s.conversations.reduce((acc, c) => acc + c.unread_count, 0),
 	);
 
-	React.useEffect(() => {
+	useEffect(() => {
 		const uid = session?.user?.id;
-		if (!uid) return;
+		if (!uid || !isApproved) return;
+		void hydrateForUser(uid);
 		void fetchConversations(uid)
 			.then((data) => useMessagesStore.getState().setConversations(data))
 			.catch(() => {});
 		void useBookmarksStore.getState().loadBookmarks(uid);
-	}, [session?.user?.id]);
+	}, [session?.user?.id, isApproved, hydrateForUser]);
 
 	// I present you
 	// the worst gesture detection code in the history of mankind
@@ -113,7 +141,7 @@ export default function TabsLayout() {
 			});
 	}, [currentRoute, isComposerOpen]);
 
-	if (isLoading) {
+	if (accessState === "loading") {
 		return (
 			<View className="flex-1 items-center justify-center bg-background">
 				<ActivityIndicator color="#000000" size="large" />
@@ -121,13 +149,23 @@ export default function TabsLayout() {
 		);
 	}
 
-	if (!session) {
+	if (accessState === "unauthenticated") {
 		return <Redirect href="/(onboarding)/onboarding" />;
 	}
 
 	if (isPasswordRecovery) {
 		return <Redirect href="/(auth)/reset-password" />;
 	}
+
+	if (accessState === "sync_error") {
+		return <VerificationSyncErrorView />;
+	}
+
+	if (accessState === "pending" || accessState === "rejected") {
+		return <Redirect href={getPostAuthRoute(accessState)} />;
+	}
+
+	const userId = session?.user?.id;
 
 	return (
 		<>
@@ -157,8 +195,8 @@ export default function TabsLayout() {
 								},
 								{
 									key: "guilds",
-									label: "Houses",
-									a11yLabel: "Guilds tab",
+									label: "House",
+									a11yLabel: "House tab",
 									role: "tab" as const,
 									icon: Building2,
 									active:
@@ -214,7 +252,7 @@ export default function TabsLayout() {
 										<View className="flex-row">
 											{items.map((item, idx) => {
 												const Icon = item.icon;
-												return (
+												const tabButton = (
 													<Pressable
 														key={item.key}
 														accessibilityRole={
@@ -249,7 +287,7 @@ export default function TabsLayout() {
 															}
 															item.onPress();
 														}}
-														className={`relative min-h-14 flex-1 items-center justify-center py-2.5 ${
+														className={`relative min-h-14 w-full flex-1 items-center justify-center py-2.5 ${
 															idx <
 															items.length - 1
 																? "border-r-2 border-border"
@@ -300,6 +338,47 @@ export default function TabsLayout() {
 														</Text>
 													</Pressable>
 												);
+
+												if (item.key === "guilds") {
+													return (
+														<Tour.Step
+															key={item.key}
+															order={2}
+															title="YOUR HOUSE"
+															description="Take the sorting quiz to join Octagram, Chameleon, or Blue Jays and unlock your House badge."
+															placement="top"
+															className="flex-1">
+															{tabButton}
+														</Tour.Step>
+													);
+												}
+												if (item.key === "dispatch") {
+													return (
+														<Tour.Step
+															key={item.key}
+															order={3}
+															title="OFFICIAL DISPATCH"
+															description="Read official ITE department announcements, deadlines, and campus events."
+															placement="top"
+															className="flex-1">
+															{tabButton}
+														</Tour.Step>
+													);
+												}
+												if (item.key === "messages") {
+													return (
+														<Tour.Step
+															key={item.key}
+															order={4}
+															title="DIRECT & GROUP MESSAGES"
+															description="Chat 1-on-1 or spin up project group threads with classmates and faculty."
+															placement="top"
+															className="flex-1">
+															{tabButton}
+														</Tour.Step>
+													);
+												}
+												return tabButton;
 											})}
 										</View>
 									</View>
@@ -320,7 +399,14 @@ export default function TabsLayout() {
 				</View>
 			</GestureDetector>
 
-			<WipNoticeDialog suppressed={Boolean(sessionExpiredMessage)} />
+			<WipNoticeDialog
+				suppressed={
+					Boolean(sessionExpiredMessage) ||
+					tourOpen ||
+					pendingAutoStartTour ||
+					(Boolean(userId) && hydratedUserId !== userId)
+				}
+			/>
 		</>
 	);
 }

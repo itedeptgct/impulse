@@ -75,17 +75,21 @@ export function useFeedPostsQuery({
 				isAdmin,
 				pageSize,
 				pageParam,
+				"post",
+			);
+			const nonDispatchItems = feedResult.items.filter(
+				(post) => post.post_type !== "dispatch",
 			);
 			const visibleItems =
 				filter === "all"
-					? feedResult.items.filter(
+					? nonDispatchItems.filter(
 							(post) =>
 								!(
 									post.visibility === "house" &&
 									post.author_id === userId
 								),
 						)
-					: feedResult.items;
+					: nonDispatchItems;
 			return {
 				...feedResult,
 				items: visibleItems,

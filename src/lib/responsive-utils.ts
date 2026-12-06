@@ -36,10 +36,12 @@ const STANDALONE_ROUTE_PREFIXES = [
 	"/sign-in",
 	"/sign-up",
 	"/reset-password",
+	"/verification-pending",
+	"/verification-rejected",
 	"/auth/callback",
 ] as const;
 
-const WIDE_ROUTE_PREFIXES = ["/admin", "/guilds"] as const;
+const WIDE_ROUTE_PREFIXES = ["/admin"] as const;
 
 export function isStandaloneWebRoute(pathname: string): boolean {
 	return STANDALONE_ROUTE_PREFIXES.some(

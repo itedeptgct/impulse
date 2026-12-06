@@ -2,6 +2,10 @@ import { useResetPassword } from "@auth/hooks/useResetPassword";
 import { useSignIn } from "@auth/hooks/useSignIn";
 import { forgotPasswordSchema, signInSchema } from "@auth/schemas";
 import { useAuthStore } from "@auth/store";
+import {
+	getPostAuthRoute,
+	resolveVerificationAccess,
+} from "@auth/utils/verification-gate";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -57,6 +61,7 @@ export default function SignInScreen() {
 	const signInMutation = useSignIn();
 	const resetPasswordMutation = useResetPassword();
 	const setSession = useAuthStore((state) => state.setSession);
+	const [isCompletingSignIn, setIsCompletingSignIn] = useState(false);
 
 	useEffect(() => {
 		if (!isForgotPasswordOpen || resendCooldown <= 0) return;
@@ -88,6 +93,7 @@ export default function SignInScreen() {
 			return;
 		}
 
+		setIsCompletingSignIn(true);
 		try {
 			const data = await signInMutation.mutateAsync({
 				email: validation.data.email,
@@ -95,7 +101,19 @@ export default function SignInScreen() {
 			});
 			if (data?.session) {
 				setSession(data.session);
-				router.replace("/(tabs)");
+				const { profile, verification } = await useAuthStore
+					.getState()
+					.syncUserData(data.session.user.id, true);
+				const state = useAuthStore.getState();
+				const accessState = resolveVerificationAccess({
+					session: data.session,
+					isLoading: false,
+					loadedUserId: state.loadedUserId,
+					syncError: state.syncError,
+					profile,
+					verification,
+				});
+				router.replace(getPostAuthRoute(accessState));
 			}
 		} catch (err: unknown) {
 			const error = err as Error;
@@ -103,6 +121,8 @@ export default function SignInScreen() {
 				error?.message ||
 					"Invalid email or password. Please try again.",
 			);
+		} finally {
+			setIsCompletingSignIn(false);
 		}
 	};
 
@@ -332,7 +352,10 @@ export default function SignInScreen() {
 								variant="primary"
 								size="lg"
 								className="h-13 w-full"
-								loading={signInMutation.isPending}
+								loading={
+									signInMutation.isPending ||
+									isCompletingSignIn
+								}
 								onPress={handleSignIn}
 								endContent={
 									<ArrowRight

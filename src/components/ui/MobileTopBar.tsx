@@ -3,6 +3,7 @@ import * as Haptics from "expo-haptics";
 import { Image as ExpoImage } from "expo-image";
 import { router } from "expo-router";
 import { ArrowLeft, Bell, Search } from "lucide-react-native";
+import { Tour } from "panelui-native";
 import React from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,6 +16,7 @@ export interface MobileTopBarProps {
 	dotColor?: string;
 	showBackButton?: boolean;
 	onBackPress?: () => void;
+	enableTourSteps?: boolean;
 }
 
 const triggerHaptic = () => {
@@ -28,6 +30,7 @@ export function MobileTopBar({
 	dotColor = "#00FF66",
 	showBackButton = false,
 	onBackPress,
+	enableTourSteps = false,
 }: MobileTopBarProps) {
 	const insets = useSafeAreaInsets();
 	const { showDesktopNav } = useResponsiveLayout();
@@ -133,87 +136,119 @@ export function MobileTopBar({
 					</Pressable>
 				</View>
 
-				<View className="flex-row items-center gap-2">
-					{user?.id && (
-						<Pressable
-							accessibilityRole="button"
-							accessibilityLabel="Open notifications"
-							hitSlop={6}
-							onPress={() => {
-								triggerHaptic();
-								router.push("/notifications" as any);
-							}}
-							className={`relative size-9 items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px ${
-								isNotificationsActive
-									? "bg-primary"
-									: "bg-surface"
-							}`}>
-							<Bell
-								size={15}
-								color={
-									isNotificationsActive
-										? "#FAF9F5"
-										: "#000000"
-								}
-								strokeWidth={2.5}
-							/>
-							{unreadCount > 0 && (
-								<View className="absolute -top-1.5 -right-1.5 min-w-4 items-center justify-center border border-border bg-primary px-1 py-px">
-									<Text className="font-bold text-2xs leading-none text-primary-foreground">
-										{unreadCount > 99 ? "99+" : unreadCount}
-									</Text>
-								</View>
+				{(() => {
+					const actionCluster = (
+						<>
+							{user?.id && (
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Open notifications"
+									hitSlop={6}
+									onPress={() => {
+										triggerHaptic();
+										router.push("/notifications" as any);
+									}}
+									className={`relative size-9 items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px ${
+										isNotificationsActive
+											? "bg-primary"
+											: "bg-surface"
+									}`}>
+									<Bell
+										size={15}
+										color={
+											isNotificationsActive
+												? "#FAF9F5"
+												: "#000000"
+										}
+										strokeWidth={2.5}
+									/>
+									{unreadCount > 0 && (
+										<View className="absolute -top-1.5 -right-1.5 min-w-4 items-center justify-center border border-border bg-primary px-1 py-px">
+											<Text className="font-bold text-2xs leading-none text-primary-foreground">
+												{unreadCount > 99
+													? "99+"
+													: unreadCount}
+											</Text>
+										</View>
+									)}
+								</Pressable>
 							)}
-						</Pressable>
-					)}
 
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Search network"
-						hitSlop={6}
-						onPress={() => {
-							triggerHaptic();
-							router.push("/(tabs)/search");
-						}}
-						className={`size-9 items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px ${
-							isSearchActive ? "bg-primary" : "bg-surface"
-						}`}>
-						<Search
-							size={15}
-							color={isSearchActive ? "#FAF9F5" : "#000000"}
-							strokeWidth={2.5}
-						/>
-					</Pressable>
-
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Open operator profile"
-						hitSlop={6}
-						onPress={() => {
-							triggerHaptic();
-							router.push("/(tabs)/profile");
-						}}
-						className={`relative size-9 items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px ${
-							isProfileActive ? "bg-neo-green" : "bg-primary"
-						}`}>
-						{profile?.avatar_url?.startsWith("http") ? (
-							<ExpoImage
-								source={{ uri: profile.avatar_url }}
-								style={{ width: "100%", height: "100%" }}
-								contentFit="cover"
-							/>
-						) : (
-							<Text
-								className={`font-bold text-xs ${
-									isProfileActive
-										? "text-foreground"
-										: "text-primary-foreground"
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Search network"
+								hitSlop={6}
+								onPress={() => {
+									triggerHaptic();
+									router.push("/(tabs)/search");
+								}}
+								className={`size-9 items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px ${
+									isSearchActive ? "bg-primary" : "bg-surface"
 								}`}>
-								{initials}
-							</Text>
-						)}
-					</Pressable>
-				</View>
+								<Search
+									size={15}
+									color={
+										isSearchActive ? "#FAF9F5" : "#000000"
+									}
+									strokeWidth={2.5}
+								/>
+							</Pressable>
+
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Open operator profile"
+								hitSlop={6}
+								onPress={() => {
+									triggerHaptic();
+									router.push("/(tabs)/profile");
+								}}
+								className={`relative size-9 items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px ${
+									isProfileActive
+										? "bg-neo-green"
+										: "bg-primary"
+								}`}>
+								{profile?.avatar_url?.startsWith("http") ? (
+									<ExpoImage
+										source={{ uri: profile.avatar_url }}
+										style={{
+											width: "100%",
+											height: "100%",
+										}}
+										contentFit="cover"
+									/>
+								) : (
+									<Text
+										className={`font-bold text-xs ${
+											isProfileActive
+												? "text-foreground"
+												: "text-primary-foreground"
+										}`}>
+										{initials}
+									</Text>
+								)}
+							</Pressable>
+						</>
+					);
+
+					if (enableTourSteps) {
+						return (
+							<Tour.Step
+								order={5}
+								title="ALERTS, SEARCH & PROFILE"
+								description="Check notifications, search the network, or open your profile and replay this tour anytime in Settings."
+								placement="bottom"
+								className="flex-row items-center gap-2">
+								{actionCluster}
+							</Tour.Step>
+						);
+					}
+
+					return (
+						<View className="flex-row items-center gap-2">
+							{actionCluster}
+						</View>
+					);
+				})()}
 			</View>
 		</View>
 	);
