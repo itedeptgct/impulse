@@ -2,18 +2,23 @@ import { LinearGradient } from "expo-linear-gradient";
 import { memo, useEffect } from "react";
 import { Text, View } from "react-native";
 import Animated, {
+	cancelAnimation,
 	Easing,
+	ReduceMotion,
 	useAnimatedStyle,
+	useReducedMotion,
 	useSharedValue,
 	withDelay,
 	withRepeat,
 	withTiming,
 } from "react-native-reanimated";
 
+import type { AccountType } from "@/features/auth/types";
 import type { GuildId } from "@/features/guilds/types";
 
-interface ProfileSurfaceEffectProps {
+export interface ProfileSurfaceEffectProps {
 	guild?: GuildId | null;
+	accountType?: AccountType | null;
 	height?: number;
 }
 
@@ -292,10 +297,120 @@ function PulseDot({ row, col }: { row: number; col: number }) {
 	);
 }
 
+const FACULTY_ROWS = 4;
+const FACULTY_COLS = 14;
+const FACULTY_COLORS = ["#F59E0B", "#FBBF24", "#D97706", "#FDE68A"] as const;
+
+function FacultyTile({
+	row,
+	col,
+	reducedMotion,
+}: {
+	row: number;
+	col: number;
+	reducedMotion: boolean;
+}) {
+	const isChevronCrest = (row + col) % 4 === 0;
+	const isLedgerBar = !isChevronCrest && (row + col) % 2 === 1;
+	const restOpacity = isChevronCrest ? 0.58 : isLedgerBar ? 0.34 : 0.22;
+	const peakOpacity = isChevronCrest ? 0.94 : isLedgerBar ? 0.72 : 0.52;
+	const opacity = useSharedValue(restOpacity);
+	const color =
+		FACULTY_COLORS[(row * 2 + col) % FACULTY_COLORS.length] ?? "#F59E0B";
+	const delay = ((row * 3 + col) % 8) * 160;
+	const duration = 1500 + ((row + col * 2) % 4) * 280;
+
+	useEffect(() => {
+		if (reducedMotion) {
+			cancelAnimation(opacity);
+			opacity.set(restOpacity);
+			return;
+		}
+		opacity.set(restOpacity);
+		opacity.set(
+			withDelay(
+				delay,
+				withRepeat(
+					withTiming(peakOpacity, {
+						duration,
+						easing: Easing.inOut(Easing.sin),
+						reduceMotion: ReduceMotion.System,
+					}),
+					-1,
+					true,
+				),
+			),
+		);
+		return () => {
+			cancelAnimation(opacity);
+		};
+	}, [delay, duration, opacity, peakOpacity, reducedMotion, restOpacity]);
+
+	const animatedStyle = useAnimatedStyle(() => ({
+		opacity: opacity.get(),
+	}));
+
+	return (
+		<Animated.View
+			style={[
+				animatedStyle,
+				isChevronCrest
+					? {
+							width: 6,
+							height: 6,
+							backgroundColor: color,
+							transform: [{ rotate: "45deg" }],
+						}
+					: isLedgerBar
+						? {
+								width: 9,
+								height: 3,
+								backgroundColor: color,
+							}
+						: {
+								width: 5,
+								height: 5,
+								backgroundColor: color,
+							},
+			]}
+		/>
+	);
+}
+
+function FacultyAccentPattern({ reducedMotion }: { reducedMotion: boolean }) {
+	return (
+		<View
+			style={{ backgroundColor: "rgba(245, 158, 11, 0.06)" }}
+			className="flex-1 justify-between px-3 py-2.5">
+			{Array.from({ length: FACULTY_ROWS }).map((_, row) => (
+				<View
+					key={row}
+					style={{
+						borderBottomWidth: row < FACULTY_ROWS - 1 ? 1 : 0,
+						borderBottomColor: "rgba(245, 158, 11, 0.14)",
+					}}
+					className="flex-1 flex-row items-center justify-between">
+					{Array.from({ length: FACULTY_COLS }).map((__, col) => (
+						<FacultyTile
+							key={col}
+							row={row}
+							col={col}
+							reducedMotion={reducedMotion}
+						/>
+					))}
+				</View>
+			))}
+		</View>
+	);
+}
+
 function ProfileSurfaceEffectComponent({
 	guild,
+	accountType,
 	height = 112,
 }: ProfileSurfaceEffectProps) {
+	const reducedMotion = Boolean(useReducedMotion());
+
 	return (
 		<View
 			style={{ height }}
@@ -326,6 +441,8 @@ function ProfileSurfaceEffectComponent({
 						/>
 					))}
 				</View>
+			) : !guild && accountType === "instructor" ? (
+				<FacultyAccentPattern reducedMotion={reducedMotion} />
 			) : (
 				<View className="flex-1 flex-row px-1">
 					{CODE_COLUMNS.map((col, idx) => (

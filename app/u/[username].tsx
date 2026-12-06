@@ -1,8 +1,10 @@
 import { fetchProfileByUsername, fetchUserVerification } from "@auth/api";
 import { EditProfileModal } from "@auth/components/EditProfileModal";
 import { ProfileSurfaceEffect } from "@auth/components/ProfileSurfaceEffect";
+import { UserRoleBadge } from "@auth/components/UserRoleBadge";
 import { useAuthStore } from "@auth/store";
 import type { Profile } from "@auth/types";
+import { formatAcademicLabel } from "@auth/utils/academic";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -271,7 +273,9 @@ export default function UserProfileScreen() {
 		targetProfile?.display_name ||
 		targetProfile?.username ||
 		username ||
-		"Student";
+		(targetProfile?.account_type === "instructor"
+			? "Instructor"
+			: "Member");
 
 	const initials = displayName.slice(0, 2).toUpperCase();
 	const memberSinceDate = targetProfile?.created_at
@@ -282,15 +286,7 @@ export default function UserProfileScreen() {
 		: "Recent";
 	const guildData = getGuildInfo(targetProfile?.guild);
 	const houseCode = guildData?.houseSymbol || "—";
-	const academicLabel = [
-		targetProfile?.course,
-		targetProfile?.year_level ? `YEAR ${targetProfile.year_level}` : null,
-		!targetProfile?.course && !targetProfile?.year_level
-			? targetProfile?.major
-			: null,
-	]
-		.filter(Boolean)
-		.join(" · ");
+	const academicLabel = formatAcademicLabel(targetProfile);
 
 	return (
 		<View className="flex-1 bg-background text-foreground">
@@ -352,6 +348,9 @@ export default function UserProfileScreen() {
 										<View className="relative h-28 w-full bg-[#0A0A0A]">
 											<ProfileSurfaceEffect
 												guild={targetProfile?.guild}
+												accountType={
+													targetProfile?.account_type
+												}
 												height={112}
 											/>
 
@@ -456,9 +455,26 @@ export default function UserProfileScreen() {
 
 											{/* Name & Handle */}
 											<View className="mt-3">
-												<Text className="font-ndot-caps text-2xl leading-none tracking-wide text-foreground uppercase">
-													{displayName}
-												</Text>
+												<View className="flex-row flex-wrap items-center gap-x-2 gap-y-1.5">
+													<Text className="shrink font-ndot-caps text-2xl leading-none tracking-wide text-foreground uppercase">
+														{displayName}
+													</Text>
+													<UserRoleBadge
+														role={
+															targetProfile?.role
+														}
+														accountType={
+															targetProfile?.account_type
+														}
+														guild={
+															targetProfile?.role ===
+															"house_mod"
+																? targetProfile?.guild
+																: undefined
+														}
+														size="sm"
+													/>
+												</View>
 												<Text className="mt-1 font-mono text-xs text-muted-foreground">
 													@
 													{targetProfile?.username ||
@@ -567,8 +583,10 @@ export default function UserProfileScreen() {
 										NO POSTS YET
 									</Text>
 									<Text className="mt-1 text-center font-mono text-xs text-muted-foreground">
-										This student hasn't published any posts
-										yet.
+										{targetProfile?.account_type ===
+										"instructor"
+											? "This instructor hasn't published any posts yet."
+											: "This student hasn't published any posts yet."}
 									</Text>
 								</View>
 							</View>

@@ -2,13 +2,18 @@ import {
 	createIdVerification,
 	deleteOwnAccount,
 	signOut,
+	updatePrivateProfileNames,
 	updateUserProfile,
 	uploadIdDocument,
 } from "@auth/api";
 import { AccountSettingsModal } from "@auth/components/AccountSettingsModal";
 import { EditProfileModal } from "@auth/components/EditProfileModal";
 import { ProfileSurfaceEffect } from "@auth/components/ProfileSurfaceEffect";
+import { UserRoleBadge } from "@auth/components/UserRoleBadge";
+import { resubmitVerificationSchema } from "@auth/schemas";
 import { useAuthStore } from "@auth/store";
+import type { AccountType } from "@auth/types";
+import { formatAcademicLabel } from "@auth/utils/academic";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -24,6 +29,7 @@ import {
 	Clock,
 	Code2,
 	FileText,
+	GraduationCap,
 	LogOut,
 	Moon,
 	PenSquare,
@@ -52,6 +58,7 @@ import {
 	MobileSheet,
 	MobileTopBar,
 	NeoButton,
+	NeoInput,
 } from "@/components/ui";
 import { getGuildInfo } from "@/features/guilds/constants";
 import { fetchUserPosts, votePost } from "@/features/posts/api";
@@ -116,6 +123,14 @@ export default function ProfileScreen() {
 	const [isComposerOpen, setIsComposerOpen] = useState(false);
 
 	const [isResubmitOpen, setIsResubmitOpen] = useState(false);
+	const [resubmitAccountType, setResubmitAccountType] =
+		useState<AccountType>("student");
+	const [resubmitFirstName, setResubmitFirstName] = useState("");
+	const [resubmitLastName, setResubmitLastName] = useState("");
+	const [resubmitFieldErrors, setResubmitFieldErrors] = useState<{
+		firstName?: string;
+		lastName?: string;
+	}>({});
 	const [resubmitAsset, setResubmitAsset] =
 		useState<ImagePicker.ImagePickerAsset | null>(null);
 	const [isUploadingId, setIsUploadingId] = useState(false);
@@ -227,6 +242,25 @@ export default function ProfileScreen() {
 	const verificationStatus = verification?.status || "pending";
 	const isAdmin = role === "admin";
 	const isStaff = role === "admin" || role === "mod" || role === "house_mod";
+	const isFacultyVerification =
+		profile?.account_type === "instructor" ||
+		verification?.requested_account_type === "instructor";
+
+	const openResubmitSheet = useCallback(() => {
+		setResubmitAccountType(
+			verification?.requested_account_type ?? "student",
+		);
+		setResubmitFirstName(profile?.first_name ?? "");
+		setResubmitLastName(profile?.last_name ?? "");
+		setResubmitFieldErrors({});
+		setResubmitAsset(null);
+		setResubmitError(null);
+		setIsResubmitOpen(true);
+	}, [
+		verification?.requested_account_type,
+		profile?.first_name,
+		profile?.last_name,
+	]);
 
 	const handleConfirmSignOut = async () => {
 		setIsSigningOut(true);
@@ -276,17 +310,51 @@ export default function ProfileScreen() {
 	};
 
 	const handleUploadNewId = async () => {
-		if (!user?.id || !resubmitAsset) return;
+		if (!user?.id) return;
+
+		const trimmedFirst = resubmitFirstName.trim();
+		const trimmedLast = resubmitLastName.trim();
+		const validation = resubmitVerificationSchema.safeParse({
+			requestedAccountType: resubmitAccountType,
+			firstName: trimmedFirst,
+			lastName: trimmedLast,
+		});
+
+		if (!validation.success) {
+			const formatted = validation.error.flatten().fieldErrors;
+			setResubmitFieldErrors({
+				firstName: formatted.firstName?.[0],
+				lastName: formatted.lastName?.[0],
+			});
+			setResubmitError(
+				validation.error.issues[0]?.message ||
+					"Please enter your legal first and last name.",
+			);
+			return;
+		}
+
+		if (!resubmitAsset) {
+			setResubmitError("Please select an ID image to upload.");
+			return;
+		}
+
 		setIsUploadingId(true);
 		setResubmitError(null);
+		setResubmitFieldErrors({});
 		try {
+			await updatePrivateProfileNames(user.id, trimmedFirst, trimmedLast);
 			const filePath = await uploadIdDocument(
 				user.id,
 				resubmitAsset.uri,
 				resubmitAsset.fileName,
 			);
-			const newVerif = await createIdVerification(user.id, filePath);
+			const newVerif = await createIdVerification(
+				user.id,
+				filePath,
+				resubmitAccountType,
+			);
 			setVerification(newVerif);
+			await refreshUserData();
 			setIsResubmitOpen(false);
 			setResubmitAsset(null);
 		} catch (err: unknown) {
@@ -406,13 +474,8 @@ export default function ProfileScreen() {
 
 	const totalComments = myPosts.reduce((acc, p) => acc + p.comments_count, 0);
 	const guildData = getGuildInfo(profile?.guild);
-	const academicLabel = [
-		profile?.course,
-		profile?.year_level ? `YEAR ${profile.year_level}` : null,
-		!profile?.course && !profile?.year_level ? profile?.major : null,
-	]
-		.filter(Boolean)
-		.join(" · ");
+	const academicLabel = formatAcademicLabel(profile);
+	const isFacultyResubmit = resubmitAccountType === "instructor";
 
 	if (!profile) {
 		return (
@@ -445,6 +508,7 @@ export default function ProfileScreen() {
 								<View className="relative h-28 w-full bg-[#0A0A0A]">
 									<ProfileSurfaceEffect
 										guild={profile.guild}
+										accountType={profile.account_type}
 										height={112}
 									/>
 
@@ -532,19 +596,6 @@ export default function ProfileScreen() {
 													</Text>
 												</View>
 											)}
-
-											{isAdmin && (
-												<View className="flex-row items-center gap-1 border border-white/40 bg-black/85 px-2 py-0.5">
-													<ShieldCheck
-														size={11}
-														color="#00FF66"
-														strokeWidth={2.6}
-													/>
-													<Text className="font-bold text-2xs tracking-widest text-white uppercase">
-														ADMIN
-													</Text>
-												</View>
-											)}
 										</View>
 									</View>
 								</View>
@@ -623,13 +674,32 @@ export default function ProfileScreen() {
 
 									{/* Name & Handle */}
 									<View className="mt-3">
-										<Text
-											numberOfLines={1}
-											className="font-ndot-caps text-2xl leading-none tracking-wide text-foreground uppercase">
-											{displayName}
-										</Text>
+										<View className="flex-row flex-wrap items-center gap-x-2 gap-y-1.5">
+											<Text
+												numberOfLines={1}
+												className="shrink font-ndot-caps text-2xl leading-none tracking-wide text-foreground uppercase">
+												{displayName}
+											</Text>
+											<UserRoleBadge
+												role={profile.role}
+												accountType={
+													profile.account_type
+												}
+												guild={
+													profile.role === "house_mod"
+														? profile.guild
+														: undefined
+												}
+												size="sm"
+											/>
+										</View>
 										<Text className="mt-1 font-mono text-xs text-muted-foreground">
-											@{profile.username || "student"}
+											@
+											{profile.username ||
+												(profile.account_type ===
+												"instructor"
+													? "instructor"
+													: "member")}
 										</Text>
 									</View>
 
@@ -753,11 +823,15 @@ export default function ProfileScreen() {
 										/>
 										<View className="flex-1">
 											<Text className="font-ndot-caps text-sm text-destructive uppercase">
-												STUDENT ID RESUBMISSION REQUIRED
+												{isFacultyVerification
+													? "FACULTY ID RESUBMISSION REQUIRED"
+													: "STUDENT ID RESUBMISSION REQUIRED"}
 											</Text>
 											<Text className="mt-1 font-mono text-xs leading-relaxed text-foreground">
 												{verification?.rejection_reason ||
-													"Your student credentials could not be verified. Please provide a clear, valid student ID."}
+													(isFacultyVerification
+														? "Your faculty credentials could not be verified. Please provide a clear, valid Garcia College of Technology (GCT) Faculty ID."
+														: "Your student credentials could not be verified. Please provide a clear, valid Garcia College of Technology (GCT) Student ID.")}
 											</Text>
 											<NeoButton
 												size="sm"
@@ -770,11 +844,7 @@ export default function ProfileScreen() {
 														strokeWidth={2.2}
 													/>
 												}
-												onPress={() => {
-													setResubmitAsset(null);
-													setResubmitError(null);
-													setIsResubmitOpen(true);
-												}}>
+												onPress={openResubmitSheet}>
 												UPLOAD NEW ID
 											</NeoButton>
 										</View>
@@ -1080,7 +1150,9 @@ export default function ProfileScreen() {
 								</View>
 								<View className="min-w-0 flex-1">
 									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-										STUDENT ID VERIFICATION
+										{isFacultyVerification
+											? "FACULTY ID VERIFICATION"
+											: "STUDENT ID VERIFICATION"}
 									</Text>
 									<Text className="mt-0.5 font-mono text-2xs text-muted-foreground">
 										Status: {verificationStatus}
@@ -1094,7 +1166,7 @@ export default function ProfileScreen() {
 									variant="destructive"
 									onPress={() => {
 										setIsAccountActionsOpen(false);
-										setIsResubmitOpen(true);
+										openResubmitSheet();
 									}}>
 									RESUBMIT
 								</NeoButton>
@@ -1309,67 +1381,215 @@ export default function ProfileScreen() {
 
 			<MobileSheet
 				open={isResubmitOpen}
-				onOpenChange={setIsResubmitOpen}
-				title="Resubmit Student ID"
-				subtitle="Select a clear, uncropped photo or scan of your student ID card.">
-				<View className="py-2">
-					{resubmitError && (
-						<View className="mb-3 rounded-none border-2 border-destructive bg-destructive/15 p-2.5">
-							<Text className="font-mono text-xs text-destructive">
-								{resubmitError}
+				onOpenChange={(nextOpen) => {
+					if (!isUploadingId) {
+						setIsResubmitOpen(nextOpen);
+					}
+				}}
+				title={
+					isFacultyResubmit
+						? "Resubmit Faculty ID"
+						: "Resubmit Student ID"
+				}
+				subtitle={
+					isFacultyResubmit
+						? "Confirm your legal name and select a clear, uncropped photo of your Garcia College of Technology (GCT) Faculty ID card."
+						: "Confirm your legal name and select a clear, uncropped photo of your Garcia College of Technology (GCT) Student ID card."
+				}>
+				<MobileSheet.Body
+					showsVerticalScrollIndicator={false}
+					keyboardShouldPersistTaps="handled">
+					<View className="py-2">
+						{resubmitError && (
+							<View className="mb-3 rounded-none border-2 border-destructive bg-destructive/15 p-2.5">
+								<Text className="font-mono text-xs text-destructive">
+									{resubmitError}
+								</Text>
+							</View>
+						)}
+
+						<View className="mb-3">
+							<Text className="mb-1.5 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+								ACCOUNT TYPE
+							</Text>
+							<View className="flex-row overflow-hidden border-2 border-border bg-surface">
+								<Pressable
+									accessibilityRole="radio"
+									accessibilityState={{
+										checked:
+											resubmitAccountType === "student",
+									}}
+									accessibilityLabel="Student account"
+									onPress={() =>
+										setResubmitAccountType("student")
+									}
+									className={`h-11 flex-1 flex-row items-center justify-center gap-1.5 border-r-2 border-border px-2 ${
+										resubmitAccountType === "student"
+											? "bg-primary"
+											: "bg-surface active:bg-secondary"
+									}`}>
+									<BookOpen
+										size={14}
+										color={
+											resubmitAccountType === "student"
+												? "#faf9f5"
+												: "#000000"
+										}
+										strokeWidth={2.4}
+									/>
+									<Text
+										className={`font-bold text-xs tracking-wider uppercase ${
+											resubmitAccountType === "student"
+												? "text-primary-foreground"
+												: "text-foreground"
+										}`}>
+										STUDENT
+									</Text>
+								</Pressable>
+
+								<Pressable
+									accessibilityRole="radio"
+									accessibilityState={{
+										checked:
+											resubmitAccountType ===
+											"instructor",
+									}}
+									accessibilityLabel="Instructor account"
+									onPress={() =>
+										setResubmitAccountType("instructor")
+									}
+									className={`h-11 flex-1 flex-row items-center justify-center gap-1.5 px-2 ${
+										resubmitAccountType === "instructor"
+											? "bg-neo-yellow"
+											: "bg-surface active:bg-secondary"
+									}`}>
+									<GraduationCap
+										size={14}
+										color="#000000"
+										strokeWidth={2.4}
+									/>
+									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+										INSTRUCTOR
+									</Text>
+								</Pressable>
+							</View>
+						</View>
+
+						<View className="mb-3">
+							<View className="flex-row gap-2.5">
+								<View className="min-w-0 flex-1">
+									<NeoInput
+										label="FIRST NAME"
+										placeholder="Jane"
+										value={resubmitFirstName}
+										onChangeText={(text) => {
+											setResubmitFirstName(text);
+											if (resubmitFieldErrors.firstName) {
+												setResubmitFieldErrors(
+													(prev) => ({
+														...prev,
+														firstName: undefined,
+													}),
+												);
+											}
+										}}
+										autoCapitalize="words"
+										autoCorrect={false}
+										autoComplete="given-name"
+										returnKeyType="next"
+										error={resubmitFieldErrors.firstName}
+										labelClassName="mb-1 text-2xs"
+										inputWrapperClassName="h-11 bg-surface"
+									/>
+								</View>
+								<View className="min-w-0 flex-1">
+									<NeoInput
+										label="LAST NAME"
+										placeholder="Doe"
+										value={resubmitLastName}
+										onChangeText={(text) => {
+											setResubmitLastName(text);
+											if (resubmitFieldErrors.lastName) {
+												setResubmitFieldErrors(
+													(prev) => ({
+														...prev,
+														lastName: undefined,
+													}),
+												);
+											}
+										}}
+										autoCapitalize="words"
+										autoCorrect={false}
+										autoComplete="family-name"
+										returnKeyType="done"
+										error={resubmitFieldErrors.lastName}
+										labelClassName="mb-1 text-2xs"
+										inputWrapperClassName="h-11 bg-surface"
+									/>
+								</View>
+							</View>
+							<Text className="mt-1.5 font-mono text-3xs leading-snug text-muted-foreground">
+								Private · Used only by admins to verify your
+								Garcia College of Technology (GCT) ID.
 							</Text>
 						</View>
-					)}
-					<View className="my-3 items-center justify-center rounded-none border-2 border-dashed border-border bg-background p-6">
-						{resubmitAsset ? (
-							<View className="items-center">
-								<Text className="font-mono text-xs text-foreground">
-									Selected:{" "}
-									{resubmitAsset.fileName || "ID Document"}
-								</Text>
+
+						<View className="my-2 items-center justify-center rounded-none border-2 border-dashed border-border bg-background p-5">
+							{resubmitAsset ? (
+								<View className="items-center">
+									<Text className="font-mono text-xs text-foreground">
+										Selected:{" "}
+										{resubmitAsset.fileName ||
+											(isFacultyResubmit
+												? "GCT Faculty ID"
+												: "GCT Student ID")}
+									</Text>
+									<NeoButton
+										size="sm"
+										variant="outline"
+										className="mt-3"
+										onPress={handlePickDocument}>
+										Change File
+									</NeoButton>
+								</View>
+							) : (
 								<NeoButton
 									size="sm"
 									variant="outline"
-									className="mt-3"
+									startContent={
+										<UploadCloud
+											size={14}
+											color="#000000"
+											strokeWidth={2.2}
+										/>
+									}
 									onPress={handlePickDocument}>
-									Change File
+									Select Image from Device
 								</NeoButton>
-							</View>
-						) : (
+							)}
+						</View>
+
+						<View className="mt-4 flex-row gap-2.5 border-t-2 border-border pt-3">
 							<NeoButton
-								size="sm"
+								size="md"
 								variant="outline"
-								startContent={
-									<UploadCloud
-										size={14}
-										color="#000000"
-										strokeWidth={2.2}
-									/>
-								}
-								onPress={handlePickDocument}>
-								Select Image from Device
+								className="flex-1"
+								disabled={isUploadingId}
+								onPress={() => setIsResubmitOpen(false)}>
+								CANCEL
 							</NeoButton>
-						)}
+							<NeoButton
+								size="md"
+								variant="primary"
+								className="flex-1"
+								loading={isUploadingId}
+								disabled={!resubmitAsset || isUploadingId}
+								onPress={handleUploadNewId}>
+								SUBMIT
+							</NeoButton>
+						</View>
 					</View>
-					<View className="mt-4 flex-row gap-2.5 border-t-2 border-border pt-3">
-						<NeoButton
-							size="md"
-							variant="outline"
-							className="flex-1"
-							onPress={() => setIsResubmitOpen(false)}>
-							CANCEL
-						</NeoButton>
-						<NeoButton
-							size="md"
-							variant="primary"
-							className="flex-1"
-							loading={isUploadingId}
-							disabled={!resubmitAsset || isUploadingId}
-							onPress={handleUploadNewId}>
-							SUBMIT
-						</NeoButton>
-					</View>
-				</View>
+				</MobileSheet.Body>
 			</MobileSheet>
 
 			<MobileAlertSheet

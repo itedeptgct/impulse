@@ -1,6 +1,7 @@
 import { searchUsers } from "@auth/api";
 import { useAuthStore } from "@auth/store";
 import type { Profile } from "@auth/types";
+import { formatYearLevel } from "@auth/utils/academic";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image as ExpoImage } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
@@ -430,6 +431,12 @@ export default function SearchScreen() {
 				const usr = item.user;
 				const uName = usr.display_name || usr.username || "User";
 				const uInitials = (uName || "S").slice(0, 2).toUpperCase();
+				const academicText = [
+					usr.course,
+					formatYearLevel(usr.year_level, "long"),
+				]
+					.filter(Boolean)
+					.join(" · ");
 
 				return (
 					<View className="mb-2.5">
@@ -491,23 +498,21 @@ export default function SearchScreen() {
 										className="font-mono text-xs text-muted-foreground">
 										@{usr.username || "someone"}
 									</Text>
-									{usr.course || usr.year_level ? (
+									{academicText ? (
 										<Text
 											numberOfLines={1}
 											className="mt-0.5 font-bold text-3xs text-muted-foreground uppercase">
-											{[
-												usr.course,
-												usr.year_level
-													? `Year ${usr.year_level}`
-													: null,
-											]
-												.filter(Boolean)
-												.join(" · ")}
+											{academicText}
 										</Text>
 									) : null}
 									<UserRoleBadge
 										role={usr.role}
 										accountType={usr.account_type}
+										guild={
+											usr.role === "house_mod"
+												? usr.guild
+												: undefined
+										}
 										size="sm"
 										className="mt-1.5"
 									/>
@@ -898,7 +903,7 @@ export default function SearchScreen() {
 								: activeTab === "posts"
 									? "No matching posts found in your guild or public feed."
 									: activeTab === "users"
-										? "No students found matching that name or @handle."
+										? "No people found matching that name or @handle."
 										: "Check your spelling or try searching a different keyword or #tag."}
 						</Text>
 						{hiddenByFilters ? (

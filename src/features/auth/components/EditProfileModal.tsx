@@ -1,6 +1,7 @@
 import { changeUsername, updateUserProfile, uploadAvatar } from "@auth/api";
 import { useAuthStore } from "@auth/store";
 import type { Course, Profile, YearLevel } from "@auth/types";
+import { formatAcademicLabel, YEAR_LEVEL_OPTIONS } from "@auth/utils/academic";
 import * as Haptics from "expo-haptics";
 import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -210,12 +211,14 @@ export function EditProfileModal({
 		}
 	};
 
+	const isInstructor = profile?.account_type === "instructor";
 	const initials = (displayName || profile?.username || "ST")
 		.slice(0, 2)
 		.toUpperCase();
-	const academicPreview = [course, yearLevel ? `YEAR ${yearLevel}` : null]
-		.filter(Boolean)
-		.join(" · ");
+	const academicPreview = formatAcademicLabel({
+		course,
+		year_level: yearLevel,
+	});
 	const isSaveDisabled = !hasChanges || isSubmitting || isUploadingAvatar;
 
 	return (
@@ -245,9 +248,16 @@ export function EditProfileModal({
 						/>
 					</Pressable>
 
-					<Text className="font-ndot-caps text-base tracking-wider text-foreground uppercase">
-						EDIT PROFILE
-					</Text>
+					<View className="items-center">
+						<Text className="font-ndot-caps text-base tracking-wider text-foreground uppercase">
+							EDIT PROFILE
+						</Text>
+						{isInstructor ? (
+							<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
+								FACULTY PROFILE
+							</Text>
+						) : null}
+					</View>
 
 					<View className="size-9" />
 				</View>
@@ -288,6 +298,7 @@ export function EditProfileModal({
 								<View className="overflow-hidden border-2 border-border bg-card">
 									<ProfileSurfaceEffect
 										guild={profile?.guild}
+										accountType={profile?.account_type}
 										height={72}
 									/>
 
@@ -326,7 +337,9 @@ export function EditProfileModal({
 													className="font-ndot-caps text-lg leading-none text-foreground uppercase">
 													{displayName.trim() ||
 														profile?.username ||
-														"STUDENT"}
+														(isInstructor
+															? "INSTRUCTOR"
+															: "STUDENT")}
 												</Text>
 												<Text
 													numberOfLines={1}
@@ -448,7 +461,11 @@ export function EditProfileModal({
 											label="BIO / INTEL"
 											value={bio}
 											onChangeText={setBio}
-											placeholder="Briefly describe your campus focus, stack, or projects..."
+											placeholder={
+												isInstructor
+													? "Briefly describe your courses taught, research focus, or office hours..."
+													: "Briefly describe your campus focus, stack, or projects..."
+											}
 											multiline
 											numberOfLines={4}
 											maxLength={250}
@@ -497,7 +514,9 @@ export function EditProfileModal({
 										{/* Degree Course Segmented Control */}
 										<View>
 											<Text className="mb-1.5 font-bold text-2xs tracking-widest text-foreground uppercase">
-												DEGREE COURSE
+												{isInstructor
+													? "PROGRAM / DEGREE"
+													: "DEGREE COURSE"}
 											</Text>
 											<View className="flex-row overflow-hidden border-2 border-border bg-surface">
 												{(
@@ -550,47 +569,62 @@ export function EditProfileModal({
 												YEAR LEVEL
 											</Text>
 											<View className="flex-row overflow-hidden border-2 border-border bg-surface">
-												{(
-													[1, 2, 3, 4] as YearLevel[]
-												).map((yl, idx) => {
-													const isSelected =
-														yearLevel === yl;
-													return (
-														<Pressable
-															key={yl}
-															accessibilityRole="radio"
-															accessibilityState={{
-																checked:
-																	isSelected,
-															}}
-															onPress={() => {
-																triggerHaptic();
-																setYearLevel(
+												{YEAR_LEVEL_OPTIONS.map(
+													(option, idx) => {
+														const isSelected =
+															yearLevel ===
+															option.value;
+														const isLast =
+															idx ===
+															YEAR_LEVEL_OPTIONS.length -
+																1;
+														return (
+															<Pressable
+																key={
+																	option.value
+																}
+																accessibilityRole="radio"
+																accessibilityLabel={
+																	option.longLabel
+																}
+																accessibilityState={{
+																	checked:
+																		isSelected,
+																}}
+																onPress={() => {
+																	triggerHaptic();
+																	setYearLevel(
+																		isSelected
+																			? null
+																			: option.value,
+																	);
+																}}
+																className={`h-11 flex-1 items-center justify-center px-1 ${
+																	!isLast
+																		? "border-r-2 border-border"
+																		: ""
+																} ${
 																	isSelected
-																		? null
-																		: yl,
-																);
-															}}
-															className={`h-11 flex-1 items-center justify-center ${
-																idx < 3
-																	? "border-r-2 border-border"
-																	: ""
-															} ${
-																isSelected
-																	? "bg-primary"
-																	: "bg-surface active:bg-secondary"
-															}`}>
-															<Text
-																className={`font-bold text-xs tracking-wider uppercase ${
-																	isSelected
-																		? "text-primary-foreground"
-																		: "text-foreground"
+																		? "bg-primary"
+																		: "bg-surface active:bg-secondary"
 																}`}>
-																Y{yl}
-															</Text>
-														</Pressable>
-													);
-												})}
+																<Text
+																	numberOfLines={
+																		1
+																	}
+																	className={`font-bold text-xs tracking-wider uppercase ${
+																		isSelected
+																			? "text-primary-foreground"
+																			: "text-foreground"
+																	}`}>
+																	{
+																		option.shortLabel
+																	}
+																</Text>
+															</Pressable>
+														);
+													},
+												)}
 											</View>
 										</View>
 									</View>
