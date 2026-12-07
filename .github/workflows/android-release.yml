@@ -31,8 +31,8 @@ jobs:
                   RELEASE_VERSION_INPUT: ${{ inputs.version }}
                   REF: ${{ github.ref }}
               run: |
-                  if [ "$REF" != "refs/heads/master" ]; then
-                    echo "::error::Production releases must be dispatched from master."
+                  if [ "$REF" != "refs/heads/stable" ]; then
+                    echo "::error::Production releases must be dispatched from stable."
                     exit 1
                   fi
 
