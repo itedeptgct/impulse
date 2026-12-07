@@ -2,8 +2,7 @@ name: Android Build
 
 on:
     push:
-        branches:
-            - master
+        branches: [master]
     workflow_dispatch:
         inputs:
             profile:
@@ -11,187 +10,123 @@ on:
                 required: true
                 default: development
                 type: choice
-                options:
-                    - development
-                    - production
-            version:
-                description: SemVer version for production release (e.g. 1.0.1). Leave blank to use app.config.js version.
-                required: false
-                type: string
+                options: [development, preview]
 
 permissions:
-    contents: write
+    contents: read
 
 concurrency:
     group: android-build-${{ github.ref }}
     cancel-in-progress: true
 
 jobs:
-    build:
-        name: Build Android (${{ github.event_name == 'push' && 'preview' || inputs.profile }})
+    validate:
+        name: Validate build request
         runs-on: ubuntu-latest
-        timeout-minutes: 60
+        outputs:
+            profile: ${{ steps.profile.outputs.profile }}
+        steps:
+            - name: Resolve build profile
+              id: profile
+              env:
+                  EVENT_NAME: ${{ github.event_name }}
+                  INPUT_PROFILE: ${{ inputs.profile }}
+                  REF: ${{ github.ref }}
+              run: |
+                  if [ "$EVENT_NAME" = "push" ]; then
+                    PROFILE="preview"
+                  else
+                    PROFILE="$INPUT_PROFILE"
+                  fi
 
+                  case "$PROFILE" in
+                    development|preview) ;;
+                    *)
+                      echo "::error::Unsupported Android build profile: $PROFILE"
+                      exit 1
+                      ;;
+                  esac
+
+                  if [ "$PROFILE" = "preview" ] && [ "$REF" != "refs/heads/master" ]; then
+                    echo "::error::Preview builds must run from master."
+                    exit 1
+                  fi
+
+                  echo "profile=$PROFILE" >> "$GITHUB_OUTPUT"
+
+    build:
+        name: Build Android (${{ needs.validate.outputs.profile }})
+        needs: validate
+        uses: ./.github/workflows/eas-android-build.yml
+        with:
+            profile: ${{ needs.validate.outputs.profile }}
+        secrets: inherit
+
+    publish-nightly:
+        name: Publish nightly build
+        if: ${{ needs.validate.outputs.profile == 'preview' }}
+        needs: [validate, build]
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
         steps:
             - name: Checkout repository
               uses: actions/checkout@v4
 
-            - name: Resolve build metadata
-              id: meta
-              shell: bash
-              run: |
-                  if [ "${{ github.event_name }}" = "push" ]; then
-                    PROFILE="preview"
-                  else
-                    PROFILE="${{ inputs.profile }}"
-                  fi
-
-                  BASE_VERSION=$(node -e "console.log(require('./app.config.js').expo.version)")
-                  BASE_VERSION="${BASE_VERSION#v}"
-                  if [ "$PROFILE" = "production" ] && [ -n "${{ inputs.version }}" ]; then
-                    INPUT_VERSION="${{ inputs.version }}"
-                    BASE_VERSION="${INPUT_VERSION#v}"
-                  fi
-
-                  SHORT_SHA="${GITHUB_SHA::7}"
-
-                  echo "profile=$PROFILE" >> "$GITHUB_OUTPUT"
-                  echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
-
-                  case "$PROFILE" in
-                    development)
-                      BUILD_VERSION="${BASE_VERSION}-dev.${SHORT_SHA}"
-                      echo "APP_VARIANT=development" >> "$GITHUB_ENV"
-                      echo "IMPULSE_APP_VERSION=$BUILD_VERSION" >> "$GITHUB_ENV"
-                      echo "version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
-                      echo "apk_name=impulse-${BUILD_VERSION}.apk" >> "$GITHUB_OUTPUT"
-                      ;;
-                    preview)
-                      BUILD_VERSION="${BASE_VERSION}-preview.${SHORT_SHA}"
-                      echo "IMPULSE_APP_VERSION=$BUILD_VERSION" >> "$GITHUB_ENV"
-                      echo "version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
-                      echo "apk_name=impulse-${BUILD_VERSION}.apk" >> "$GITHUB_OUTPUT"
-                      ;;
-                    production)
-                      echo "IMPULSE_APP_VERSION=$BASE_VERSION" >> "$GITHUB_ENV"
-                      echo "version=$BASE_VERSION" >> "$GITHUB_OUTPUT"
-                      echo "apk_name=impulse-${BASE_VERSION}-release.apk" >> "$GITHUB_OUTPUT"
-                      ;;
-                  esac
-
-            - name: Setup Node.js
-              uses: actions/setup-node@v4
+            - name: Download preview APK
+              uses: actions/download-artifact@v4
               with:
-                  node-version: "22"
-
-            - name: Setup Bun
-              uses: oven-sh/setup-bun@v2
-              with:
-                  bun-version: "1.3.14"
-
-            - name: Setup Java 17
-              uses: actions/setup-java@v4
-              with:
-                  distribution: temurin
-                  java-version: "17"
-
-            - name: Install dependencies
-              run: bun install --frozen-lockfile
-
-            - name: Write google-services.json from secret
-              env:
-                  GOOGLE_SERVICES_JSON_CONTENT: ${{ secrets.GOOGLE_SERVICES_JSON }}
-              run: |
-                  if [ -z "$GOOGLE_SERVICES_JSON_CONTENT" ]; then
-                      echo "::error::GOOGLE_SERVICES_JSON secret is not set. Add the contents of google-services.json as a repository secret."
-                      exit 1
-                  fi
-                  printf '%s' "$GOOGLE_SERVICES_JSON_CONTENT" > /tmp/google-services.json
-                  echo "GOOGLE_SERVICES_JSON=/tmp/google-services.json" >> "$GITHUB_ENV"
-
-            - name: Configure Gradle JVM memory
-              run: |
-                  mkdir -p ~/.gradle
-                  cat << 'EOF' >> ~/.gradle/gradle.properties
-                  org.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1024m
-                  org.gradle.daemon=false
-                  EOF
-
-            - name: Build Android APK with EAS Local
-              env:
-                  EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-              run: |
-                  bunx eas-cli build \
-                    --platform android \
-                    --profile "${{ steps.meta.outputs.profile }}" \
-                    --local \
-                    --non-interactive \
-                    --output "./${{ steps.meta.outputs.apk_name }}"
-
-            - name: Upload Dev APK artifact
-              if: ${{ steps.meta.outputs.profile == 'development' }}
-              uses: actions/upload-artifact@v4
-              with:
-                  name: ${{ steps.meta.outputs.apk_name }}
-                  path: ./${{ steps.meta.outputs.apk_name }}
-                  retention-days: 7
+                  name: ${{ needs.build.outputs.artifact_name }}
+                  path: ./artifacts
 
             - name: Update rolling nightly tag
-              if: ${{ steps.meta.outputs.profile == 'preview' }}
               run: |
                   git config user.name "github-actions[bot]"
                   git config user.email "github-actions[bot]@users.noreply.github.com"
-                  git tag -f nightly "${{ github.sha }}"
+                  git tag -f nightly "$GITHUB_SHA"
                   git push -f origin nightly
 
-            - name: Update Nightly Pre-release
-              if: ${{ steps.meta.outputs.profile == 'preview' }}
+            - name: Update nightly prerelease
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                  APK_NAME: ${{ steps.meta.outputs.apk_name }}
-                  APP_VERSION: ${{ steps.meta.outputs.version }}
-                  SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+                  APK_NAME: ${{ needs.build.outputs.apk_name }}
+                  APP_VERSION: ${{ needs.build.outputs.version }}
               run: |
-                  LATEST_REL=$(gh release view --json tagName -q .tagName 2>/dev/null || true)
+                  SHORT_SHA="${GITHUB_SHA::7}"
                   BUILD_TIME=$(TZ=UTC date --iso-8601=seconds)
                   BUILD_TIME_TEXT=$(LC_ALL=C TZ=UTC date --date="$BUILD_TIME" '+%B %-d, %Y %H:%M')
+                  LATEST_RELEASE=$(gh release list --limit 1000 --json tagName,isPrerelease,isDraft \
+                    --jq '[.[] | select(.isPrerelease == false and .isDraft == false)][0].tagName // empty')
                   RELEASE_NOTES=$(mktemp)
+                  trap 'rm -f "$RELEASE_NOTES"' EXIT
+
                   {
                     echo "Nightly build from commit \`${SHORT_SHA}\` (\`${APP_VERSION}\`)."
                     echo "Build time: <relative-time tense=\"past\" datetime=\"${BUILD_TIME}\">${BUILD_TIME_TEXT}</relative-time>"
-                    if [ -n "$LATEST_REL" ]; then
-                      echo "See changes: https://github.com/${{ github.repository }}/compare/${LATEST_REL}...master"
+                    if [ -n "$LATEST_RELEASE" ]; then
+                      echo "See changes: https://github.com/${GITHUB_REPOSITORY}/compare/${LATEST_RELEASE}...master"
                     fi
                   } > "$RELEASE_NOTES"
 
-                  if gh release view nightly >/dev/null 2>&1; then
+                  NIGHTLY_EXISTS=$(gh release list --limit 1000 --json tagName \
+                    --jq 'any(.[]; .tagName == "nightly")')
+                  if [ "$NIGHTLY_EXISTS" = "true" ]; then
                     PREVIOUS_ASSETS=$(gh release view nightly --json assets --jq '.assets[].name')
-                    gh release upload nightly "./${APK_NAME}" --clobber
+                    gh release upload nightly "./artifacts/${APK_NAME}" --clobber
                     gh release edit nightly \
                       --title "Nightly Build" \
                       --notes-file "$RELEASE_NOTES" \
                       --prerelease \
                       --latest=false
                     while IFS= read -r asset; do
-                      if [[ "$asset" == *.apk && "$asset" != "$APK_NAME" ]]; then
+                      if [[ -n "$asset" && "$asset" == *.apk && "$asset" != "$APK_NAME" ]]; then
                         gh release delete-asset nightly "$asset" --yes
                       fi
                     done <<< "$PREVIOUS_ASSETS"
                   else
-                    gh release create nightly "./${APK_NAME}" \
+                    gh release create nightly "./artifacts/${APK_NAME}" \
                       --title "Nightly Build" \
                       --notes-file "$RELEASE_NOTES" \
                       --prerelease \
                       --latest=false
                   fi
-
-            - name: Publish Production Release
-              if: ${{ steps.meta.outputs.profile == 'production' }}
-              uses: softprops/action-gh-release@v2
-              with:
-                  tag_name: ${{ steps.meta.outputs.version }}
-                  name: Impulse ${{ steps.meta.outputs.version }}
-                  generate_release_notes: true
-                  prerelease: false
-                  make_latest: true
-                  files: ./${{ steps.meta.outputs.apk_name }}

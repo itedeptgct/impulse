@@ -1,0 +1,143 @@
+name: Reusable Android EAS Build
+
+on:
+    workflow_call:
+        inputs:
+            profile:
+                description: EAS build profile
+                required: true
+                type: string
+            version:
+                description: User-facing version for a production build
+                required: false
+                type: string
+        secrets:
+            EXPO_TOKEN:
+                required: true
+            GOOGLE_SERVICES_JSON:
+                required: true
+        outputs:
+            apk_name:
+                description: Built APK filename
+                value: ${{ jobs.build.outputs.apk_name }}
+            artifact_name:
+                description: Uploaded build artifact name
+                value: ${{ jobs.build.outputs.artifact_name }}
+            version:
+                description: App version used for the build
+                value: ${{ jobs.build.outputs.version }}
+
+permissions:
+    contents: read
+
+jobs:
+    build:
+        name: Build Android (${{ inputs.profile }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
+        outputs:
+            apk_name: ${{ steps.meta.outputs.apk_name }}
+            artifact_name: ${{ steps.meta.outputs.artifact_name }}
+            version: ${{ steps.meta.outputs.version }}
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+
+            - name: Resolve build metadata
+              id: meta
+              env:
+                  BUILD_PROFILE: ${{ inputs.profile }}
+                  RELEASE_VERSION: ${{ inputs.version }}
+              run: |
+                  BASE_VERSION=$(node -e "console.log(require('./app.config.js').expo.version)")
+                  SHORT_SHA="${GITHUB_SHA::7}"
+
+                  case "$BUILD_PROFILE" in
+                    development)
+                      BUILD_VERSION="${BASE_VERSION}-dev.${SHORT_SHA}"
+                      echo "APP_VARIANT=development" >> "$GITHUB_ENV"
+                      APK_NAME="impulse-${BUILD_VERSION}.apk"
+                      ;;
+                    preview)
+                      BUILD_VERSION="${BASE_VERSION}-preview.${SHORT_SHA}"
+                      APK_NAME="impulse-${BUILD_VERSION}.apk"
+                      ;;
+                    production)
+                      if [[ ! "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+                        echo "::error::Production version must be stable SemVer (for example 1.2.3)."
+                        exit 1
+                      fi
+                      BUILD_VERSION="$RELEASE_VERSION"
+                      APK_NAME="impulse-${BUILD_VERSION}-release.apk"
+                      ;;
+                    *)
+                      echo "::error::Unsupported Android build profile: $BUILD_PROFILE"
+                      exit 1
+                      ;;
+                  esac
+
+                  ARTIFACT_NAME="$APK_NAME"
+                  echo "IMPULSE_APP_VERSION=$BUILD_VERSION" >> "$GITHUB_ENV"
+                  echo "version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
+                  echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+                  echo "artifact_name=$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: "22"
+
+            - name: Setup Bun
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: "1.3.14"
+
+            - name: Setup Java 17
+              uses: actions/setup-java@v4
+              with:
+                  distribution: temurin
+                  java-version: "17"
+
+            - name: Install dependencies
+              run: bun install --frozen-lockfile
+
+            - name: Write google-services.json from secret
+              env:
+                  GOOGLE_SERVICES_JSON_CONTENT: ${{ secrets.GOOGLE_SERVICES_JSON }}
+              run: |
+                  if [ -z "$GOOGLE_SERVICES_JSON_CONTENT" ]; then
+                    echo "::error::GOOGLE_SERVICES_JSON secret is not set."
+                    exit 1
+                  fi
+                  printf '%s' "$GOOGLE_SERVICES_JSON_CONTENT" > /tmp/google-services.json
+                  echo "GOOGLE_SERVICES_JSON=/tmp/google-services.json" >> "$GITHUB_ENV"
+
+            - name: Configure Gradle JVM memory
+              run: |
+                  mkdir -p ~/.gradle
+                  cat << 'EOF' >> ~/.gradle/gradle.properties
+                  org.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1024m
+                  org.gradle.daemon=false
+                  EOF
+
+            - name: Build Android APK with EAS Local
+              env:
+                  EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+                  BUILD_PROFILE: ${{ inputs.profile }}
+                  APK_NAME: ${{ steps.meta.outputs.apk_name }}
+              run: |
+                  bunx eas-cli build \
+                    --platform android \
+                    --profile "$BUILD_PROFILE" \
+                    --local \
+                    --non-interactive \
+                    --output "./$APK_NAME"
+
+            - name: Upload APK artifact
+              uses: actions/upload-artifact@v4
+              with:
+                  name: ${{ steps.meta.outputs.artifact_name }}
+                  path: ./${{ steps.meta.outputs.apk_name }}
+                  retention-days: 7
+                  if-no-files-found: error
