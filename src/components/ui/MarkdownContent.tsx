@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useMemo } from "react";
 import { Linking, Platform, View } from "react-native";
@@ -9,6 +10,10 @@ import {
 } from "react-native-enriched-markdown";
 import { useCSSVariable } from "uniwind";
 
+import {
+	linkifyMentionsInMarkdown,
+	MENTION_URL_PREFIX,
+} from "@/features/posts/utils/mentions";
 import {
 	extractLinksFromText,
 	normalizeHref,
@@ -109,11 +114,12 @@ export function MarkdownContent({
 		}
 	}, []);
 
-	const processedContent = useMemo(
-		() =>
-			hideStandaloneUrls ? stripStandaloneLinkLines(content) : content,
-		[content, hideStandaloneUrls],
-	);
+	const processedContent = useMemo(() => {
+		const stripped = hideStandaloneUrls
+			? stripStandaloneLinkLines(content)
+			: content;
+		return linkifyMentionsInMarkdown(stripped);
+	}, [content, hideStandaloneUrls]);
 
 	const markdownStyle = useMemo<MarkdownStyle>(() => {
 		const bodyLineHeight = Math.round(fontSize * 1.55);
@@ -303,6 +309,13 @@ export function MarkdownContent({
 	]);
 
 	const handleLinkPress = useCallback((event: LinkPressEvent) => {
+		if (event.url.startsWith(MENTION_URL_PREFIX)) {
+			const username = event.url.slice(MENTION_URL_PREFIX.length).trim();
+			if (username) {
+				router.push(`/u/${username}` as never);
+			}
+			return;
+		}
 		const href = normalizeHref(event.url) ?? event.url;
 		if (!href) return;
 		void WebBrowser.openBrowserAsync(href).catch(() => {
@@ -330,6 +343,7 @@ export function MarkdownContent({
 		}
 		if (enableLinkPreviews) {
 			next.link = (block) => {
+				if (block.url.startsWith(MENTION_URL_PREFIX)) return undefined;
 				const extracted = extractLinksFromText(block.url)[0];
 				if (!extracted) return undefined;
 				return <LinkPreviewCard link={extracted} />;

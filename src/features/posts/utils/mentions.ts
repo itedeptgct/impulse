@@ -39,3 +39,70 @@ export function insertMention(
 	const needsSpace = after.length === 0 || !/^\s/.test(after);
 	return `${before}@${clean}${needsSpace ? " " : ""}${after}`;
 }
+
+export const MENTION_URL_PREFIX = "mention://";
+
+export type MentionSegment =
+	| { type: "text"; value: string }
+	| { type: "mention"; value: string; username: string };
+
+const STANDALONE_MENTION_REGEX =
+	/(^|[\s([{"'.,!?;:])@([a-zA-Z0-9_]{2,24})(?=$|[^a-zA-Z0-9_])/g;
+const MARKDOWN_PROTECTED_SPAN_REGEX =
+	/(```[\s\S]*?```|`[^`\n]+`|\[[^\]]*\]\([^)]*\))/g;
+
+export function parseMentionSegments(text: string): MentionSegment[] {
+	if (!text) return [];
+
+	const segments: MentionSegment[] = [];
+	let lastIndex = 0;
+
+	for (const match of text.matchAll(STANDALONE_MENTION_REGEX)) {
+		const prefix = match[1] ?? "";
+		const username = match[2] ?? "";
+		const matchIndex = match.index ?? 0;
+		const mentionStart = matchIndex + prefix.length;
+		const mentionToken = `@${username}`;
+
+		if (mentionStart > lastIndex) {
+			segments.push({
+				type: "text",
+				value: text.slice(lastIndex, mentionStart),
+			});
+		}
+
+		segments.push({
+			type: "mention",
+			value: mentionToken,
+			username,
+		});
+
+		lastIndex = mentionStart + mentionToken.length;
+	}
+
+	if (lastIndex < text.length) {
+		segments.push({
+			type: "text",
+			value: text.slice(lastIndex),
+		});
+	}
+
+	return segments;
+}
+
+export function linkifyMentionsInMarkdown(markdown: string): string {
+	if (!markdown) return markdown;
+
+	const parts = markdown.split(MARKDOWN_PROTECTED_SPAN_REGEX);
+	return parts
+		.map((part, index) => {
+			if (index % 2 === 1) {
+				return part;
+			}
+			return part.replace(
+				STANDALONE_MENTION_REGEX,
+				`$1[@$2](${MENTION_URL_PREFIX}$2)`,
+			);
+		})
+		.join("");
+}

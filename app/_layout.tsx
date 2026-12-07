@@ -304,8 +304,8 @@ export default function RootLayout() {
 		<GestureHandlerRootView style={{ flex: 1, backgroundColor: "#faf9f5" }}>
 			<StatusBar style="dark" />
 			<SafeAreaProvider>
-				<PanelUIProvider>
-					<QueryClientProvider client={queryClient}>
+				<QueryClientProvider client={queryClient}>
+					<PanelUIProvider>
 						<NotificationRealtimeSync
 							userId={isApproved ? user?.id : null}
 						/>
@@ -427,8 +427,8 @@ export default function RootLayout() {
 								},
 							]}
 						/>
-					</QueryClientProvider>
-				</PanelUIProvider>
+					</PanelUIProvider>
+				</QueryClientProvider>
 			</SafeAreaProvider>
 		</GestureHandlerRootView>
 	);

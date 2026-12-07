@@ -715,10 +715,6 @@ export default function SignUpScreen() {
 											/>
 										</View>
 									</View>
-									<Text className="mt-1.5 font-mono text-3xs leading-snug text-muted-foreground">
-										Private · Used only by admins to verify
-										your Garcia College of Technology ID.
-									</Text>
 								</View>
 
 								<NeoInput

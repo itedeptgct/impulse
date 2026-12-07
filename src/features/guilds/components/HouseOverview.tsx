@@ -246,7 +246,7 @@ export function CurrentHouseView({
 
 	const dossierCard = (
 		<NeoCard className="overflow-hidden p-0">
-			<View className="gap-3 border-1 border-border bg-surface p-4">
+			<View className="gap-3 bg-surface p-4">
 				<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
 					Think your instincts lean somewhere else? Retake the
 					6-question House Quiz anytime to auto-sort into a new match.

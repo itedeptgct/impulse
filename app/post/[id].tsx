@@ -24,7 +24,14 @@ import {
 	Trash2,
 	X,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	Fragment,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import {
 	ActivityIndicator,
 	Keyboard,
@@ -89,6 +96,7 @@ import {
 	MAX_VISUAL_DEPTH,
 	sortCommentTree,
 } from "@/features/posts/utils/comment-tree";
+import { parseMentionSegments } from "@/features/posts/utils/mentions";
 import { formatHashtag } from "@/features/posts/utils/search-filter";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
@@ -1585,9 +1593,48 @@ export default function PostDetailScreen() {
 														) : (
 															<>
 																<Text className="mt-1.5 font-mono text-xs leading-relaxed text-foreground select-text">
-																	{
-																		comment.content
-																	}
+																	{parseMentionSegments(
+																		comment.content,
+																	).map(
+																		(
+																			segment,
+																			index,
+																		) => {
+																			if (
+																				segment.type ===
+																				"mention"
+																			) {
+																				return (
+																					<Text
+																						key={`${index}-${segment.username}`}
+																						accessibilityRole="link"
+																						onPress={(
+																							e,
+																						) => {
+																							e.stopPropagation();
+																							router.push(
+																								`/u/${segment.username}` as never,
+																							);
+																						}}
+																						className="font-bold text-accent underline">
+																						{
+																							segment.value
+																						}
+																					</Text>
+																				);
+																			}
+																			return (
+																				<Fragment
+																					key={
+																						index
+																					}>
+																					{
+																						segment.value
+																					}
+																				</Fragment>
+																			);
+																		},
+																	)}
 																</Text>
 
 																<View className="mt-2 flex-row items-center gap-2">

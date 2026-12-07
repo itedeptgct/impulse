@@ -247,92 +247,50 @@ export default function ChatThreadScreen() {
 	useEffect(() => {
 		if (!isSupabaseConfigured || !conversationId || !userId) return;
 
-		const channel = supabase
-			.channel(`conversation:${conversationId}`)
-			.on("broadcast", { event: "new_message" }, ({ payload }) => {
-				const newMsg = payload?.message as
-					| OptimisticMessage
-					| undefined;
-				if (!newMsg?.id) return;
-				receiveRealtimeMessage(newMsg, userId);
-				if (newMsg.sender_id !== userId) {
-					if (isScrolledUpRef.current) {
-						setUnreadWhileScrolled((c) => c + 1);
-					}
-					setTypingUsers((prev) => {
-						if (!(newMsg.sender_id in prev)) return prev;
-						const { [newMsg.sender_id]: _removed, ...rest } = prev;
-						return rest;
-					});
-					const nowIso = new Date().toISOString();
-					markReadLocally(conversationId);
-					void markConversationRead(conversationId, userId);
-					void channel.send({
-						type: "broadcast",
-						event: "read_receipt",
-						payload: {
-							user_id: userId,
-							last_read_at: nowIso,
-						},
-					});
+		let isCancelled = false;
+		let channel: ReturnType<typeof supabase.channel> | null = null;
+
+		const setupChannel = async () => {
+			const topic = `conversation:${conversationId}`;
+			const existingChannels = supabase
+				.getChannels()
+				.filter((c) => c.topic === `realtime:${topic}`);
+
+			for (const existing of existingChannels) {
+				try {
+					await supabase.removeChannel(existing);
+				} catch {
+					// Ignore channel removal error and force teardown if still registered
 				}
-			})
-			.on("broadcast", { event: "typing" }, ({ payload }) => {
-				const typingUserId = payload?.user_id as string | undefined;
-				const displayName = payload?.display_name as string | undefined;
-				if (!typingUserId || typingUserId === userId) return;
-				setTypingUsers((prev) => ({
-					...prev,
-					[typingUserId]: {
-						name: displayName || "Someone",
-						expiresAt: Date.now() + 3500,
-					},
-				}));
-			})
-			.on("broadcast", { event: "message_reaction" }, ({ payload }) => {
-				const messageId = payload?.message_id as string | undefined;
-				const reactions = payload?.reactions as
-					| Record<string, string[]>
-					| undefined;
-				if (!messageId || !reactions) return;
-				updateMessageInThread(conversationId, messageId, (m) => ({
-					...m,
-					reactions,
-				}));
-			})
-			.on("broadcast", { event: "message_updated" }, ({ payload }) => {
-				const updatedMsg = payload?.message as
-					| OptimisticMessage
-					| undefined;
-				if (!updatedMsg?.id) return;
-				handleRealtimeMessageUpdate(updatedMsg);
-			})
-			.on("broadcast", { event: "read_receipt" }, ({ payload }) => {
-				if (payload?.user_id && payload?.last_read_at) {
-					updateParticipantLastReadLocally(
-						conversationId,
-						payload.user_id as string,
-						payload.last_read_at as string,
-					);
+				if (supabase.getChannels().includes(existing)) {
+					existing.teardown();
 				}
-			})
-			.on(
-				"postgres_changes",
-				{
-					event: "INSERT",
-					schema: "public",
-					table: "messages",
-					filter: `conversation_id=eq.${conversationId}`,
-				},
-				(payload) => {
-					const newRow = payload.new as OptimisticMessage;
-					if (!newRow?.id) return;
-					receiveRealtimeMessage(newRow, userId);
-					if (newRow.sender_id !== userId) {
+			}
+
+			if (isCancelled) return;
+
+			const nextChannel = supabase
+				.channel(topic)
+				.on("broadcast", { event: "new_message" }, ({ payload }) => {
+					const newMsg = payload?.message as
+						| OptimisticMessage
+						| undefined;
+					if (!newMsg?.id) return;
+					receiveRealtimeMessage(newMsg, userId);
+					if (newMsg.sender_id !== userId) {
+						if (isScrolledUpRef.current) {
+							setUnreadWhileScrolled((c) => c + 1);
+						}
+						setTypingUsers((prev) => {
+							if (!(newMsg.sender_id in prev)) return prev;
+							const { [newMsg.sender_id]: _removed, ...rest } =
+								prev;
+							return rest;
+						});
 						const nowIso = new Date().toISOString();
 						markReadLocally(conversationId);
 						void markConversationRead(conversationId, userId);
-						void channel.send({
+						void nextChannel.send({
 							type: "broadcast",
 							event: "read_receipt",
 							payload: {
@@ -341,65 +299,155 @@ export default function ChatThreadScreen() {
 							},
 						});
 					}
-				},
-			)
-			.on(
-				"postgres_changes",
-				{
-					event: "UPDATE",
-					schema: "public",
-					table: "messages",
-					filter: `conversation_id=eq.${conversationId}`,
-				},
-				(payload) => {
-					const updatedRow = payload.new as OptimisticMessage;
-					if (!updatedRow?.id) return;
-					handleRealtimeMessageUpdate(updatedRow);
-				},
-			)
-			.on(
-				"postgres_changes",
-				{
-					event: "UPDATE",
-					schema: "public",
-					table: "conversation_participants",
-					filter: `conversation_id=eq.${conversationId}`,
-				},
-				(payload) => {
-					const updatedParticipant = payload.new as {
-						user_id?: string;
-						last_read_at?: string;
-					};
-					if (
-						updatedParticipant?.user_id &&
-						updatedParticipant?.last_read_at
-					) {
+				})
+				.on("broadcast", { event: "typing" }, ({ payload }) => {
+					const typingUserId = payload?.user_id as string | undefined;
+					const displayName = payload?.display_name as
+						| string
+						| undefined;
+					if (!typingUserId || typingUserId === userId) return;
+					setTypingUsers((prev) => ({
+						...prev,
+						[typingUserId]: {
+							name: displayName || "Someone",
+							expiresAt: Date.now() + 3500,
+						},
+					}));
+				})
+				.on(
+					"broadcast",
+					{ event: "message_reaction" },
+					({ payload }) => {
+						const messageId = payload?.message_id as
+							| string
+							| undefined;
+						const reactions = payload?.reactions as
+							| Record<string, string[]>
+							| undefined;
+						if (!messageId || !reactions) return;
+						updateMessageInThread(
+							conversationId,
+							messageId,
+							(m) => ({
+								...m,
+								reactions,
+							}),
+						);
+					},
+				)
+				.on(
+					"broadcast",
+					{ event: "message_updated" },
+					({ payload }) => {
+						const updatedMsg = payload?.message as
+							| OptimisticMessage
+							| undefined;
+						if (!updatedMsg?.id) return;
+						handleRealtimeMessageUpdate(updatedMsg);
+					},
+				)
+				.on("broadcast", { event: "read_receipt" }, ({ payload }) => {
+					if (payload?.user_id && payload?.last_read_at) {
 						updateParticipantLastReadLocally(
 							conversationId,
-							updatedParticipant.user_id,
-							updatedParticipant.last_read_at,
+							payload.user_id as string,
+							payload.last_read_at as string,
 						);
 					}
-				},
-			)
-			.subscribe((status) => {
-				if (status === "SUBSCRIBED") {
-					void channel.send({
-						type: "broadcast",
-						event: "read_receipt",
-						payload: {
-							user_id: userId,
-							last_read_at: new Date().toISOString(),
-						},
-					});
-				}
-			});
+				})
+				.on(
+					"postgres_changes",
+					{
+						event: "INSERT",
+						schema: "public",
+						table: "messages",
+						filter: `conversation_id=eq.${conversationId}`,
+					},
+					(payload) => {
+						const newRow = payload.new as OptimisticMessage;
+						if (!newRow?.id) return;
+						receiveRealtimeMessage(newRow, userId);
+						if (newRow.sender_id !== userId) {
+							const nowIso = new Date().toISOString();
+							markReadLocally(conversationId);
+							void markConversationRead(conversationId, userId);
+							void nextChannel.send({
+								type: "broadcast",
+								event: "read_receipt",
+								payload: {
+									user_id: userId,
+									last_read_at: nowIso,
+								},
+							});
+						}
+					},
+				)
+				.on(
+					"postgres_changes",
+					{
+						event: "UPDATE",
+						schema: "public",
+						table: "messages",
+						filter: `conversation_id=eq.${conversationId}`,
+					},
+					(payload) => {
+						const updatedRow = payload.new as OptimisticMessage;
+						if (!updatedRow?.id) return;
+						handleRealtimeMessageUpdate(updatedRow);
+					},
+				)
+				.on(
+					"postgres_changes",
+					{
+						event: "UPDATE",
+						schema: "public",
+						table: "conversation_participants",
+						filter: `conversation_id=eq.${conversationId}`,
+					},
+					(payload) => {
+						const updatedParticipant = payload.new as {
+							user_id?: string;
+							last_read_at?: string;
+						};
+						if (
+							updatedParticipant?.user_id &&
+							updatedParticipant?.last_read_at
+						) {
+							updateParticipantLastReadLocally(
+								conversationId,
+								updatedParticipant.user_id,
+								updatedParticipant.last_read_at,
+							);
+						}
+					},
+				)
+				.subscribe((status) => {
+					if (status === "SUBSCRIBED") {
+						void nextChannel.send({
+							type: "broadcast",
+							event: "read_receipt",
+							payload: {
+								user_id: userId,
+								last_read_at: new Date().toISOString(),
+							},
+						});
+					}
+				});
 
-		channelRef.current = channel;
+			channel = nextChannel;
+			channelRef.current = nextChannel;
+		};
+
+		void setupChannel();
 
 		return () => {
-			channelRef.current = null;
-			void supabase.removeChannel(channel);
+			isCancelled = true;
+			if (channel && channelRef.current === channel) {
+				channelRef.current = null;
+			}
+			if (channel) {
+				void supabase.removeChannel(channel);
+			}
 		};
 	}, [
 		conversationId,
@@ -1196,6 +1244,7 @@ export default function ChatThreadScreen() {
 						}
 						renderItem={({ item, index }) => {
 							const prevMsg = displayedMessages[index + 1];
+							const nextMsg = displayedMessages[index - 1];
 							const replyTarget = item.reply_to_id
 								? (messageById.get(item.reply_to_id) ?? null)
 								: null;
@@ -1209,7 +1258,16 @@ export default function ChatThreadScreen() {
 										conversation?.type ?? "direct"
 									}
 									participants={conversation?.participants}
-									previousSenderId={prevMsg?.sender_id}
+									previousSenderId={
+										prevMsg?.message_type === "system"
+											? null
+											: prevMsg?.sender_id
+									}
+									nextSenderId={
+										nextMsg?.message_type === "system"
+											? null
+											: nextMsg?.sender_id
+									}
 									replyToMessage={replyTarget}
 									onRetry={handleRetry}
 									onLongPress={handleLongPressMessage}

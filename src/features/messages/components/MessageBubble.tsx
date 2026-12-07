@@ -1,5 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { Image as ExpoImage, type ImageLoadEventData } from "expo-image";
+import { router } from "expo-router";
 import {
 	AlertCircle,
 	Edit3,
@@ -9,8 +10,8 @@ import {
 	Reply,
 	Trash2,
 } from "lucide-react-native";
-import { Avatar, cn, Menu, Message } from "panelui-native";
-import { memo, useCallback, useMemo, useState } from "react";
+import { Avatar, cn, Menu, Message, Tooltip } from "panelui-native";
+import { Fragment, memo, useCallback, useMemo, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -29,6 +30,7 @@ import {
 	getFeedMediaUrl,
 	getOriginalMediaUrl,
 } from "@/features/posts/utils/media-variants";
+import { parseMentionSegments } from "@/features/posts/utils/mentions";
 import { useResponsiveLayout } from "@/lib/responsive";
 
 import type {
@@ -65,6 +67,7 @@ interface MessageBubbleProps {
 	conversationType: ConversationType;
 	participants?: ConversationParticipant[];
 	previousSenderId?: string | null;
+	nextSenderId?: string | null;
 	replyToMessage?: OptimisticMessage | null;
 	onRetry?: (message: OptimisticMessage) => void;
 	onLongPress?: (message: OptimisticMessage) => void;
@@ -234,6 +237,7 @@ export const MessageBubble = memo(function MessageBubble({
 	conversationType,
 	participants,
 	previousSenderId,
+	nextSenderId,
 	replyToMessage,
 	onRetry,
 	onLongPress,
@@ -246,6 +250,8 @@ export const MessageBubble = memo(function MessageBubble({
 	onMediaPress,
 }: MessageBubbleProps) {
 	const [menuOpen, setMenuOpen] = useState(false);
+	const [isHovered, setIsHovered] = useState(false);
+	const showWebActions = isHovered || menuOpen;
 	const reducedMotion = useReducedMotion();
 	const translateX = useSharedValue(0);
 	const hasTriggeredHaptic = useSharedValue(false);
@@ -256,7 +262,7 @@ export const MessageBubble = memo(function MessageBubble({
 		message.sender_id,
 		previousSenderId,
 	);
-	const isSameSenderAsPrevious = previousSenderId === message.sender_id;
+	const isSameSenderAsNext = nextSenderId === message.sender_id;
 
 	const senderParticipant = participants?.find(
 		(p) => p.user_id === message.sender_id,
@@ -282,6 +288,7 @@ export const MessageBubble = memo(function MessageBubble({
 	const timeStr = formatMessageTime(message.created_at);
 	const isUnsent = Boolean(message.unsent_at);
 	const isSystem = message.message_type === "system" && !isUnsent;
+	const tooltipLabel = `${timeStr}${message.edited_at && !isUnsent ? " · edited" : ""}`;
 	const canInteract = !isUnsent && !isSystem && message.status !== "sending";
 	const mediaOnly =
 		isMediaOnlyMessage(message) && !replyToMessage && !message.reply_to;
@@ -469,9 +476,17 @@ export const MessageBubble = memo(function MessageBubble({
 	return (
 		<GestureDetector gesture={swipeGesture}>
 			<View
+				onPointerEnter={
+					Platform.OS === "web" ? () => setIsHovered(true) : undefined
+				}
+				onPointerLeave={
+					Platform.OS === "web"
+						? () => setIsHovered(false)
+						: undefined
+				}
 				className={cn(
 					"relative w-full",
-					isSameSenderAsPrevious ? "mb-1.5" : "mb-3",
+					isSameSenderAsNext ? "mb-1.5" : "mb-3",
 				)}>
 				{canSwipe ? (
 					<Animated.View
@@ -504,7 +519,7 @@ export const MessageBubble = memo(function MessageBubble({
 
 					<Message
 						align={isOwnMessage ? "end" : "start"}
-						stacked={isSameSenderAsPrevious}
+						stacked={isSameSenderAsNext}
 						className="items-end gap-2">
 						<Message.Avatar>
 							<Avatar
@@ -526,123 +541,215 @@ export const MessageBubble = memo(function MessageBubble({
 										? "flex-row-reverse"
 										: "flex-row",
 								)}>
-								{isUnsent ? (
-									<Message.Bubble className="rounded-none border border-dashed border-border/50 bg-card px-3.5 py-2">
-										<Message.BubbleContent className="font-mono-italic text-xs text-muted-foreground">
-											{senderName} unsent a message
-										</Message.BubbleContent>
-									</Message.Bubble>
-								) : mediaOnly ? (
-									<MediaCollage
-										messageId={message.id}
-										urls={mediaUrls}
-										onMediaPress={onMediaPress}
-										onLongPress={handleLongPress}
-									/>
-								) : (
-									<Pressable
-										onLongPress={handleLongPress}
-										delayLongPress={300}
-										className="min-w-0 shrink">
-										<Message.Bubble
-											className={cn(
-												"rounded-none border-2 border-border px-3.5 py-2.5 shadow-neo-xs",
-												isOwnMessage
-													? "bg-primary"
-													: "bg-surface",
-											)}>
-											{replyPreview ? (
-												<Pressable
-													accessibilityRole="button"
-													accessibilityLabel={`Jump to replied message from ${replyPreview.senderName}`}
-													onPress={() =>
-														onJumpToReply?.(
-															replyPreview.id,
-														)
-													}
-													className={cn(
-														"mb-2 border-l-2 px-2.5 py-1.5",
-														isOwnMessage
-															? "border-l-neo-green bg-white/10"
-															: "border-l-border bg-card",
-													)}>
-													<View className="flex-row items-center gap-1">
-														<Reply
-															size={10}
-															color={
-																isOwnMessage
-																	? "#00ff66"
-																	: "#000000"
-															}
-															strokeWidth={2.5}
-														/>
-														<Text
-															numberOfLines={1}
-															className={cn(
-																"font-bold text-3xs tracking-wider uppercase",
-																isOwnMessage
-																	? "text-neo-green"
-																	: "text-foreground",
-															)}>
-															{
-																replyPreview.senderName
-															}
-														</Text>
-													</View>
-													<Text
-														numberOfLines={1}
-														className={cn(
-															"mt-0.5 font-mono text-2xs",
-															isOwnMessage
-																? "text-primary-foreground/80"
-																: "text-muted-foreground",
-														)}>
-														{replyPreview.text}
-													</Text>
-												</Pressable>
-											) : null}
-
-											{mediaUrls.length > 0 ? (
-												<View className="mb-2">
-													<MediaCollage
-														messageId={message.id}
-														urls={mediaUrls}
-														onMediaPress={
-															onMediaPress
-														}
-														onLongPress={
-															handleLongPress
-														}
-													/>
-												</View>
-											) : null}
-
-											{message.content ? (
-												<Message.BubbleContent
-													className={cn(
-														"font-mono text-[13px] leading-5",
-														isOwnMessage
-															? "text-primary-foreground"
-															: "text-foreground",
-													)}>
-													{message.content}
-												</Message.BubbleContent>
-											) : null}
-
-											{message.shared_post_id ? (
-												<SharedPostEmbedCard
-													post={message.shared_post}
-													sharedPostId={
-														message.shared_post_id
+								<Tooltip
+									openOn="press"
+									duration={2000}
+									label={`Sent at ${tooltipLabel}`}>
+									<Tooltip.Trigger className="min-w-0 shrink">
+										{isUnsent ? (
+											<Pressable className="min-w-0 shrink">
+												<Message.Bubble className="rounded-none border border-dashed border-border/50 bg-card px-3.5 py-2">
+													<Message.BubbleContent className="font-mono-italic text-xs text-muted-foreground">
+														{senderName} unsent a
+														message
+													</Message.BubbleContent>
+												</Message.Bubble>
+											</Pressable>
+										) : mediaOnly ? (
+											<Pressable className="min-w-0 shrink">
+												<MediaCollage
+													messageId={message.id}
+													urls={mediaUrls}
+													onMediaPress={onMediaPress}
+													onLongPress={
+														handleLongPress
 													}
 												/>
-											) : null}
-										</Message.Bubble>
-									</Pressable>
-								)}
+											</Pressable>
+										) : (
+											<Pressable
+												onLongPress={handleLongPress}
+												delayLongPress={300}
+												className="min-w-0 shrink">
+												<Message.Bubble
+													className={cn(
+														"rounded-none border-2 border-border px-3.5 py-2.5 shadow-neo-xs",
+														isOwnMessage
+															? "bg-primary"
+															: "bg-surface",
+													)}>
+													{replyPreview ? (
+														<Pressable
+															accessibilityRole="button"
+															accessibilityLabel={`Jump to replied message from ${replyPreview.senderName}`}
+															onPress={() =>
+																onJumpToReply?.(
+																	replyPreview.id,
+																)
+															}
+															className={cn(
+																"mb-2 border-l-2 px-2.5 py-1.5",
+																isOwnMessage
+																	? "border-l-neo-green bg-white/10"
+																	: "border-l-border bg-card",
+															)}>
+															<View className="flex-row items-center gap-1">
+																<Reply
+																	size={10}
+																	color={
+																		isOwnMessage
+																			? "#00ff66"
+																			: "#000000"
+																	}
+																	strokeWidth={
+																		2.5
+																	}
+																/>
+																<Text
+																	numberOfLines={
+																		1
+																	}
+																	className={cn(
+																		"font-bold text-3xs tracking-wider uppercase",
+																		isOwnMessage
+																			? "text-neo-green"
+																			: "text-foreground",
+																	)}>
+																	{
+																		replyPreview.senderName
+																	}
+																</Text>
+															</View>
+															<Text
+																numberOfLines={
+																	1
+																}
+																className={cn(
+																	"mt-0.5 font-mono text-2xs",
+																	isOwnMessage
+																		? "text-primary-foreground/80"
+																		: "text-muted-foreground",
+																)}>
+																{
+																	replyPreview.text
+																}
+															</Text>
+														</Pressable>
+													) : null}
+
+													{mediaUrls.length > 0 ? (
+														<View className="mb-2">
+															<MediaCollage
+																messageId={
+																	message.id
+																}
+																urls={mediaUrls}
+																onMediaPress={
+																	onMediaPress
+																}
+																onLongPress={
+																	handleLongPress
+																}
+															/>
+														</View>
+													) : null}
+
+													{message.content ? (
+														<Message.BubbleContent
+															className={cn(
+																"font-mono text-[13px] leading-5",
+																isOwnMessage
+																	? "text-primary-foreground"
+																	: "text-foreground",
+															)}>
+															{parseMentionSegments(
+																message.content,
+															).map(
+																(
+																	segment,
+																	index,
+																) => {
+																	if (
+																		segment.type ===
+																		"mention"
+																	) {
+																		return (
+																			<Text
+																				key={`${index}-${segment.username}`}
+																				accessibilityRole="link"
+																				onPress={(
+																					e,
+																				) => {
+																					e.stopPropagation();
+																					router.push(
+																						`/u/${segment.username}` as never,
+																					);
+																				}}
+																				className={cn(
+																					"font-bold underline",
+																					isOwnMessage
+																						? "text-neo-green"
+																						: "text-accent",
+																				)}>
+																				{
+																					segment.value
+																				}
+																			</Text>
+																		);
+																	}
+																	return (
+																		<Fragment
+																			key={
+																				index
+																			}>
+																			{
+																				segment.value
+																			}
+																		</Fragment>
+																	);
+																},
+															)}
+														</Message.BubbleContent>
+													) : null}
+
+													{message.shared_post_id ? (
+														<SharedPostEmbedCard
+															post={
+																message.shared_post
+															}
+															sharedPostId={
+																message.shared_post_id
+															}
+														/>
+													) : null}
+												</Message.Bubble>
+											</Pressable>
+										)}
+									</Tooltip.Trigger>
+									<Tooltip.Content
+										variant="surface"
+										placement="top"
+										align={isOwnMessage ? "end" : "start"}
+										offset={8}
+										className="rounded-none border-2 border-border bg-surface px-2.5 py-1 shadow-neo-xs">
+										<Tooltip.Arrow className="rounded-none border-border bg-surface" />
+										<Tooltip.Text className="font-mono text-2xs text-foreground tabular-nums">
+											{tooltipLabel}
+										</Tooltip.Text>
+									</Tooltip.Content>
+								</Tooltip>
 
 								{Platform.OS === "web" && canInteract ? (
-									<Message.Actions className="shrink-0 gap-1">
+									<Message.Actions
+										pointerEvents={
+											showWebActions ? "auto" : "none"
+										}
+										className={cn(
+											"shrink-0 gap-1 transition-opacity",
+											showWebActions
+												? "opacity-100"
+												: "opacity-0",
+										)}>
 										{onSwipeReply ? (
 											<Pressable
 												accessibilityRole="button"
@@ -879,39 +986,77 @@ export const MessageBubble = memo(function MessageBubble({
 						</View>
 					) : null}
 
-					<View
-						className={cn(
-							"mt-1 flex-row items-center gap-1.5",
-							isOwnMessage
-								? "justify-end pr-10"
-								: "justify-start pl-10",
-						)}>
-						{message.is_pinned && !isUnsent ? (
-							<Pin size={10} color="#000000" strokeWidth={2.5} />
-						) : null}
-						<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
-							{timeStr}
-							{message.edited_at && !isUnsent ? " · edited" : ""}
-							{isOwnMessage ? ` · ${statusLabel}` : ""}
-						</Text>
+					{(() => {
+						const showPinnedBadge = Boolean(
+							message.is_pinned && !isUnsent,
+						);
+						const showEditedLabel = Boolean(
+							message.edited_at && !isUnsent,
+						);
+						const showStatusLabel =
+							isOwnMessage &&
+							(!isSameSenderAsNext ||
+								message.status === "sending" ||
+								message.status === "failed");
+						const showRetryButton = Boolean(
+							isOwnMessage &&
+							message.status === "failed" &&
+							onRetry,
+						);
+						const showFooter =
+							showPinnedBadge ||
+							showEditedLabel ||
+							showStatusLabel ||
+							showRetryButton;
 
-						{isOwnMessage &&
-						message.status === "failed" &&
-						onRetry ? (
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Retry sending message"
-								onPress={() => onRetry(message)}
-								hitSlop={6}
-								className="flex-row items-center gap-1 border border-destructive bg-destructive/10 px-2 py-0.5">
-								<AlertCircle size={11} color="#ff2a00" />
-								<Text className="font-bold text-2xs text-destructive uppercase">
-									RETRY
-								</Text>
-								<RefreshCw size={10} color="#ff2a00" />
-							</Pressable>
-						) : null}
-					</View>
+						if (!showFooter) return null;
+
+						const footerParts = [
+							showEditedLabel ? "edited" : null,
+							showStatusLabel ? statusLabel : null,
+						].filter(Boolean);
+
+						return (
+							<View
+								className={cn(
+									"mt-1 flex-row items-center gap-1.5",
+									isOwnMessage
+										? "justify-end pr-10"
+										: "justify-start pl-10",
+								)}>
+								{showPinnedBadge ? (
+									<Pin
+										size={10}
+										color="#000000"
+										strokeWidth={2.5}
+									/>
+								) : null}
+								{footerParts.length > 0 ? (
+									<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
+										{footerParts.join(" · ")}
+									</Text>
+								) : null}
+
+								{showRetryButton && onRetry ? (
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel="Retry sending message"
+										onPress={() => onRetry(message)}
+										hitSlop={6}
+										className="flex-row items-center gap-1 border border-destructive bg-destructive/10 px-2 py-0.5">
+										<AlertCircle
+											size={11}
+											color="#ff2a00"
+										/>
+										<Text className="font-bold text-2xs text-destructive uppercase">
+											RETRY
+										</Text>
+										<RefreshCw size={10} color="#ff2a00" />
+									</Pressable>
+								) : null}
+							</View>
+						);
+					})()}
 				</Animated.View>
 			</View>
 		</GestureDetector>
