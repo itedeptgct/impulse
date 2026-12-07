@@ -86,4 +86,5 @@ tests/
 .env*
 
 #docs
+docs/android-*.md
 docs/releasing.md
