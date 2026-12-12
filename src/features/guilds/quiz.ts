@@ -95,20 +95,20 @@ export const HOUSE_QUIZ_QUESTIONS: readonly HouseQuizQuestion[] = [
 			{
 				value: "q3_bjs",
 				guildId: "blue_jays",
-				title: "",
+				title: "Plan and Host Events",
 				subtitle:
 					"A org-wide event, social media campaign, or hosting a program.",
 			},
 			{
 				value: "q3_oct",
 				guildId: "octagram",
-				title: "",
+				title: "Build and Compete",
 				subtitle: "A hackathon or CTF competition.",
 			},
 			{
 				value: "q3_cha",
 				guildId: "chameleon",
-				title: "",
+				title: "Design and Create",
 				subtitle:
 					"A design contest, poster-making, or video editing challenge.",
 			},
