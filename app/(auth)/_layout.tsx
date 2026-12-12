@@ -35,6 +35,8 @@ export default function AuthLayout() {
 	const isBypassRoute = Boolean(
 		pathname?.includes("sign-up") ||
 		pathname?.includes("reset-password") ||
+		pathname === "/legal" ||
+		pathname?.startsWith("/legal/") ||
 		isPasswordRecovery,
 	);
 

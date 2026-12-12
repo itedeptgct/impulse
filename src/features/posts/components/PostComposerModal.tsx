@@ -467,9 +467,11 @@ export function PostComposerModal({
 			content: content.trim(),
 			visibility,
 			guild:
-				visibility === "house"
-					? effectiveGuild
-					: effectiveGuild || null,
+				currentEditPost?.post_type === "dispatch"
+					? (currentEditPost.guild ?? null)
+					: visibility === "house"
+						? effectiveGuild
+						: effectiveGuild || null,
 			image_url: serializePostMediaUrl(mediaUrls),
 			image_urls: mediaUrls,
 			tags: selectedTags,
