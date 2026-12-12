@@ -5,6 +5,8 @@
 -- Required Supabase Vault secrets (run once in Supabase SQL Editor):
 --   SELECT vault.create_secret('https://<project-ref>.supabase.co', 'supabase_url');
 --   SELECT vault.create_secret('<your-webhook-secret>', 'push_webhook_secret');
+-- Also set the same webhook secret as the send-push Edge Function's
+-- PUSH_WEBHOOK_SECRET environment variable.
 --
 -- Fails open (skips quietly with a warning) if Vault secrets are not configured
 -- so inserts into public.notifications never fail.

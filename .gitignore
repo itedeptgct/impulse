@@ -54,6 +54,7 @@ GEMINI.*
 
 # supabase
 supabase/*
+!supabase/config.toml
 !supabase/schema.sql
 !supabase/migrations/
 !supabase/functions/

@@ -124,28 +124,34 @@ export async function handleSendPush(
 		return jsonResponse({ error: "Method Not Allowed" }, 405);
 	}
 
-	// 1. Verify PUSH_WEBHOOK_SECRET when configured
+	// 1. Require the shared secret because Supabase JWT verification is disabled
 	const configuredSecret = deps.webhookSecret?.trim();
 
-	if (configuredSecret && configuredSecret.length > 0) {
-		const xWebhookSecret = request.headers.get("x-webhook-secret")?.trim();
-		const authHeader =
-			request.headers.get("authorization") ??
-			request.headers.get("Authorization") ??
-			"";
-		const bearerToken = authHeader.startsWith("Bearer ")
+	if (!configuredSecret) {
+		console.error("[send-push] PUSH_WEBHOOK_SECRET is not configured");
+		return jsonResponse(
+			{ error: "Push webhook secret is not configured" },
+			500,
+		);
+	}
+
+	const xWebhookSecret = request.headers.get("x-webhook-secret")?.trim();
+	const authHeader =
+		request.headers.get("authorization") ??
+		request.headers.get("Authorization") ??
+		"";
+	const bearerToken = authHeader.startsWith("Bearer ")
+		? authHeader.slice(7).trim()
+		: authHeader.startsWith("bearer ")
 			? authHeader.slice(7).trim()
-			: authHeader.startsWith("bearer ")
-				? authHeader.slice(7).trim()
-				: "";
+			: "";
 
-		const secretMatches =
-			(xWebhookSecret && xWebhookSecret === configuredSecret) ||
-			(bearerToken && bearerToken === configuredSecret);
+	const secretMatches =
+		(xWebhookSecret && xWebhookSecret === configuredSecret) ||
+		(bearerToken && bearerToken === configuredSecret);
 
-		if (!secretMatches) {
-			return jsonResponse({ error: "Unauthorized" }, 401);
-		}
+	if (!secretMatches) {
+		return jsonResponse({ error: "Unauthorized" }, 401);
 	}
 
 	// 2. Parse JSON payload
