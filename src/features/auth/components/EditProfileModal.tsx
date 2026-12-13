@@ -33,6 +33,7 @@ import {
 	ModalSurface,
 	NeoInput,
 } from "@/components/ui";
+import { useThemeColors } from "@/theme";
 
 import { ProfileSurfaceEffect } from "./ProfileSurfaceEffect";
 
@@ -53,6 +54,7 @@ export function EditProfileModal({
 	onOpenChange,
 	onProfileUpdated,
 }: EditProfileModalProps) {
+	const colors = useThemeColors();
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
 	const setProfile = useAuthStore((state) => state.setProfile);
@@ -243,7 +245,7 @@ export function EditProfileModal({
 						className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
 						<ArrowLeft
 							size={16}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.5}
 						/>
 					</Pressable>
@@ -266,7 +268,7 @@ export function EditProfileModal({
 					<View className="mx-4 mt-3 flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3">
 						<AlertCircle
 							size={16}
-							color="#ff2a00"
+							color={colors.destructive}
 							strokeWidth={2.4}
 						/>
 						<Text className="flex-1 font-mono text-xs text-destructive">
@@ -277,7 +279,7 @@ export function EditProfileModal({
 							accessibilityLabel="Dismiss error"
 							onPress={() => setError(null)}
 							hitSlop={8}>
-							<X size={14} color="#ff2a00" />
+							<X size={14} color={colors.destructive} />
 						</Pressable>
 					</View>
 				)}
@@ -307,7 +309,9 @@ export function EditProfileModal({
 											<View className="-mt-9 size-18 items-center justify-center overflow-hidden border-2 border-border bg-surface">
 												{isUploadingAvatar ? (
 													<ActivityIndicator
-														color="#000000"
+														color={
+															colors.foreground
+														}
 														size="small"
 													/>
 												) : avatarUrl &&
@@ -370,7 +374,7 @@ export function EditProfileModal({
 											}`}>
 											<Camera
 												size={14}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.3}
 											/>
 											<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
@@ -392,7 +396,7 @@ export function EditProfileModal({
 												className="h-11 flex-1 flex-row items-center justify-center gap-1.5 active:bg-destructive/10">
 												<Trash2
 													size={14}
-													color="#ff2a00"
+													color={colors.destructive}
 													strokeWidth={2.3}
 												/>
 												<Text className="font-bold text-2xs tracking-widest text-destructive uppercase">
@@ -410,7 +414,7 @@ export function EditProfileModal({
 									<View className="flex-row items-center gap-2 border-b-2 border-border bg-surface px-4 py-2.5">
 										<User
 											size={14}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.4}
 										/>
 										<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
@@ -435,7 +439,7 @@ export function EditProfileModal({
 											startContent={
 												<AtSign
 													size={15}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.2}
 												/>
 											}
@@ -451,7 +455,7 @@ export function EditProfileModal({
 											startContent={
 												<User
 													size={15}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.2}
 												/>
 											}
@@ -476,7 +480,9 @@ export function EditProfileModal({
 												<View className="pt-2">
 													<FileText
 														size={15}
-														color="#000000"
+														color={
+															colors.foreground
+														}
 														strokeWidth={2.2}
 													/>
 												</View>
@@ -494,7 +500,7 @@ export function EditProfileModal({
 										<View className="flex-row items-center gap-2">
 											<GraduationCap
 												size={14}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.4}
 											/>
 											<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
@@ -665,7 +671,11 @@ export function EditProfileModal({
 								{isSubmitting || isUploadingAvatar ? (
 									<ActivityIndicator
 										size="small"
-										color="#000000"
+										color={
+											isSaveDisabled
+												? colors.mutedForeground
+												: colors.inkOnAccent
+										}
 									/>
 								) : (
 									<>
@@ -673,8 +683,8 @@ export function EditProfileModal({
 											size={15}
 											color={
 												isSaveDisabled
-													? "#4c4546"
-													: "#000000"
+													? colors.mutedForeground
+													: colors.inkOnAccent
 											}
 											strokeWidth={2.8}
 										/>
@@ -682,7 +692,7 @@ export function EditProfileModal({
 											className={`font-bold text-xs tracking-widest uppercase ${
 												isSaveDisabled
 													? "text-muted-foreground"
-													: "text-foreground"
+													: "text-neo-ink"
 											}`}>
 											SAVE CHANGES
 										</Text>

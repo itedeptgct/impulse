@@ -1,4 +1,5 @@
 import { useAuthStore } from "@auth/store";
+import type { Profile } from "@auth/types";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Image as ExpoImage } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
@@ -190,6 +191,35 @@ export default function ChatThreadScreen() {
 		() => conversations.find((c) => c.id === conversationId) ?? null,
 		[conversations, conversationId],
 	);
+
+	const mentionCandidates = useMemo(() => {
+		const seen = new Set<string>();
+		const members: Profile[] = [];
+		for (const participant of conversation?.participants ?? []) {
+			const memberProfile = participant.profile;
+			if (
+				!memberProfile?.id ||
+				!memberProfile.username ||
+				seen.has(memberProfile.id)
+			) {
+				continue;
+			}
+			seen.add(memberProfile.id);
+			members.push(
+				participant.nickname
+					? { ...memberProfile, display_name: participant.nickname }
+					: memberProfile,
+			);
+		}
+		if (
+			conversation?.other_participant?.id &&
+			conversation.other_participant.username &&
+			!seen.has(conversation.other_participant.id)
+		) {
+			members.push(conversation.other_participant);
+		}
+		return members;
+	}, [conversation]);
 
 	useEffect(() => {
 		setActiveConversationId(conversationId ?? null);
@@ -1494,6 +1524,7 @@ export default function ChatThreadScreen() {
 				onTyping={handleBroadcastTyping}
 				isGroup={isGroup}
 				disabled={!userId}
+				mentionCandidates={mentionCandidates}
 			/>
 
 			<ConversationSettingsSheet

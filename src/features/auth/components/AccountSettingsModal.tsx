@@ -31,6 +31,7 @@ import {
 	ModalSurface,
 	NeoInput,
 } from "@/components/ui";
+import { useThemeColors } from "@/theme";
 
 import { PasswordRequirementsList } from "./PasswordRequirementsList";
 
@@ -64,6 +65,7 @@ export function AccountSettingsModal({
 	onProfileUpdated,
 	onDeleteAccountPress,
 }: AccountSettingsModalProps) {
+	const colors = useThemeColors();
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
 	const setProfile = useAuthStore((state) => state.setProfile);
@@ -299,7 +301,7 @@ export function AccountSettingsModal({
 						className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
 						<ArrowLeft
 							size={16}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.5}
 						/>
 					</Pressable>
@@ -368,8 +370,8 @@ export function AccountSettingsModal({
 												size={13}
 												color={
 													isSelected
-														? "#faf9f5"
-														: "#000000"
+														? colors.primaryForeground
+														: colors.foreground
 												}
 												strokeWidth={2.4}
 											/>
@@ -394,7 +396,7 @@ export function AccountSettingsModal({
 									<View className="flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3">
 										<AlertCircle
 											size={16}
-											color="#ff2a00"
+											color={colors.destructive}
 											strokeWidth={2.4}
 										/>
 										<Text className="flex-1 font-mono text-xs text-destructive">
@@ -407,7 +409,10 @@ export function AccountSettingsModal({
 												setUsernameError(null)
 											}
 											hitSlop={8}>
-											<X size={14} color="#ff2a00" />
+											<X
+												size={14}
+												color={colors.destructive}
+											/>
 										</Pressable>
 									</View>
 								)}
@@ -417,7 +422,7 @@ export function AccountSettingsModal({
 										<View className="flex-row items-center gap-2.5 border-2 border-border bg-neo-green/25 p-3">
 											<CheckCircle2
 												size={16}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.5}
 											/>
 											<Text className="flex-1 font-bold text-xs text-foreground">
@@ -430,7 +435,10 @@ export function AccountSettingsModal({
 													setUsernameSuccess(null)
 												}
 												hitSlop={8}>
-												<X size={14} color="#000000" />
+												<X
+													size={14}
+													color={colors.foreground}
+												/>
 											</Pressable>
 										</View>
 									</View>
@@ -443,7 +451,7 @@ export function AccountSettingsModal({
 											<View className="flex-row items-center gap-2">
 												<AtSign
 													size={15}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.4}
 												/>
 												<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
@@ -486,7 +494,9 @@ export function AccountSettingsModal({
 												startContent={
 													<AtSign
 														size={15}
-														color="#000000"
+														color={
+															colors.foreground
+														}
 														strokeWidth={2.2}
 													/>
 												}
@@ -511,7 +521,9 @@ export function AccountSettingsModal({
 											{isSubmittingUsername ? (
 												<ActivityIndicator
 													size="small"
-													color="#faf9f5"
+													color={
+														colors.primaryForeground
+													}
 												/>
 											) : (
 												<Text
@@ -536,7 +548,7 @@ export function AccountSettingsModal({
 									<View className="flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3">
 										<AlertCircle
 											size={16}
-											color="#ff2a00"
+											color={colors.destructive}
 											strokeWidth={2.4}
 										/>
 										<Text className="flex-1 font-mono text-xs text-destructive">
@@ -547,7 +559,10 @@ export function AccountSettingsModal({
 											accessibilityLabel="Dismiss error"
 											onPress={() => setEmailError(null)}
 											hitSlop={8}>
-											<X size={14} color="#ff2a00" />
+											<X
+												size={14}
+												color={colors.destructive}
+											/>
 										</Pressable>
 									</View>
 								)}
@@ -561,7 +576,9 @@ export function AccountSettingsModal({
 												<View className="mb-4 size-12 items-center justify-center border-2 border-border bg-neo-green shadow-neo-xs">
 													<MailCheck
 														size={22}
-														color="#000000"
+														color={
+															colors.inkOnAccent
+														}
 														strokeWidth={2.4}
 													/>
 												</View>
@@ -646,7 +663,9 @@ export function AccountSettingsModal({
 												<View className="flex-row items-center gap-2">
 													<Mail
 														size={14}
-														color="#000000"
+														color={
+															colors.foreground
+														}
 														strokeWidth={2.4}
 													/>
 													<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
@@ -690,7 +709,9 @@ export function AccountSettingsModal({
 														startContent={
 															<Mail
 																size={15}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.2
 																}
@@ -716,7 +737,9 @@ export function AccountSettingsModal({
 														startContent={
 															<Lock
 																size={15}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.2
 																}
@@ -743,7 +766,9 @@ export function AccountSettingsModal({
 												{isSubmittingEmail ? (
 													<ActivityIndicator
 														size="small"
-														color="#faf9f5"
+														color={
+															colors.primaryForeground
+														}
 													/>
 												) : (
 													<Text
@@ -769,7 +794,7 @@ export function AccountSettingsModal({
 									<View className="flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3">
 										<AlertCircle
 											size={16}
-											color="#ff2a00"
+											color={colors.destructive}
 											strokeWidth={2.4}
 										/>
 										<Text className="flex-1 font-mono text-xs text-destructive">
@@ -782,7 +807,10 @@ export function AccountSettingsModal({
 												setPasswordError(null)
 											}
 											hitSlop={8}>
-											<X size={14} color="#ff2a00" />
+											<X
+												size={14}
+												color={colors.destructive}
+											/>
 										</Pressable>
 									</View>
 								)}
@@ -792,7 +820,7 @@ export function AccountSettingsModal({
 										<View className="flex-row items-center gap-2.5 border-2 border-border bg-neo-green/25 p-3">
 											<CheckCircle2
 												size={16}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.5}
 											/>
 											<Text className="flex-1 font-bold text-xs text-foreground">
@@ -805,7 +833,10 @@ export function AccountSettingsModal({
 													setPasswordSuccess(null)
 												}
 												hitSlop={8}>
-												<X size={14} color="#000000" />
+												<X
+													size={14}
+													color={colors.foreground}
+												/>
 											</Pressable>
 										</View>
 									</View>
@@ -817,7 +848,7 @@ export function AccountSettingsModal({
 										<View className="flex-row items-center gap-2 border-b-2 border-border bg-surface px-4 py-3">
 											<ShieldCheck
 												size={15}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.4}
 											/>
 											<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
@@ -850,7 +881,9 @@ export function AccountSettingsModal({
 													startContent={
 														<Lock
 															size={15}
-															color="#000000"
+															color={
+																colors.foreground
+															}
 															strokeWidth={2.2}
 														/>
 													}
@@ -868,7 +901,9 @@ export function AccountSettingsModal({
 													startContent={
 														<Lock
 															size={15}
-															color="#000000"
+															color={
+																colors.foreground
+															}
 															strokeWidth={2.2}
 														/>
 													}
@@ -894,7 +929,9 @@ export function AccountSettingsModal({
 													startContent={
 														<Lock
 															size={15}
-															color="#000000"
+															color={
+																colors.foreground
+															}
 															strokeWidth={2.2}
 														/>
 													}
@@ -919,7 +956,9 @@ export function AccountSettingsModal({
 											{isSubmittingPassword ? (
 												<ActivityIndicator
 													size="small"
-													color="#faf9f5"
+													color={
+														colors.primaryForeground
+													}
 												/>
 											) : (
 												<Text
@@ -944,7 +983,7 @@ export function AccountSettingsModal({
 									<View className="flex-row items-center gap-2 border-b-2 border-destructive bg-destructive/10 px-4 py-2.5">
 										<ShieldAlert
 											size={14}
-											color="#ff2a00"
+											color={colors.destructive}
 											strokeWidth={2.5}
 										/>
 										<Text className="font-bold text-2xs tracking-widest text-destructive uppercase">
@@ -971,7 +1010,7 @@ export function AccountSettingsModal({
 										className="h-12 flex-row items-center justify-center gap-2 border-t-2 border-destructive bg-destructive px-4 active:opacity-85">
 										<Trash2
 											size={15}
-											color="#faf9f5"
+											color={colors.destructiveForeground}
 											strokeWidth={2.4}
 										/>
 										<Text className="font-bold text-xs tracking-widest text-primary-foreground uppercase">

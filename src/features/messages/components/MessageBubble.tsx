@@ -317,8 +317,9 @@ export const MessageBubble = memo(function MessageBubble({
 	const swipeGesture = useMemo(() => {
 		return Gesture.Pan()
 			.enabled(canSwipe)
-			.activeOffsetX([14, 1000])
-			.failOffsetY([-12, 12])
+			.activeOffsetX(16)
+			.failOffsetX(-10)
+			.failOffsetY([-10, 10])
 			.onUpdate((e) => {
 				"worklet";
 				const rawX = Math.max(0, e.translationX);

@@ -1,7 +1,7 @@
 import { searchMentionUsers } from "@auth/api";
 import type { Profile } from "@auth/types";
 import { AtSign } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Pressable,
@@ -10,12 +10,15 @@ import {
 	View,
 } from "react-native";
 
+import { useThemeColors } from "@/theme";
+
 import { extractActiveMention, insertMention } from "../utils/mentions";
 
 interface MentionAutocompleteProps {
 	text: string;
 	cursorIndex?: number;
 	onSelectText: (nextText: string) => void;
+	candidates?: Profile[];
 	className?: string;
 }
 
@@ -23,8 +26,10 @@ export function MentionAutocomplete({
 	text,
 	cursorIndex,
 	onSelectText,
+	candidates,
 	className = "",
 }: MentionAutocompleteProps) {
+	const colors = useThemeColors();
 	const [suggestions, setSuggestions] = useState<Profile[]>([]);
 	const [isLoading, setIsLoading] = useState(false);
 	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -33,13 +38,46 @@ export function MentionAutocomplete({
 	const activeMention = extractActiveMention(text, cursorIndex);
 	const isActive = activeMention !== null;
 	const mentionQuery = activeMention?.query ?? "";
+	const useLocalCandidates = candidates !== undefined;
+
+	const localSuggestions = useMemo(() => {
+		if (!useLocalCandidates || !isActive) return null;
+		const trimmed = mentionQuery.trim().toLowerCase();
+		const withUsername = candidates.filter((u) => Boolean(u.username));
+		const filtered = trimmed
+			? withUsername.filter((u) => {
+					const username = (u.username || "").toLowerCase();
+					const displayName = (u.display_name || "").toLowerCase();
+					return (
+						username.includes(trimmed) ||
+						displayName.includes(trimmed)
+					);
+				})
+			: withUsername;
+
+		return [...filtered]
+			.sort((a, b) => {
+				const aUser = (a.username || "").toLowerCase();
+				const bUser = (b.username || "").toLowerCase();
+				if (trimmed) {
+					const aStarts = aUser.startsWith(trimmed) ? 0 : 1;
+					const bStarts = bUser.startsWith(trimmed) ? 0 : 1;
+					if (aStarts !== bStarts) return aStarts - bStarts;
+					const aContains = aUser.includes(trimmed) ? 0 : 1;
+					const bContains = bUser.includes(trimmed) ? 0 : 1;
+					if (aContains !== bContains) return aContains - bContains;
+				}
+				return aUser.localeCompare(bUser);
+			})
+			.slice(0, 12);
+	}, [candidates, isActive, mentionQuery, useLocalCandidates]);
 
 	useEffect(() => {
 		if (timerRef.current) {
 			clearTimeout(timerRef.current);
 			timerRef.current = null;
 		}
-		if (!isActive) {
+		if (useLocalCandidates || !isActive) {
 			seqRef.current += 1;
 			queueMicrotask(() => {
 				setSuggestions([]);
@@ -77,18 +115,21 @@ export function MentionAutocomplete({
 				timerRef.current = null;
 			}
 		};
-	}, [isActive, mentionQuery]);
+	}, [isActive, mentionQuery, useLocalCandidates]);
 
-	if (!isActive || (!isLoading && suggestions.length === 0)) {
+	const displayedSuggestions = localSuggestions ?? suggestions;
+	const showLoading = !useLocalCandidates && isLoading;
+
+	if (!isActive || (!showLoading && displayedSuggestions.length === 0)) {
 		return null;
 	}
 
 	return (
 		<View
 			className={`border-2 border-border bg-card px-2 py-1.5 shadow-neo-xs ${className}`}>
-			{isLoading && suggestions.length === 0 ? (
+			{showLoading && displayedSuggestions.length === 0 ? (
 				<View className="flex-row items-center gap-2 py-0.5">
-					<ActivityIndicator size="small" color="#000000" />
+					<ActivityIndicator size="small" color={colors.foreground} />
 					<Text className="font-mono text-2xs text-muted-foreground uppercase">
 						SEARCHING USERS...
 					</Text>
@@ -99,7 +140,7 @@ export function MentionAutocomplete({
 					showsHorizontalScrollIndicator={false}
 					keyboardShouldPersistTaps="always"
 					contentContainerStyle={{ gap: 6 }}>
-					{suggestions.map((u) => {
+					{displayedSuggestions.map((u) => {
 						const handle = u.username ?? "";
 						return (
 							<Pressable
@@ -119,7 +160,7 @@ export function MentionAutocomplete({
 								className="flex-row items-center gap-1 border border-border bg-surface px-2 py-1 active:bg-neo-green">
 								<AtSign
 									size={10}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.5}
 								/>
 								<Text className="font-bold text-2xs text-foreground">

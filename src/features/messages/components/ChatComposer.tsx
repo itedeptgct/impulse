@@ -1,3 +1,4 @@
+import type { Profile } from "@auth/types";
 import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Camera, ImagePlus, Reply, Send, X } from "lucide-react-native";
@@ -51,6 +52,7 @@ interface ChatComposerProps {
 	onTyping?: () => void;
 	isGroup?: boolean;
 	disabled?: boolean;
+	mentionCandidates?: Profile[];
 }
 
 export function ChatComposer({
@@ -61,6 +63,7 @@ export function ChatComposer({
 	onTyping,
 	isGroup = false,
 	disabled = false,
+	mentionCandidates = [],
 }: ChatComposerProps) {
 	const insets = useSafeAreaInsets();
 	const colors = useThemeColors();
@@ -363,6 +366,7 @@ export function ChatComposer({
 			<MentionAutocomplete
 				text={text}
 				cursorIndex={textCursor}
+				candidates={mentionCandidates}
 				onSelectText={(next) => {
 					setText(next);
 					setTextCursor(undefined);

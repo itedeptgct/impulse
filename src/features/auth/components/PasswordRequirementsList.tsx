@@ -1,6 +1,8 @@
 import { Check, Minus } from "lucide-react-native";
 import { Text, View } from "react-native";
 
+import { useThemeColors } from "@/theme";
+
 import {
 	checkPasswordRequirements,
 	type PasswordRequirements,
@@ -16,6 +18,7 @@ interface RequirementItemProps {
 }
 
 function RequirementItem({ satisfied, label }: RequirementItemProps) {
+	const colors = useThemeColors();
 	return (
 		<View className="flex-row items-center gap-2 py-0.5">
 			<View
@@ -23,9 +26,17 @@ function RequirementItem({ satisfied, label }: RequirementItemProps) {
 					satisfied ? "bg-neo-green" : "bg-surface"
 				}`}>
 				{satisfied ? (
-					<Check size={11} color="#000000" strokeWidth={3} />
+					<Check
+						size={11}
+						color={colors.inkOnAccent}
+						strokeWidth={3}
+					/>
 				) : (
-					<Minus size={10} color="#4c4546" strokeWidth={2.5} />
+					<Minus
+						size={10}
+						color={colors.mutedForeground}
+						strokeWidth={2.5}
+					/>
 				)}
 			</View>
 			<Text
