@@ -469,6 +469,24 @@ export default function PostDetailScreen() {
 		}
 	};
 
+	/**
+	 * web: Enter submits, Shift+Enter inserts a newline (native uses
+	 * submitBehavior="submit" for the same behaviour).
+	 */
+	const handleReplyKeyPress = (e: {
+		nativeEvent: { key: string; shiftKey?: boolean };
+		preventDefault?: () => void;
+	}) => {
+		if (
+			Platform.OS === "web" &&
+			e.nativeEvent.key === "Enter" &&
+			!e.nativeEvent.shiftKey
+		) {
+			e.preventDefault?.();
+			void handleSendReply();
+		}
+	};
+
 	const handleSaveCommentEdit = async () => {
 		if (!editingCommentId || !editingCommentContent.trim()) return;
 		setIsSavingCommentEdit(true);
@@ -1888,6 +1906,10 @@ export default function PostDetailScreen() {
 								placeholderTextColor={colors.placeholder}
 								multiline
 								numberOfLines={1}
+								submitBehavior="submit"
+								blurOnSubmit={false}
+								onSubmitEditing={handleSendReply}
+								onKeyPress={handleReplyKeyPress}
 								editable={Boolean(user)}
 								style={
 									Platform.OS === "web"
