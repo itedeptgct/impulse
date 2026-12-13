@@ -18,9 +18,10 @@ import {
 	Trash2,
 	Unlock,
 	User,
+	X,
 	XCircle,
 } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import {
@@ -31,8 +32,11 @@ import {
 	NeoCard,
 	NeoInput,
 } from "@/components/ui";
+import { GUILD_LIST } from "@/features/guilds/constants";
+import type { GuildId } from "@/features/guilds/types";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
+import { useThemeColors } from "@/theme";
 
 import {
 	useAdminDeleteUser,
@@ -40,15 +44,30 @@ import {
 	useLiftUserRestriction,
 	useRestrictUser,
 	useUpdateUserAccountType,
+	useUpdateUserGuild,
 	useUpdateUserRole,
 } from "../hooks/useAdmin";
-import type { AdminUserItem, AdminUserStatusFilter } from "../types";
+import { useAdminViewMode } from "../hooks/useAdminViewMode";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import type {
+	AdminUserAccountTypeFilter,
+	AdminUserGuildFilter,
+	AdminUserItem,
+	AdminUserSortBy,
+	AdminUserStatusFilter,
+	AdminUserVerificationFilter,
+} from "../types";
 import {
 	canRestrictTarget,
 	formatRestrictionRemaining,
 	isProfileRestricted,
+	isProtectedHausmaster,
 } from "../utils/filters";
 import { AdminEditUserModal } from "./AdminEditUserModal";
+import {
+	AdminFilterChipRow,
+	type AdminFilterOption,
+} from "./AdminFilterChipRow";
 import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
 
 export interface AdminUserDirectoryProps {
@@ -63,12 +82,41 @@ const ROLE_TABS = [
 	{ key: "user", label: "Users" },
 ] as const;
 
-const STATUS_TABS: readonly {
-	key: AdminUserStatusFilter;
-	label: string;
-}[] = [
+const STATUS_TABS: readonly AdminFilterOption<AdminUserStatusFilter>[] = [
 	{ key: "all", label: "All" },
+	{ key: "active", label: "Active" },
 	{ key: "restricted", label: "Restricted" },
+];
+
+const VERIFICATION_TABS: readonly AdminFilterOption<AdminUserVerificationFilter>[] =
+	[
+		{ key: "all", label: "All" },
+		{ key: "approved", label: "Verified" },
+		{ key: "pending", label: "Pending" },
+		{ key: "rejected", label: "Rejected" },
+		{ key: "none", label: "None" },
+	];
+
+const GUILD_TABS: readonly AdminFilterOption<AdminUserGuildFilter>[] = [
+	{ key: "all", label: "All" },
+	{ key: "octagram", label: "Octagram" },
+	{ key: "chameleon", label: "Chameleon" },
+	{ key: "blue_jays", label: "Blue Jays" },
+	{ key: "none", label: "No House" },
+];
+
+const ACCOUNT_TYPE_FILTER_TABS: readonly AdminFilterOption<AdminUserAccountTypeFilter>[] =
+	[
+		{ key: "all", label: "All" },
+		{ key: "student", label: "Student" },
+		{ key: "instructor", label: "Instructor" },
+	];
+
+const USER_SORT_OPTIONS: readonly AdminFilterOption<AdminUserSortBy>[] = [
+	{ key: "newest", label: "Newest" },
+	{ key: "oldest", label: "Oldest" },
+	{ key: "karma", label: "Most Karma" },
+	{ key: "name", label: "A–Z" },
 ];
 
 const RESTRICTION_DURATIONS: readonly {
@@ -135,18 +183,27 @@ function getErrorMessage(err: unknown, fallback: string): string {
 	return fallback;
 }
 
-export function AdminUserDirectory({
+export const AdminUserDirectory = memo(function AdminUserDirectory({
 	initialStatusFilter = "all",
 }: AdminUserDirectoryProps) {
+	const colors = useThemeColors();
 	const { isDesktopWeb } = useResponsiveLayout();
+	const { viewMode } = useAdminViewMode();
 	const currentUserId = useAuthStore((state) => state.user?.id);
 	const currentProfile = useAuthStore((state) => state.profile);
 	const isAdmin = currentProfile?.role === "admin";
 
 	const [search, setSearch] = useState("");
+	const debouncedSearch = useDebouncedValue(search, 250);
 	const [roleFilter, setRoleFilter] = useState("all");
 	const [statusFilter, setStatusFilter] =
 		useState<AdminUserStatusFilter>(initialStatusFilter);
+	const [verificationFilter, setVerificationFilter] =
+		useState<AdminUserVerificationFilter>("all");
+	const [guildFilter, setGuildFilter] = useState<AdminUserGuildFilter>("all");
+	const [accountTypeFilter, setAccountTypeFilter] =
+		useState<AdminUserAccountTypeFilter>("all");
+	const [sortBy, setSortBy] = useState<AdminUserSortBy>("newest");
 	const [nowMs, setNowMs] = useState(() => Date.now());
 	const now = useMemo(() => new Date(nowMs), [nowMs]);
 
@@ -159,14 +216,30 @@ export function AdminUserDirectory({
 		[currentUserId, currentProfile?.role, currentProfile?.guild],
 	);
 
-	const usersQuery = useInfiniteAdminUsers(search, roleFilter, statusFilter);
-	const users = useMemo(
-		() => usersQuery.data?.pages.flat() ?? [],
-		[usersQuery.data],
-	);
+	const usersQuery = useInfiniteAdminUsers({
+		search: debouncedSearch,
+		roleFilter,
+		statusFilter,
+		verificationFilter,
+		guildFilter,
+		accountTypeFilter,
+		sortBy,
+	});
+	const users = useMemo(() => {
+		const flat = usersQuery.data?.pages.flatMap((page) => page.items) ?? [];
+		const seen = new Set<string>();
+		return flat.filter((u) => {
+			if (seen.has(u.id)) return false;
+			seen.add(u.id);
+			return true;
+		});
+	}, [usersQuery.data]);
+	const totalUsersCount =
+		usersQuery.data?.pages[0]?.totalCount ?? users.length;
 
 	const updateRoleMutation = useUpdateUserRole();
 	const updateAccountTypeMutation = useUpdateUserAccountType();
+	const updateGuildMutation = useUpdateUserGuild();
 	const deleteUserMutation = useAdminDeleteUser();
 	const restrictUserMutation = useRestrictUser();
 	const liftRestrictionMutation = useLiftUserRestriction();
@@ -177,6 +250,7 @@ export function AdminUserDirectory({
 	const [newRole, setNewRole] = useState<UserRole>("user");
 	const [newAccountType, setNewAccountType] =
 		useState<AccountType>("student");
+	const [newGuild, setNewGuild] = useState<GuildId | null>(null);
 	const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 	const [roleError, setRoleError] = useState<string | null>(null);
 
@@ -212,12 +286,15 @@ export function AdminUserDirectory({
 		setNewAccountType(
 			u.account_type === "instructor" ? "instructor" : "student",
 		);
+		setNewGuild(u.guild ?? null);
 		setRoleError(null);
 		setIsConfirmOpen(true);
 	};
 
 	const isSavingAccess =
-		updateRoleMutation.isPending || updateAccountTypeMutation.isPending;
+		updateRoleMutation.isPending ||
+		updateAccountTypeMutation.isPending ||
+		updateGuildMutation.isPending;
 
 	const handleCloseRoleSheet = () => {
 		if (isSavingAccess) return;
@@ -342,15 +419,21 @@ export function AdminUserDirectory({
 		!isSelectedUnapproved &&
 		newAccountType !== selectedCurrentAccountType,
 	);
-	const hasAccessChanges = hasRoleChange || hasAccountTypeChange;
+	const hasGuildChange = Boolean(
+		selectedUser && (newGuild ?? null) !== (selectedUser.guild ?? null),
+	);
+	const hasAccessChanges =
+		hasRoleChange || hasAccountTypeChange || hasGuildChange;
 
-	const isHouseModWithoutGuild =
-		hasRoleChange && newRole === "house_mod" && !selectedUser?.guild;
+	const effectiveRole = hasRoleChange
+		? newRole
+		: (selectedUser?.role ?? "user");
+	const isHouseModWithoutGuild = effectiveRole === "house_mod" && !newGuild;
 
 	const handleConfirmRoleChange = async () => {
 		if (!selectedUser) return;
 
-		if (hasRoleChange && newRole === "house_mod" && !selectedUser.guild) {
+		if (effectiveRole === "house_mod" && !newGuild) {
 			setRoleError(
 				"User must be aligned with a House before being assigned as House Mod.",
 			);
@@ -372,6 +455,39 @@ export function AdminUserDirectory({
 
 		setRoleError(null);
 		try {
+			const demotingAndClearingGuild =
+				hasRoleChange &&
+				selectedUser.role === "house_mod" &&
+				newRole !== "house_mod" &&
+				hasGuildChange &&
+				newGuild === null;
+
+			if (demotingAndClearingGuild) {
+				await updateRoleMutation.mutateAsync({
+					userId: selectedUser.id,
+					role: newRole,
+				});
+				await updateGuildMutation.mutateAsync({
+					userId: selectedUser.id,
+					guild: newGuild,
+				});
+			} else {
+				if (hasGuildChange) {
+					await updateGuildMutation.mutateAsync({
+						userId: selectedUser.id,
+						guild: newGuild,
+					});
+					setSelectedUser((prev) =>
+						prev ? { ...prev, guild: newGuild } : null,
+					);
+				}
+				if (hasRoleChange) {
+					await updateRoleMutation.mutateAsync({
+						userId: selectedUser.id,
+						role: newRole,
+					});
+				}
+			}
 			if (hasAccountTypeChange) {
 				await updateAccountTypeMutation.mutateAsync({
 					userId: selectedUser.id,
@@ -381,14 +497,8 @@ export function AdminUserDirectory({
 					prev ? { ...prev, account_type: newAccountType } : null,
 				);
 			}
-			if (hasRoleChange) {
-				await updateRoleMutation.mutateAsync({
-					userId: selectedUser.id,
-					role: newRole,
-				});
-			}
 			toast.success(
-				`Updated access settings for @${selectedUser.username || "user"}.`,
+				`Updated access & house settings for @${selectedUser.username || "user"}.`,
 			);
 			setIsConfirmOpen(false);
 			setSelectedUser(null);
@@ -402,6 +512,26 @@ export function AdminUserDirectory({
 		}
 	};
 
+	const hasActiveFilters = Boolean(
+		search.trim() ||
+		roleFilter !== "all" ||
+		statusFilter !== "all" ||
+		verificationFilter !== "all" ||
+		guildFilter !== "all" ||
+		accountTypeFilter !== "all" ||
+		sortBy !== "newest",
+	);
+
+	const handleResetFilters = () => {
+		setSearch("");
+		setRoleFilter("all");
+		setStatusFilter("all");
+		setVerificationFilter("all");
+		setGuildFilter("all");
+		setAccountTypeFilter("all");
+		setSortBy("newest");
+	};
+
 	const renderRoleBadge = (role: UserRole) => {
 		switch (role) {
 			case "admin":
@@ -412,7 +542,7 @@ export function AdminUserDirectory({
 						startContent={
 							<ShieldCheck
 								size={10}
-								color="#ffffff"
+								color={colors.primaryForeground}
 								strokeWidth={2.5}
 							/>
 						}>
@@ -425,6 +555,7 @@ export function AdminUserDirectory({
 						variant="primary"
 						size="sm"
 						className="border-2 border-border bg-[#8b5cf6]"
+						textClassName="text-white"
 						startContent={
 							<Shield
 								size={10}
@@ -444,7 +575,7 @@ export function AdminUserDirectory({
 						startContent={
 							<Award
 								size={10}
-								color="#000000"
+								color={colors.inkOnAccent}
 								strokeWidth={2.5}
 							/>
 						}>
@@ -458,7 +589,11 @@ export function AdminUserDirectory({
 						variant="default"
 						size="sm"
 						startContent={
-							<User size={10} color="#000000" strokeWidth={2.5} />
+							<User
+								size={10}
+								color={colors.foreground}
+								strokeWidth={2.5}
+							/>
 						}>
 						USER
 					</NeoBadge>
@@ -483,9 +618,24 @@ export function AdminUserDirectory({
 							startContent={
 								<Search
 									size={15}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.5}
 								/>
+							}
+							endContent={
+								search.length > 0 ? (
+									<Pressable
+										onPress={() => setSearch("")}
+										hitSlop={8}
+										accessibilityRole="button"
+										accessibilityLabel="Clear user search">
+										<X
+											size={15}
+											color={colors.foreground}
+											strokeWidth={2.5}
+										/>
+									</Pressable>
+								) : undefined
 							}
 						/>
 					</View>
@@ -522,8 +672,8 @@ export function AdminUserDirectory({
 								size={14}
 								color={
 									usersQuery.isFetching
-										? "#ff2a00"
-										: "#000000"
+										? colors.destructive
+										: colors.foreground
 								}
 								className={
 									usersQuery.isFetching ? "animate-spin" : ""
@@ -533,22 +683,58 @@ export function AdminUserDirectory({
 					</View>
 				</View>
 
-				<View className="flex-row items-center gap-2">
-					<Text className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
-						Status:
+				<View className="bg-card shadow-neo">
+					<View className="overflow-hidden border-2 border-border bg-card">
+						<AdminFilterChipRow
+							label="Verif"
+							options={VERIFICATION_TABS}
+							value={verificationFilter}
+							onSelect={setVerificationFilter}
+							isFirst
+						/>
+						<AdminFilterChipRow
+							label="House"
+							options={GUILD_TABS}
+							value={guildFilter}
+							onSelect={setGuildFilter}
+						/>
+						<AdminFilterChipRow
+							label="Type"
+							options={ACCOUNT_TYPE_FILTER_TABS}
+							value={accountTypeFilter}
+							onSelect={setAccountTypeFilter}
+						/>
+						<AdminFilterChipRow
+							label="Status"
+							options={STATUS_TABS}
+							value={statusFilter}
+							onSelect={setStatusFilter}
+						/>
+						<AdminFilterChipRow
+							label="Sort"
+							options={USER_SORT_OPTIONS}
+							value={sortBy}
+							onSelect={setSortBy}
+						/>
+					</View>
+				</View>
+
+				<View className="flex-row items-center justify-between border-2 border-border bg-surface px-3 py-2">
+					<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase tabular-nums">
+						SHOWING {users.length} OF {totalUsersCount} USER
+						{totalUsersCount === 1 ? "" : "S"}
 					</Text>
-					{STATUS_TABS.map((tab) => {
-						const isActive = statusFilter === tab.key;
-						return (
-							<NeoButton
-								key={tab.key}
-								size="sm"
-								variant={isActive ? "primary" : "outline"}
-								onPress={() => setStatusFilter(tab.key)}>
-								{tab.label}
-							</NeoButton>
-						);
-					})}
+					{hasActiveFilters ? (
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Reset user filters"
+							onPress={handleResetFilters}
+							className="border border-border bg-card px-2.5 py-1 active:bg-secondary">
+							<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+								RESET FILTERS
+							</Text>
+						</Pressable>
+					) : null}
 				</View>
 			</View>
 
@@ -561,9 +747,45 @@ export function AdminUserDirectory({
 						/>
 					))}
 				</View>
+			) : usersQuery.isError ? (
+				<View className="bg-card shadow-neo">
+					<View className="items-center gap-3 overflow-hidden border-2 border-destructive bg-card p-6">
+						<AlertTriangle
+							size={30}
+							color={colors.destructive}
+							strokeWidth={2.4}
+						/>
+						<Text className="font-display text-base text-foreground uppercase">
+							USERS LOAD FAILED
+						</Text>
+						<Text className="text-center font-mono text-xs text-muted-foreground">
+							{getErrorMessage(
+								usersQuery.error,
+								"Could not load user directory.",
+							)}
+						</Text>
+						<NeoButton
+							size="sm"
+							variant="outline"
+							startContent={
+								<RefreshCw
+									size={13}
+									color={colors.foreground}
+									strokeWidth={2.5}
+								/>
+							}
+							onPress={handleRefresh}>
+							RETRY
+						</NeoButton>
+					</View>
+				</View>
 			) : users.length === 0 ? (
 				<NeoCard className="items-center justify-center border-dashed border-border bg-card py-12 text-center">
-					<User size={32} color="#000000" strokeWidth={2.5} />
+					<User
+						size={32}
+						color={colors.foreground}
+						strokeWidth={2.5}
+					/>
 					<Text className="mt-3 font-display text-base tracking-tight text-foreground uppercase">
 						No Users Found
 					</Text>
@@ -576,7 +798,7 @@ export function AdminUserDirectory({
 			) : (
 				<View className="gap-3">
 					<AdminResponsiveGrid>
-						{users.map((u) => {
+						{users.map((u, idx) => {
 							const verifStatus =
 								u.verification?.status || "none";
 							const legalName = formatFullLegalName(
@@ -586,7 +808,7 @@ export function AdminUserDirectory({
 							const isCallingAdmin = Boolean(
 								currentUserId && u.id === currentUserId,
 							);
-							const isHausmaster = u.username === "hausmaster";
+							const isHausmaster = isProtectedHausmaster(u);
 							const restricted = isProfileRestricted(
 								u.restricted_until,
 								now,
@@ -600,18 +822,134 @@ export function AdminUserDirectory({
 							const canRestrict = canRestrictTarget(caller, {
 								id: u.id,
 								username: u.username,
+								email: u.email,
 								role: u.role,
 								guild: u.guild,
 							});
 
-							return (
-								<View
-									key={u.id}
-									className="min-w-0 justify-between overflow-hidden border-2 border-border bg-card shadow-neo-sm">
-									<View>
-										{/* Identity Header */}
-										<View className="flex-row items-center gap-3 p-4">
-											<View className="size-11 shrink-0 items-center justify-center overflow-hidden border-2 border-border bg-primary">
+							const actionButtons = (
+								<>
+									{canRestrict &&
+										(restricted ? (
+											<NeoButton
+												size="sm"
+												variant="outline"
+												startContent={
+													<Unlock
+														size={11}
+														color={
+															colors.foreground
+														}
+														strokeWidth={2.5}
+													/>
+												}
+												onPress={() =>
+													handleOpenLiftSheet(u)
+												}>
+												Lift
+											</NeoButton>
+										) : (
+											<NeoButton
+												size="sm"
+												variant="outline"
+												textClassName="text-destructive"
+												startContent={
+													<Lock
+														size={11}
+														color={
+															colors.destructive
+														}
+														strokeWidth={2.5}
+													/>
+												}
+												onPress={() =>
+													handleOpenRestrictSheet(u)
+												}>
+												Restrict
+											</NeoButton>
+										))}
+
+									{isAdmin && (
+										<>
+											{!isHausmaster && (
+												<NeoButton
+													size="sm"
+													variant="outline"
+													onPress={() =>
+														handleOpenRoleDialog(u)
+													}>
+													Access
+												</NeoButton>
+											)}
+
+											<NeoButton
+												size="sm"
+												variant="outline"
+												startContent={
+													<Pencil
+														size={11}
+														color={
+															colors.foreground
+														}
+														strokeWidth={2.5}
+													/>
+												}
+												onPress={() =>
+													handleOpenEditModal(u)
+												}>
+												Edit
+											</NeoButton>
+
+											<NeoButton
+												size="sm"
+												variant="destructive"
+												disabled={
+													isCallingAdmin ||
+													isHausmaster
+												}
+												startContent={
+													<Trash2
+														size={11}
+														color={
+															isCallingAdmin ||
+															isHausmaster
+																? colors.mutedForeground
+																: colors.destructiveForeground
+														}
+														strokeWidth={2.5}
+													/>
+												}
+												textClassName={
+													isCallingAdmin ||
+													isHausmaster
+														? "text-muted-foreground"
+														: "font-bold text-destructive-solid-foreground"
+												}
+												onPress={() =>
+													handleOpenDeleteModal(u)
+												}>
+												Delete
+											</NeoButton>
+										</>
+									)}
+								</>
+							);
+
+							if (viewMode === "list") {
+								return (
+									<View
+										key={u.id}
+										className={`gap-2.5 bg-card px-4 py-3 ${
+											idx < users.length - 1
+												? "border-b-2 border-border"
+												: ""
+										} ${
+											isDesktopWeb
+												? "flex-row items-center justify-between gap-4"
+												: ""
+										}`}>
+										<View className="min-w-0 flex-1 flex-row items-center gap-3">
+											<View className="size-9 shrink-0 items-center justify-center overflow-hidden border-2 border-border bg-primary">
 												{u.avatar_url &&
 												u.avatar_url.startsWith(
 													"http",
@@ -627,7 +965,7 @@ export function AdminUserDirectory({
 														contentFit="cover"
 													/>
 												) : (
-													<Text className="font-bold text-xs text-primary-foreground">
+													<Text className="font-bold text-2xs text-primary-foreground">
 														{u.username
 															?.slice(0, 2)
 															.toUpperCase() ||
@@ -637,152 +975,260 @@ export function AdminUserDirectory({
 											</View>
 
 											<View className="min-w-0 flex-1">
-												<View className="flex-row flex-wrap items-center justify-between gap-2">
-													<View className="max-w-full shrink flex-row items-center gap-1.5">
-														<Text
-															numberOfLines={1}
-															className="shrink font-bold text-sm text-foreground">
-															@
-															{u.username ||
-																"user"}
-														</Text>
-														{isCallingAdmin ? (
-															<View className="border border-border bg-neo-green px-1.5 py-0.5">
-																<Text className="font-bold text-3xs leading-none tracking-wider text-foreground uppercase">
-																	YOU
-																</Text>
-															</View>
-														) : null}
-													</View>
-													<View className="flex-row flex-wrap items-center gap-1">
-														{renderRoleBadge(
-															u.role,
-														)}
-														{u.account_type ===
-														"instructor" ? (
-															<UserRoleBadge
-																accountType="instructor"
-																size="sm"
-															/>
-														) : null}
-													</View>
-												</View>
-												{legalName ? (
+												<View className="flex-row flex-wrap items-center gap-1.5">
 													<Text
 														numberOfLines={1}
-														className="mt-0.5 font-bold text-xs text-foreground">
-														{legalName}
+														className="font-bold text-sm text-foreground">
+														@{u.username || "user"}
 													</Text>
-												) : null}
+													{isCallingAdmin ? (
+														<View className="border border-border bg-neo-green px-1 py-px">
+															<Text className="font-bold text-3xs leading-none text-neo-ink uppercase">
+																YOU
+															</Text>
+														</View>
+													) : null}
+													{renderRoleBadge(u.role)}
+													{u.account_type ===
+													"instructor" ? (
+														<UserRoleBadge
+															accountType="instructor"
+															size="sm"
+														/>
+													) : null}
+													{restricted ? (
+														<NeoBadge
+															variant="destructive"
+															size="sm">
+															{restrictionRemaining
+																? `RESTRICTED · ${restrictionRemaining}`
+																: "RESTRICTED"}
+														</NeoBadge>
+													) : null}
+												</View>
+
 												<Text
 													numberOfLines={1}
 													className="mt-0.5 font-mono text-xs text-muted-foreground">
-													{u.email}
+													{legalName
+														? `${legalName} · ${u.email}`
+														: u.email}
 												</Text>
-											</View>
-										</View>
 
-										{/* Structured Telemetry Strip */}
-										<View className="flex-row border-t-2 border-border bg-surface">
-											<View className="flex-1 border-r-2 border-border px-3 py-2">
-												<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
-													STATUS
-												</Text>
-												<View className="mt-1 flex-row items-center gap-1">
-													{verifStatus ===
-													"approved" ? (
-														<>
-															<CheckCircle2
-																size={11}
-																color="#008033"
-																strokeWidth={
-																	2.6
-																}
-															/>
-															<Text className="font-bold text-2xs text-foreground uppercase">
-																VERIFIED
-															</Text>
-														</>
-													) : verifStatus ===
-													  "rejected" ? (
-														<>
-															<XCircle
-																size={11}
-																color="#ff2a00"
-																strokeWidth={
-																	2.6
-																}
-															/>
-															<Text className="font-bold text-2xs text-destructive uppercase">
-																REJECTED
-															</Text>
-														</>
-													) : verifStatus ===
-													  "pending" ? (
-														<>
-															<Clock
-																size={11}
-																color="#000000"
-																strokeWidth={
-																	2.6
-																}
-															/>
-															<Text className="font-bold text-2xs text-foreground uppercase">
-																PENDING
-															</Text>
-														</>
-													) : (
-														<Text className="font-bold text-2xs text-muted-foreground uppercase">
-															{isHausmaster
-																? "SYSTEM"
-																: "NONE"}
+												<View className="mt-1 flex-row flex-wrap items-center gap-2">
+													<Text className="font-mono text-3xs text-muted-foreground uppercase">
+														STATUS:{" "}
+														<Text
+															className={
+																verifStatus ===
+																"rejected"
+																	? "font-bold text-destructive"
+																	: "font-bold text-foreground"
+															}>
+															{verifStatus ===
+															"approved"
+																? "VERIFIED"
+																: isHausmaster &&
+																	  verifStatus ===
+																			"none"
+																	? "SYSTEM"
+																	: verifStatus.toUpperCase()}
 														</Text>
-													)}
+													</Text>
+													<Text className="font-mono text-3xs text-muted-foreground uppercase">
+														HOUSE:{" "}
+														<Text className="font-bold text-foreground">
+															{u.guild
+																? u.guild.replace(
+																		/_/g,
+																		" ",
+																	)
+																: "—"}
+														</Text>
+													</Text>
+													<Text className="font-mono text-3xs text-muted-foreground uppercase tabular-nums">
+														KARMA:{" "}
+														<Text className="font-bold text-foreground">
+															{u.karma ?? 0}
+														</Text>
+													</Text>
 												</View>
 											</View>
+										</View>
 
-											<View className="flex-1 border-r-2 border-border px-3 py-2">
-												<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
-													HOUSE
+										<View className="flex-row flex-wrap items-center gap-1.5">
+											{actionButtons}
+										</View>
+									</View>
+								);
+							}
+
+							return (
+								<View
+									key={u.id}
+									className="min-w-0 overflow-hidden border-2 border-border bg-card shadow-neo-sm">
+									{/* Identity Header */}
+									<View className="flex-1 flex-row items-center gap-3 p-4">
+										<View className="size-11 shrink-0 items-center justify-center overflow-hidden border-2 border-border bg-primary">
+											{u.avatar_url &&
+											u.avatar_url.startsWith("http") ? (
+												<ExpoImage
+													source={{
+														uri: u.avatar_url,
+													}}
+													style={{
+														width: "100%",
+														height: "100%",
+													}}
+													contentFit="cover"
+												/>
+											) : (
+												<Text className="font-bold text-xs text-primary-foreground">
+													{u.username
+														?.slice(0, 2)
+														.toUpperCase() || "MB"}
 												</Text>
+											)}
+										</View>
+
+										<View className="min-w-0 flex-1">
+											<View className="flex-row flex-wrap items-center justify-between gap-2">
+												<View className="max-w-full shrink flex-row items-center gap-1.5">
+													<Text
+														numberOfLines={1}
+														className="shrink font-bold text-sm text-foreground">
+														@{u.username || "user"}
+													</Text>
+													{isCallingAdmin ? (
+														<View className="border border-border bg-neo-green px-1.5 py-0.5">
+															<Text className="font-bold text-3xs leading-none tracking-wider text-neo-ink uppercase">
+																YOU
+															</Text>
+														</View>
+													) : null}
+												</View>
+												<View className="flex-row flex-wrap items-center gap-1">
+													{renderRoleBadge(u.role)}
+													{u.account_type ===
+													"instructor" ? (
+														<UserRoleBadge
+															accountType="instructor"
+															size="sm"
+														/>
+													) : null}
+												</View>
+											</View>
+											{legalName ? (
 												<Text
 													numberOfLines={1}
-													className="mt-1 font-bold text-2xs text-foreground uppercase">
-													{u.guild
-														? u.guild.replace(
-																/_/g,
-																" ",
-															)
-														: "—"}
+													className="mt-0.5 font-bold text-xs text-foreground">
+													{legalName}
 												</Text>
-											</View>
+											) : null}
+											<Text
+												numberOfLines={1}
+												className="mt-0.5 font-mono text-xs text-muted-foreground">
+												{u.email}
+											</Text>
+										</View>
+									</View>
 
-											<View className="w-20 shrink-0 px-3 py-2">
-												<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
-													KARMA
-												</Text>
-												<Text className="mt-1 font-bold text-2xs text-foreground tabular-nums">
-													{u.karma ?? 0}
-												</Text>
+									{/* Structured Telemetry Strip */}
+									<View className="flex-row border-t-2 border-border bg-surface">
+										<View className="flex-1 border-r-2 border-border px-3 py-2">
+											<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
+												STATUS
+											</Text>
+											<View className="mt-1 flex-row items-center gap-1">
+												{verifStatus === "approved" ? (
+													<>
+														<CheckCircle2
+															size={11}
+															color={
+																colors.greenDark
+															}
+															strokeWidth={2.6}
+														/>
+														<Text className="font-bold text-2xs text-foreground uppercase">
+															VERIFIED
+														</Text>
+													</>
+												) : verifStatus ===
+												  "rejected" ? (
+													<>
+														<XCircle
+															size={11}
+															color={
+																colors.destructive
+															}
+															strokeWidth={2.6}
+														/>
+														<Text className="font-bold text-2xs text-destructive uppercase">
+															REJECTED
+														</Text>
+													</>
+												) : verifStatus ===
+												  "pending" ? (
+													<>
+														<Clock
+															size={11}
+															color={
+																colors.foreground
+															}
+															strokeWidth={2.6}
+														/>
+														<Text className="font-bold text-2xs text-foreground uppercase">
+															PENDING
+														</Text>
+													</>
+												) : (
+													<Text className="font-bold text-2xs text-muted-foreground uppercase">
+														{isHausmaster
+															? "SYSTEM"
+															: "NONE"}
+													</Text>
+												)}
 											</View>
 										</View>
 
-										{/* Restriction Notice Strip */}
-										{restricted ? (
-											<View className="flex-row items-center gap-1.5 border-t-2 border-border bg-destructive/12 px-3.5 py-1.5">
-												<Lock
-													size={11}
-													color="#ff2a00"
-													strokeWidth={2.6}
-												/>
-												<Text className="font-bold text-2xs tracking-wider text-destructive uppercase">
-													{restrictionRemaining
-														? `RESTRICTED · ${restrictionRemaining}`
-														: "RESTRICTED"}
-												</Text>
-											</View>
-										) : null}
+										<View className="flex-1 border-r-2 border-border px-3 py-2">
+											<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
+												HOUSE
+											</Text>
+											<Text
+												numberOfLines={1}
+												className="mt-1 font-bold text-2xs text-foreground uppercase">
+												{u.guild
+													? u.guild.replace(/_/g, " ")
+													: "—"}
+											</Text>
+										</View>
+
+										<View className="w-20 shrink-0 px-3 py-2">
+											<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
+												KARMA
+											</Text>
+											<Text className="mt-1 font-bold text-2xs text-foreground tabular-nums">
+												{u.karma ?? 0}
+											</Text>
+										</View>
 									</View>
+
+									{/* Restriction Notice Strip */}
+									{restricted ? (
+										<View className="flex-row items-center gap-1.5 border-t-2 border-border bg-destructive/12 px-3.5 py-1.5">
+											<Lock
+												size={11}
+												color={colors.destructive}
+												strokeWidth={2.6}
+											/>
+											<Text className="font-bold text-2xs tracking-wider text-destructive uppercase">
+												{restrictionRemaining
+													? `RESTRICTED · ${restrictionRemaining}`
+													: "RESTRICTED"}
+											</Text>
+										</View>
+									) : null}
 
 									{/* Docked Action Footer */}
 									<View className="w-full flex-row flex-wrap items-center gap-1.5 border-t-2 border-border bg-card px-3.5 py-2.5">
@@ -794,7 +1240,9 @@ export function AdminUserDirectory({
 													startContent={
 														<Unlock
 															size={11}
-															color="#000000"
+															color={
+																colors.foreground
+															}
 															strokeWidth={2.5}
 														/>
 													}
@@ -811,7 +1259,9 @@ export function AdminUserDirectory({
 													startContent={
 														<Lock
 															size={11}
-															color="#ff2a00"
+															color={
+																colors.destructive
+															}
 															strokeWidth={2.5}
 														/>
 													}
@@ -845,7 +1295,9 @@ export function AdminUserDirectory({
 													startContent={
 														<Pencil
 															size={11}
-															color="#000000"
+															color={
+																colors.foreground
+															}
 															strokeWidth={2.5}
 														/>
 													}
@@ -868,8 +1320,8 @@ export function AdminUserDirectory({
 															color={
 																isCallingAdmin ||
 																isHausmaster
-																	? "#767676"
-																	: "#ffffff"
+																	? colors.mutedForeground
+																	: colors.destructiveForeground
 															}
 															strokeWidth={2.5}
 														/>
@@ -878,7 +1330,7 @@ export function AdminUserDirectory({
 														isCallingAdmin ||
 														isHausmaster
 															? "text-muted-foreground"
-															: "font-bold text-primary-foreground"
+															: "font-bold text-destructive-solid-foreground"
 													}
 													onPress={() =>
 														handleOpenDeleteModal(u)
@@ -901,7 +1353,9 @@ export function AdminUserDirectory({
 							loading={usersQuery.isFetchingNextPage}
 							disabled={usersQuery.isFetchingNextPage}
 							onPress={() => void usersQuery.fetchNextPage()}>
-							LOAD MORE
+							{totalUsersCount > users.length
+								? `LOAD MORE (${totalUsersCount - users.length} REMAINING)`
+								: "LOAD MORE"}
 						</NeoButton>
 					) : null}
 				</View>
@@ -973,7 +1427,7 @@ export function AdminUserDirectory({
 										}
 									}}
 									placeholder="Explain why this user's posting privileges are being restricted..."
-									placeholderTextColor="rgba(0, 0, 0, 0.45)"
+									placeholderTextColor={colors.placeholder}
 									multiline
 									maxLength={500}
 									editable={!restrictUserMutation.isPending}
@@ -995,7 +1449,7 @@ export function AdminUserDirectory({
 							<View className="flex-row items-center gap-2 border-2 border-destructive bg-destructive/10 p-2.5">
 								<AlertTriangle
 									size={16}
-									color="#ff2a00"
+									color={colors.destructive}
 									strokeWidth={2.5}
 								/>
 								<Text className="flex-1 font-mono text-xs text-destructive">
@@ -1022,11 +1476,11 @@ export function AdminUserDirectory({
 								restrictUserMutation.isPending ||
 								!restrictReason.trim()
 							}
-							textClassName="font-bold text-primary-foreground"
+							textClassName="font-bold text-destructive-solid-foreground"
 							startContent={
 								<Lock
 									size={14}
-									color="#ffffff"
+									color={colors.destructiveForeground}
 									strokeWidth={2.5}
 								/>
 							}
@@ -1073,7 +1527,7 @@ export function AdminUserDirectory({
 					<View className="mt-2 flex-row items-center gap-2 border-2 border-destructive bg-destructive/10 p-2.5">
 						<AlertTriangle
 							size={16}
-							color="#ff2a00"
+							color={colors.destructive}
 							strokeWidth={2.5}
 						/>
 						<Text className="flex-1 font-mono text-xs text-destructive">
@@ -1091,7 +1545,7 @@ export function AdminUserDirectory({
 							if (!open) handleCloseRoleSheet();
 						}}
 						size="full"
-						title="ROLE & ACCESS"
+						title="ACCESS & HOUSE"
 						subtitle={
 							selectedUser
 								? `@${selectedUser.username || "user"}`
@@ -1101,6 +1555,113 @@ export function AdminUserDirectory({
 							showsVerticalScrollIndicator={false}
 							contentContainerStyle={{ paddingBottom: 16 }}>
 							<View className="gap-4 pt-1">
+								{/* House / Guild Selector */}
+								<View className="gap-2">
+									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+										HOUSE / GUILD
+									</Text>
+									<View className="gap-2">
+										<Pressable
+											accessibilityRole="button"
+											accessibilityLabel="Set house to Unaffiliated"
+											accessibilityState={{
+												selected: newGuild === null,
+												disabled: isSavingAccess,
+											}}
+											disabled={isSavingAccess}
+											onPress={() => {
+												setNewGuild(null);
+												if (
+													effectiveRole ===
+													"house_mod"
+												) {
+													setRoleError(
+														"Change this user's role from House Mod before removing their House.",
+													);
+												} else {
+													setRoleError(null);
+												}
+											}}
+											className={`flex-row items-center justify-between border-2 p-3 ${
+												newGuild === null
+													? "border-primary bg-primary/10 shadow-neo-xs"
+													: "border-border bg-card"
+											}`}>
+											<View className="flex-1 pr-2">
+												<Text className="font-bold text-sm text-foreground">
+													None (Unaffiliated)
+												</Text>
+												<Text className="font-mono text-2xs text-muted-foreground">
+													No House affiliation
+													assigned
+												</Text>
+											</View>
+											{newGuild === null ? (
+												<CheckCircle2
+													size={16}
+													color={colors.foreground}
+													strokeWidth={2.5}
+												/>
+											) : null}
+										</Pressable>
+
+										{GUILD_LIST.map((guild) => {
+											const isSelected =
+												newGuild === guild.id;
+											return (
+												<Pressable
+													key={guild.id}
+													accessibilityRole="button"
+													accessibilityLabel={`Assign house ${guild.name}`}
+													accessibilityState={{
+														selected: isSelected,
+														disabled:
+															isSavingAccess,
+													}}
+													disabled={isSavingAccess}
+													onPress={() => {
+														setNewGuild(guild.id);
+														setRoleError(null);
+													}}
+													className={`flex-row items-center justify-between border-2 p-3 ${
+														isSelected
+															? "border-primary bg-primary/10 shadow-neo-xs"
+															: "border-border bg-card"
+													}`}>
+													<View className="min-w-0 flex-1 pr-2">
+														<View className="flex-row items-center gap-2">
+															<View
+																className={`border border-border px-1.5 py-0.5 ${guild.badgeBgColor}`}>
+																<Text
+																	className={`font-bold text-3xs tracking-wider uppercase ${guild.badgeTextColor}`}>
+																	{
+																		guild.houseSymbol
+																	}
+																</Text>
+															</View>
+															<Text className="font-bold text-sm text-foreground">
+																{guild.name}
+															</Text>
+														</View>
+														<Text className="mt-0.5 font-mono text-2xs text-muted-foreground">
+															{guild.tagline}
+														</Text>
+													</View>
+													{isSelected ? (
+														<CheckCircle2
+															size={16}
+															color={
+																colors.foreground
+															}
+															strokeWidth={2.5}
+														/>
+													) : null}
+												</Pressable>
+											);
+										})}
+									</View>
+								</View>
+
 								{/* Account Type Switcher (Student / Instructor) */}
 								<View className="gap-2">
 									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -1110,10 +1671,17 @@ export function AdminUserDirectory({
 										{ACCOUNT_TYPE_OPTIONS.map((opt) => {
 											const isSelected =
 												newAccountType === opt.value;
+											const isSelectedInstructor =
+												isSelected &&
+												opt.value === "instructor";
 											const activeCardClass =
 												opt.value === "instructor"
 													? "border-border bg-neo-yellow shadow-neo-xs"
 													: "border-primary bg-primary/10 shadow-neo-xs";
+											const iconColor =
+												isSelectedInstructor
+													? colors.inkOnAccent
+													: colors.foreground;
 											return (
 												<Pressable
 													key={opt.value}
@@ -1155,7 +1723,9 @@ export function AdminUserDirectory({
 															"instructor" ? (
 																<GraduationCap
 																	size={14}
-																	color="#000000"
+																	color={
+																		iconColor
+																	}
 																	strokeWidth={
 																		2.5
 																	}
@@ -1163,27 +1733,41 @@ export function AdminUserDirectory({
 															) : (
 																<User
 																	size={14}
-																	color="#000000"
+																	color={
+																		iconColor
+																	}
 																	strokeWidth={
 																		2.5
 																	}
 																/>
 															)}
-															<Text className="font-bold text-sm text-foreground">
+															<Text
+																className={`font-bold text-sm ${
+																	isSelectedInstructor
+																		? "text-neo-ink"
+																		: "text-foreground"
+																}`}>
 																{opt.label}
 															</Text>
 														</View>
 														{isSelected ? (
 															<CheckCircle2
 																size={14}
-																color="#000000"
+																color={
+																	iconColor
+																}
 																strokeWidth={
 																	2.5
 																}
 															/>
 														) : null}
 													</View>
-													<Text className="mt-1 font-mono text-2xs text-muted-foreground">
+													<Text
+														className={`mt-1 font-mono text-2xs ${
+															isSelectedInstructor
+																? "text-neo-ink/80"
+																: "text-muted-foreground"
+														}`}>
 														{opt.desc}
 													</Text>
 												</Pressable>
@@ -1226,7 +1810,7 @@ export function AdminUserDirectory({
 													if (
 														opt.role ===
 															"house_mod" &&
-														!selectedUser?.guild
+														!newGuild
 													) {
 														setRoleError(
 															"User must be aligned with a House before being assigned as House Mod.",
@@ -1256,7 +1840,9 @@ export function AdminUserDirectory({
 												{isSelected && (
 													<CheckCircle2
 														size={16}
-														color="#000000"
+														color={
+															colors.foreground
+														}
 														strokeWidth={2.5}
 													/>
 												)}
@@ -1281,7 +1867,7 @@ export function AdminUserDirectory({
 									<View className="flex-row items-center gap-2 border-2 border-destructive bg-destructive/10 p-2.5">
 										<AlertTriangle
 											size={16}
-											color="#ff2a00"
+											color={colors.destructive}
 											strokeWidth={2.5}
 										/>
 										<Text className="flex-1 font-mono text-xs text-destructive">
@@ -1360,7 +1946,7 @@ export function AdminUserDirectory({
 							<View className="mt-2 flex-row items-center gap-2 border-2 border-destructive bg-destructive/10 p-2.5">
 								<AlertTriangle
 									size={16}
-									color="#ff2a00"
+									color={colors.destructive}
 									strokeWidth={2.5}
 								/>
 								<Text className="flex-1 font-mono text-xs text-destructive">
@@ -1385,4 +1971,4 @@ export function AdminUserDirectory({
 			)}
 		</View>
 	);
-}
+});

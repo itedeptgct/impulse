@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
 import { NeoButton } from "@/components/ui";
+import { useThemeColors } from "@/theme";
 
 export interface AdminBulkBarProps {
 	title?: string;
@@ -28,6 +29,7 @@ export function AdminBulkBar({
 	onClear,
 	actions,
 }: AdminBulkBarProps) {
+	const colors = useThemeColors();
 	const allSelected = selectableCount > 0 && selectedCount >= selectableCount;
 
 	return (
@@ -37,7 +39,7 @@ export function AdminBulkBar({
 					<View className="flex-row items-center gap-1.5">
 						<CheckSquare
 							size={15}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.5}
 						/>
 						<Text className="font-bold text-xs tracking-wider text-foreground uppercase">

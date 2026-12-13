@@ -32,6 +32,7 @@ import {
 } from "@/features/posts/utils/media-variants";
 import { parseMentionSegments } from "@/features/posts/utils/mentions";
 import { useResponsiveLayout } from "@/lib/responsive";
+import { useThemeColors } from "@/theme";
 
 import type {
 	ConversationParticipant,
@@ -249,6 +250,7 @@ export const MessageBubble = memo(function MessageBubble({
 	onUnsendMessage,
 	onMediaPress,
 }: MessageBubbleProps) {
+	const colors = useThemeColors();
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [isHovered, setIsHovered] = useState(false);
 	const showWebActions = isHovered || menuOpen;
@@ -496,7 +498,7 @@ export const MessageBubble = memo(function MessageBubble({
 						<View className="size-8 items-center justify-center border-2 border-border bg-neo-yellow shadow-neo-xs">
 							<Reply
 								size={15}
-								color="#000000"
+								color={colors.inkOnAccent}
 								strokeWidth={2.5}
 							/>
 						</View>
@@ -599,7 +601,7 @@ export const MessageBubble = memo(function MessageBubble({
 																	color={
 																		isOwnMessage
 																			? "#00ff66"
-																			: "#000000"
+																			: colors.foreground
 																	}
 																	strokeWidth={
 																		2.5
@@ -760,7 +762,7 @@ export const MessageBubble = memo(function MessageBubble({
 												className="size-7 cursor-pointer items-center justify-center border-2 border-border bg-surface hover:bg-neo-yellow active:translate-x-px active:translate-y-px">
 												<Reply
 													size={13}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.5}
 												/>
 											</Pressable>
@@ -776,7 +778,9 @@ export const MessageBubble = memo(function MessageBubble({
 													className="size-7 cursor-pointer items-center justify-center border-2 border-border bg-surface hover:bg-secondary active:translate-x-px active:translate-y-px">
 													<MoreHorizontal
 														size={14}
-														color="#000000"
+														color={
+															colors.foreground
+														}
 														strokeWidth={2.5}
 													/>
 												</Pressable>
@@ -848,7 +852,9 @@ export const MessageBubble = memo(function MessageBubble({
 														icon={
 															<Reply
 																size={15}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.4
 																}
@@ -873,7 +879,9 @@ export const MessageBubble = memo(function MessageBubble({
 														icon={
 															<Edit3
 																size={15}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.4
 																}
@@ -896,7 +904,9 @@ export const MessageBubble = memo(function MessageBubble({
 														icon={
 															<Pin
 																size={15}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.4
 																}
@@ -1027,7 +1037,7 @@ export const MessageBubble = memo(function MessageBubble({
 								{showPinnedBadge ? (
 									<Pin
 										size={10}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.5}
 									/>
 								) : null}

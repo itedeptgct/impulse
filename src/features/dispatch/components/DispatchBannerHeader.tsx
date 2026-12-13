@@ -6,6 +6,7 @@ import { Platform, Pressable, Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 import type { GuildId } from "@/features/guilds/types";
+import { type ThemeColors, useThemeColors } from "@/theme";
 
 export interface DispatchBannerHeaderProps {
 	guild?: GuildId | (string & {}) | null;
@@ -19,7 +20,10 @@ interface BannerMeta {
 	badge: string;
 	bg: string;
 	textClass: string;
-	iconColor: string;
+	iconColorKey: keyof Pick<
+		ThemeColors,
+		"yellow" | "primaryForeground" | "inkOnAccent"
+	>;
 	badgeBg: string;
 	badgeText: string;
 }
@@ -30,9 +34,9 @@ const GLOBAL_BANNER_META: BannerMeta = {
 	badge: "CAMPUS-WIDE",
 	bg: "bg-primary",
 	textClass: "text-neo-yellow",
-	iconColor: "#FFE600",
+	iconColorKey: "yellow",
 	badgeBg: "bg-neo-yellow",
-	badgeText: "text-foreground",
+	badgeText: "text-neo-ink",
 };
 
 const HOUSE_BANNER_META: Record<GuildId, BannerMeta> = {
@@ -42,7 +46,7 @@ const HOUSE_BANNER_META: Record<GuildId, BannerMeta> = {
 		badge: "0x",
 		bg: "bg-primary",
 		textClass: "text-primary-foreground",
-		iconColor: "#FAF9F5",
+		iconColorKey: "primaryForeground",
 		badgeBg: "bg-card",
 		badgeText: "text-foreground",
 	},
@@ -51,8 +55,8 @@ const HOUSE_BANNER_META: Record<GuildId, BannerMeta> = {
 		channel: "CH·02",
 		badge: "RGB",
 		bg: "bg-neo-green",
-		textClass: "text-foreground",
-		iconColor: "#000000",
+		textClass: "text-neo-ink",
+		iconColorKey: "inkOnAccent",
 		badgeBg: "bg-card",
 		badgeText: "text-foreground",
 	},
@@ -61,8 +65,8 @@ const HOUSE_BANNER_META: Record<GuildId, BannerMeta> = {
 		channel: "CH·03",
 		badge: "PRESS",
 		bg: "bg-neo-cyan",
-		textClass: "text-foreground",
-		iconColor: "#000000",
+		textClass: "text-neo-ink",
+		iconColorKey: "inkOnAccent",
 		badgeBg: "bg-card",
 		badgeText: "text-foreground",
 	},
@@ -86,7 +90,9 @@ function DispatchBannerHeaderComponent({
 }: DispatchBannerHeaderProps) {
 	const [isPlaying, setIsPlaying] = useState(true);
 	const reducedMotion = useReducedMotion();
+	const themeColors = useThemeColors();
 	const meta = resolveBannerMeta(guild);
+	const radioColor = themeColors[meta.iconColorKey];
 
 	return (
 		<View
@@ -101,7 +107,7 @@ function DispatchBannerHeaderComponent({
 				playing={isPlaying}
 				showPauseControl={false}>
 				<View className="h-9 flex-row items-center gap-2.5 px-1">
-					<Radio size={13} color={meta.iconColor} strokeWidth={2.5} />
+					<Radio size={13} color={radioColor} strokeWidth={2.5} />
 					<Text
 						numberOfLines={1}
 						className={cn(
@@ -176,11 +182,15 @@ function DispatchBannerHeaderComponent({
 						{isPlaying ? (
 							<Pause
 								size={11}
-								color="#000000"
+								color={themeColors.foreground}
 								strokeWidth={2.5}
 							/>
 						) : (
-							<Play size={11} color="#000000" strokeWidth={2.5} />
+							<Play
+								size={11}
+								color={themeColors.foreground}
+								strokeWidth={2.5}
+							/>
 						)}
 					</Pressable>
 				)}

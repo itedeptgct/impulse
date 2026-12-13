@@ -3,7 +3,6 @@ import { useAuthStore } from "@auth/store";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { AlertTriangle, LogOut, RefreshCw } from "lucide-react-native";
 import { useState } from "react";
 import { Platform, ScrollView, Text, View } from "react-native";
@@ -11,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NeoButton } from "@/components/ui";
 import { LAYOUT_WIDTHS } from "@/lib/responsive";
+import { ThemedStatusBar } from "@/theme";
 
 export function VerificationSyncErrorView() {
 	const insets = useSafeAreaInsets();
@@ -53,7 +53,7 @@ export function VerificationSyncErrorView() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<ScrollView
 				contentContainerStyle={{
 					flexGrow: 1,

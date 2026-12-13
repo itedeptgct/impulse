@@ -7,11 +7,19 @@ import {
 	CheckCircle2,
 	CheckSquare,
 	ExternalLink,
+	FlipHorizontal2,
 	GraduationCap,
+	Maximize2,
+	Moon,
+	RefreshCw,
+	RotateCcw,
 	RotateCw,
 	Square,
+	Sun,
 	User,
 	XCircle,
+	ZoomIn,
+	ZoomOut,
 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -20,6 +28,7 @@ import {
 	Modal,
 	Platform,
 	Pressable,
+	ScrollView,
 	Text,
 	TextInput,
 	View,
@@ -32,6 +41,8 @@ import {
 	NeoBadge,
 	NeoButton,
 } from "@/components/ui";
+import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLightboxModal";
+import { useThemeColors } from "@/theme";
 
 import { getDocumentPreviewUrl } from "../api";
 import type { AdminVerificationItem } from "../types";
@@ -50,6 +61,8 @@ export interface DocumentInspectorModalProps {
 	isProcessing: boolean;
 }
 
+const ZOOM_STEPS = [1, 1.5, 2, 2.5, 3] as const;
+
 export function DocumentInspectorModal({
 	item,
 	open,
@@ -58,7 +71,13 @@ export function DocumentInspectorModal({
 	onReject,
 	isProcessing,
 }: DocumentInspectorModalProps) {
+	const colors = useThemeColors();
 	const [rotation, setRotation] = useState(0);
+	const [zoom, setZoom] = useState<number>(1);
+	const [flipX, setFlipX] = useState(false);
+	const [lightBackdrop, setLightBackdrop] = useState(false);
+	const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+	const [stageWidth, setStageWidth] = useState(520);
 	const [isRejecting, setIsRejecting] = useState(false);
 	const [rejectReason, setRejectReason] = useState("");
 	const [rejectError, setRejectError] = useState<string | null>(null);
@@ -74,13 +93,18 @@ export function DocumentInspectorModal({
 			open &&
 			(!prevOpenRef.current || prevItemIdRef.current !== item?.id)
 		) {
-			setRotation(0);
-			setIsRejecting(false);
-			setRejectReason("");
-			setRejectError(null);
-			setDeleteAccount(false);
-			setFetchedUrl(null);
-			setHasLoadedUrl(false);
+			queueMicrotask(() => {
+				setRotation(0);
+				setZoom(1);
+				setFlipX(false);
+				setIsLightboxOpen(false);
+				setIsRejecting(false);
+				setRejectReason("");
+				setRejectError(null);
+				setDeleteAccount(false);
+				setFetchedUrl(null);
+				setHasLoadedUrl(false);
+			});
 		}
 		prevOpenRef.current = open;
 		prevItemIdRef.current = item?.id ?? null;
@@ -107,9 +131,36 @@ export function DocumentInspectorModal({
 	const isLoadingUrl =
 		open && !activeUrl && !hasLoadedUrl && Boolean(item.document_url);
 
-	const handleRotate = () => {
+	const handleRotateCw = () => {
 		setRotation((prev) => (prev + 90) % 360);
 	};
+
+	const handleRotateCcw = () => {
+		setRotation((prev) => (prev + 270) % 360);
+	};
+
+	const handleZoomIn = () => {
+		setZoom((prev) => {
+			const next = ZOOM_STEPS.find((step) => step > prev);
+			return next ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
+		});
+	};
+
+	const handleZoomOut = () => {
+		setZoom((prev) => {
+			const reversed = [...ZOOM_STEPS].reverse();
+			const next = reversed.find((step) => step < prev);
+			return next ?? 1;
+		});
+	};
+
+	const handleResetTransforms = () => {
+		setRotation(0);
+		setZoom(1);
+		setFlipX(false);
+	};
+
+	const isTransformModified = rotation !== 0 || zoom !== 1 || flipX;
 
 	const handleOpenExternal = () => {
 		if (activeUrl) {
@@ -144,6 +195,10 @@ export function DocumentInspectorModal({
 	};
 
 	const handleDismiss = () => {
+		if (isLightboxOpen) {
+			setIsLightboxOpen(false);
+			return;
+		}
 		setIsRejecting(false);
 		setRejectReason("");
 		setRejectError(null);
@@ -181,7 +236,7 @@ export function DocumentInspectorModal({
 						className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
 						<ArrowLeft
 							size={16}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.5}
 						/>
 					</Pressable>
@@ -193,29 +248,43 @@ export function DocumentInspectorModal({
 					<View className="flex-row items-center gap-2">
 						<Pressable
 							accessibilityRole="button"
-							accessibilityLabel="Rotate document image"
+							accessibilityLabel="Rotate document clockwise"
 							hitSlop={6}
-							onPress={handleRotate}
+							onPress={handleRotateCw}
 							className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
 							<RotateCw
 								size={15}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						</Pressable>
 						{activeUrl ? (
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Open document externally"
-								hitSlop={6}
-								onPress={handleOpenExternal}
-								className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
-								<ExternalLink
-									size={15}
-									color="#000000"
-									strokeWidth={2.5}
-								/>
-							</Pressable>
+							<>
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Open document in full screen media view"
+									hitSlop={6}
+									onPress={() => setIsLightboxOpen(true)}
+									className="size-9 items-center justify-center border-2 border-border bg-neo-green shadow-neo-xs active:translate-x-px active:translate-y-px">
+									<Maximize2
+										size={15}
+										color={colors.inkOnAccent}
+										strokeWidth={2.5}
+									/>
+								</Pressable>
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Open document externally"
+									hitSlop={6}
+									onPress={handleOpenExternal}
+									className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
+									<ExternalLink
+										size={15}
+										color={colors.foreground}
+										strokeWidth={2.5}
+									/>
+								</Pressable>
+							</>
 						) : null}
 					</View>
 				</View>
@@ -232,41 +301,128 @@ export function DocumentInspectorModal({
 						className="flex-1 px-4 pt-4">
 						<View className="mx-auto w-full max-w-xl gap-5">
 							{/* High-Contrast Document Stage */}
-							<View className="overflow-hidden border-2 border-border bg-primary-container shadow-neo">
-								<View className="min-h-80 w-full items-center justify-center p-3">
+							<View
+								className={`overflow-hidden border-2 border-border shadow-neo ${
+									lightBackdrop
+										? "bg-white"
+										: "bg-primary-container"
+								}`}>
+								<View
+									onLayout={(e) => {
+										const nextWidth = Math.round(
+											e.nativeEvent.layout.width,
+										);
+										if (nextWidth > 0) {
+											setStageWidth(nextWidth);
+										}
+									}}
+									className={`min-h-80 w-full items-center justify-center p-3`}>
 									{isLoadingUrl ? (
 										<View className="items-center justify-center gap-2.5 py-16">
 											<ActivityIndicator
 												size="large"
-												color="#faf9f5"
+												color={
+													lightBackdrop
+														? colors.inkOnAccent
+														: "#f0f6fc"
+												}
 											/>
-											<Text className="font-mono text-xs text-inverse-primary uppercase">
+											<Text
+												className={`font-mono text-xs uppercase ${
+													lightBackdrop
+														? "text-neo-ink"
+														: "text-on-primary-container"
+												}`}>
 												FETCHING DOCUMENT PREVIEW...
 											</Text>
 										</View>
 									) : activeUrl ? (
-										<Image
-											source={{ uri: activeUrl }}
-											style={{
-												width: "100%",
-												height: 360,
-												transform: [
-													{
-														rotate: `${rotation}deg`,
-													},
-												],
-											}}
-											contentFit="contain"
-											transition={200}
-										/>
+										zoom > 1 ? (
+											<ScrollView
+												style={{
+													width: "100%",
+													height: 360,
+												}}
+												nestedScrollEnabled
+												showsVerticalScrollIndicator
+												contentContainerStyle={{
+													alignItems: "center",
+													justifyContent: "center",
+												}}>
+												<ScrollView
+													horizontal
+													nestedScrollEnabled
+													showsHorizontalScrollIndicator>
+													<Image
+														source={{
+															uri: activeUrl,
+														}}
+														style={{
+															width: Math.max(
+																240,
+																(stageWidth -
+																	24) *
+																	zoom,
+															),
+															height: 360 * zoom,
+															transform: [
+																{
+																	rotate: `${rotation}deg`,
+																},
+																{
+																	scaleX: flipX
+																		? -1
+																		: 1,
+																},
+															],
+														}}
+														contentFit="contain"
+														transition={200}
+													/>
+												</ScrollView>
+											</ScrollView>
+										) : (
+											<Pressable
+												accessibilityRole="button"
+												accessibilityLabel="Tap to open document in full screen media view"
+												onPress={() =>
+													setIsLightboxOpen(true)
+												}
+												className="w-full cursor-pointer active:opacity-95">
+												<Image
+													source={{ uri: activeUrl }}
+													style={{
+														width: "100%",
+														height: 360,
+														transform: [
+															{
+																rotate: `${rotation}deg`,
+															},
+															{
+																scaleX: flipX
+																	? -1
+																	: 1,
+															},
+														],
+													}}
+													contentFit="contain"
+													transition={200}
+												/>
+											</Pressable>
+										)
 									) : (
 										<View className="items-center justify-center gap-2.5 px-4 py-16">
 											<AlertCircle
 												size={28}
-												color="#ff2a00"
+												color={colors.destructive}
 												strokeWidth={2.5}
 											/>
-											<Text className="text-center font-mono text-xs text-inverse-on-surface">
+											<Text
+												className={`text-center font-mono text-xs ${
+													lightBackdrop
+														? "text-neo-ink"
+														: "text-white"
+												}`}>
 												Document image could not be
 												loaded or URL has expired.
 											</Text>
@@ -274,23 +430,202 @@ export function DocumentInspectorModal({
 									)}
 								</View>
 
-								<View className="flex-row items-center justify-between border-t-2 border-border bg-inverse-surface px-3.5 py-2">
-									<Text className="font-mono text-2xs tracking-wider text-inverse-primary uppercase">
-										ORIENTATION: {rotation}°
-									</Text>
-									<Pressable
-										accessibilityRole="button"
-										onPress={handleRotate}
-										className="flex-row items-center gap-1.5 border border-inverse-primary/40 bg-primary-container px-2.5 py-1 active:opacity-75">
-										<RotateCw
-											size={11}
-											color="#faf9f5"
-											strokeWidth={2.5}
-										/>
-										<Text className="font-bold text-2xs tracking-wider text-inverse-on-surface uppercase">
-											ROTATE 90°
+								{/* Inspection Toolbar */}
+								<View className="gap-2 border-t-2 border-border bg-card px-3 py-2.5">
+									<View className="flex-row items-center justify-between gap-2">
+										<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase tabular-nums">
+											ROT {rotation}° ·{" "}
+											{Math.round(zoom * 100)}%
+											{flipX ? " · FLIP" : ""}
 										</Text>
-									</Pressable>
+										{activeUrl ? (
+											<Pressable
+												accessibilityRole="button"
+												accessibilityLabel="Open media viewer"
+												onPress={() =>
+													setIsLightboxOpen(true)
+												}
+												className="flex-row items-center gap-1.5 border border-border bg-neo-green px-2.5 py-1 active:opacity-80">
+												<Maximize2
+													size={11}
+													color={colors.inkOnAccent}
+													strokeWidth={2.6}
+												/>
+												<Text className="font-bold text-3xs tracking-wider text-neo-ink uppercase">
+													MEDIA VIEW
+												</Text>
+											</Pressable>
+										) : null}
+									</View>
+
+									<View className="flex-row flex-wrap items-center gap-1.5">
+										<Pressable
+											accessibilityRole="button"
+											accessibilityLabel="Rotate counter-clockwise 90 degrees"
+											onPress={handleRotateCcw}
+											className="flex-row items-center gap-1 border border-border bg-surface px-2.5 py-1.5 active:opacity-75">
+											<RotateCcw
+												size={12}
+												color={colors.foreground}
+												strokeWidth={2.4}
+											/>
+											<Text className="font-bold text-3xs text-foreground uppercase">
+												-90°
+											</Text>
+										</Pressable>
+
+										<Pressable
+											accessibilityRole="button"
+											accessibilityLabel="Rotate clockwise 90 degrees"
+											onPress={handleRotateCw}
+											className="flex-row items-center gap-1 border border-border bg-surface px-2.5 py-1.5 active:opacity-75">
+											<RotateCw
+												size={12}
+												color={colors.foreground}
+												strokeWidth={2.4}
+											/>
+											<Text className="font-bold text-3xs text-foreground uppercase">
+												+90°
+											</Text>
+										</Pressable>
+
+										<Pressable
+											accessibilityRole="button"
+											accessibilityLabel="Zoom out"
+											disabled={zoom <= 1}
+											onPress={handleZoomOut}
+											className={`flex-row items-center gap-1 border border-border bg-surface px-2.5 py-1.5 ${
+												zoom <= 1
+													? "opacity-40"
+													: "active:opacity-75"
+											}`}>
+											<ZoomOut
+												size={12}
+												color={colors.foreground}
+												strokeWidth={2.4}
+											/>
+										</Pressable>
+
+										<Pressable
+											accessibilityRole="button"
+											accessibilityLabel="Zoom in"
+											disabled={
+												zoom >=
+												ZOOM_STEPS[
+													ZOOM_STEPS.length - 1
+												]
+											}
+											onPress={handleZoomIn}
+											className={`flex-row items-center gap-1 border border-border bg-surface px-2.5 py-1.5 ${
+												zoom >=
+												ZOOM_STEPS[
+													ZOOM_STEPS.length - 1
+												]
+													? "opacity-40"
+													: "active:opacity-75"
+											}`}>
+											<ZoomIn
+												size={12}
+												color={colors.foreground}
+												strokeWidth={2.4}
+											/>
+										</Pressable>
+
+										<Pressable
+											accessibilityRole="button"
+											accessibilityLabel="Flip horizontally"
+											accessibilityState={{
+												selected: flipX,
+											}}
+											onPress={() =>
+												setFlipX((prev) => !prev)
+											}
+											className={`flex-row items-center gap-1 border px-2.5 py-1.5 active:opacity-75 ${
+												flipX
+													? "border-border bg-neo-yellow"
+													: "border-border bg-surface"
+											}`}>
+											<FlipHorizontal2
+												size={12}
+												color={
+													flipX
+														? colors.inkOnAccent
+														: colors.foreground
+												}
+												strokeWidth={2.4}
+											/>
+											<Text
+												className={`font-bold text-3xs uppercase ${
+													flipX
+														? "text-neo-ink"
+														: "text-foreground"
+												}`}>
+												FLIP
+											</Text>
+										</Pressable>
+
+										<Pressable
+											accessibilityRole="button"
+											accessibilityLabel={
+												lightBackdrop
+													? "Switch to dark backdrop"
+													: "Switch to light backdrop"
+											}
+											onPress={() =>
+												setLightBackdrop(
+													(prev) => !prev,
+												)
+											}
+											className={`flex-row items-center gap-1 border px-2.5 py-1.5 active:opacity-75 ${
+												lightBackdrop
+													? "border-border bg-neo-yellow"
+													: "border-border bg-surface"
+											}`}>
+											{lightBackdrop ? (
+												<Moon
+													size={12}
+													color={colors.inkOnAccent}
+													strokeWidth={2.4}
+												/>
+											) : (
+												<Sun
+													size={12}
+													color={colors.foreground}
+													strokeWidth={2.4}
+												/>
+											)}
+											<Text
+												className={`font-bold text-3xs uppercase ${
+													lightBackdrop
+														? "text-neo-ink"
+														: "text-foreground"
+												}`}>
+												{lightBackdrop
+													? "DARK BG"
+													: "LIGHT BG"}
+											</Text>
+										</Pressable>
+
+										<Pressable
+											accessibilityRole="button"
+											accessibilityLabel="Reset image transforms"
+											disabled={!isTransformModified}
+											onPress={handleResetTransforms}
+											className={`flex-row items-center gap-1 border border-border bg-surface px-2.5 py-1.5 ${
+												!isTransformModified
+													? "opacity-40"
+													: "active:opacity-75"
+											}`}>
+											<RefreshCw
+												size={12}
+												color={colors.foreground}
+												strokeWidth={2.4}
+											/>
+											<Text className="font-bold text-3xs text-foreground uppercase">
+												RESET
+											</Text>
+										</Pressable>
+									</View>
 								</View>
 							</View>
 
@@ -333,13 +668,13 @@ export function DocumentInspectorModal({
 											isInstructorRequest ? (
 												<GraduationCap
 													size={10}
-													color="#000000"
+													color={colors.inkOnAccent}
 													strokeWidth={2.5}
 												/>
 											) : (
 												<User
 													size={10}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.5}
 												/>
 											)
@@ -477,7 +812,9 @@ export function DocumentInspectorModal({
 												setRejectError(null);
 										}}
 										placeholder="Explain why the document was rejected..."
-										placeholderTextColor="rgba(0, 0, 0, 0.45)"
+										placeholderTextColor={
+											colors.placeholder
+										}
 										multiline
 										numberOfLines={3}
 										style={{
@@ -490,7 +827,7 @@ export function DocumentInspectorModal({
 										<View className="mt-2 flex-row items-center gap-2 border-2 border-destructive bg-destructive/10 p-2.5">
 											<AlertCircle
 												size={14}
-												color="#ff2a00"
+												color={colors.destructive}
 												strokeWidth={2.5}
 											/>
 											<Text className="flex-1 font-mono text-xs text-destructive">
@@ -522,13 +859,13 @@ export function DocumentInspectorModal({
 											{deleteAccount ? (
 												<CheckSquare
 													size={16}
-													color="#ff2a00"
+													color={colors.destructive}
 													strokeWidth={2.5}
 												/>
 											) : (
 												<Square
 													size={16}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.5}
 												/>
 											)}
@@ -595,10 +932,13 @@ export function DocumentInspectorModal({
 										: "ALREADY REJECTED — AWAITING RESUBMISSION"}
 								</Text>
 							) : null}
-							<View className="flex-row items-center gap-3">
+							<View className="w-full">
 								{!isRejecting || !isPending ? (
-									<>
+									<View
+										key="doc-footer-decision-row"
+										className="flex-row items-center gap-3">
 										<NeoButton
+											key="doc-reject-btn"
 											size="lg"
 											variant="destructive"
 											className="flex-1"
@@ -613,7 +953,9 @@ export function DocumentInspectorModal({
 											startContent={
 												<XCircle
 													size={16}
-													color="#faf9f5"
+													color={
+														colors.destructiveForeground
+													}
 													strokeWidth={2.5}
 												/>
 											}
@@ -623,6 +965,7 @@ export function DocumentInspectorModal({
 											Reject
 										</NeoButton>
 										<NeoButton
+											key="doc-approve-btn"
 											size="lg"
 											variant="primary"
 											className="flex-1"
@@ -639,7 +982,9 @@ export function DocumentInspectorModal({
 												!isProcessing ? (
 													<CheckCircle2
 														size={16}
-														color="#faf9f5"
+														color={
+															colors.primaryForeground
+														}
 														strokeWidth={2.5}
 													/>
 												) : undefined
@@ -647,23 +992,35 @@ export function DocumentInspectorModal({
 											onPress={handleConfirmApprove}>
 											Approve
 										</NeoButton>
-									</>
+									</View>
 								) : (
-									<NeoButton
-										size="md"
-										variant="outline"
-										className="w-full bg-surface"
-										onPress={() => {
-											setIsRejecting(false);
-											setDeleteAccount(false);
-										}}>
-										Back to Inspection
-									</NeoButton>
+									<View
+										key="doc-footer-back-row"
+										className="flex-row items-center">
+										<NeoButton
+											key="doc-back-btn"
+											size="md"
+											variant="outline"
+											className="flex-1 bg-surface"
+											onPress={() => {
+												setIsRejecting(false);
+												setDeleteAccount(false);
+											}}>
+											Back to Inspection
+										</NeoButton>
+									</View>
 								)}
 							</View>
 						</View>
 					</View>
 				</KeyboardAvoidingContainer>
+
+				<PostMediaLightboxModal
+					visible={isLightboxOpen && Boolean(activeUrl)}
+					mediaUrls={activeUrl ? [activeUrl] : []}
+					onClose={() => setIsLightboxOpen(false)}
+					inlineOverlay={true}
+				/>
 			</ModalSurface>
 		</Modal>
 	);

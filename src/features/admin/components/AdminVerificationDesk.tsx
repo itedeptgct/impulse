@@ -15,7 +15,7 @@ import {
 	User,
 	XCircle,
 } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
 	Platform,
 	Pressable,
@@ -35,6 +35,7 @@ import {
 } from "@/components/ui";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
+import { useThemeColors } from "@/theme";
 
 import {
 	useAdminBulkDeleteUsers,
@@ -47,22 +48,31 @@ import {
 	useRejectVerification,
 	useUpdateVerificationIntakeMode,
 } from "../hooks/useAdmin";
+import { useAdminViewMode } from "../hooks/useAdminViewMode";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import type {
 	AdminVerificationItem,
 	VerificationAccountTypeFilter,
 	VerificationFilter,
+	VerificationHouseFilter,
 	VerificationIntakeMode,
+	VerificationSortBy,
 } from "../types";
 import {
 	pruneSelectionIds,
 	selectAllIds,
 	toggleSelectionId,
 } from "../utils/bulk-selection";
+import { isProtectedHausmaster } from "../utils/filters";
 import {
 	DEFAULT_AUTO_REJECT_REASON,
 	VERIFICATION_REJECTION_PRESETS,
 } from "../utils/verification";
 import { AdminBulkBar } from "./AdminBulkBar";
+import {
+	AdminFilterChipRow,
+	type AdminFilterOption,
+} from "./AdminFilterChipRow";
 import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
 import { DocumentInspectorModal } from "./DocumentInspectorModal";
 
@@ -71,13 +81,24 @@ interface AdminVerificationDeskProps {
 	pendingCount?: number;
 }
 
-const ACCOUNT_TYPE_TABS: readonly {
-	key: VerificationAccountTypeFilter;
-	label: string;
-}[] = [
+const ACCOUNT_TYPE_TABS: readonly AdminFilterOption<VerificationAccountTypeFilter>[] =
+	[
+		{ key: "all", label: "All" },
+		{ key: "student", label: "Student" },
+		{ key: "instructor", label: "Instructor" },
+	];
+
+const HOUSE_OPTIONS: readonly AdminFilterOption<VerificationHouseFilter>[] = [
 	{ key: "all", label: "All" },
-	{ key: "student", label: "Student" },
-	{ key: "instructor", label: "Instructor" },
+	{ key: "octagram", label: "Octagram" },
+	{ key: "chameleon", label: "Chameleon" },
+	{ key: "blue_jays", label: "Blue Jays" },
+	{ key: "none", label: "No House" },
+];
+
+const SORT_OPTIONS: readonly AdminFilterOption<VerificationSortBy>[] = [
+	{ key: "newest", label: "Newest" },
+	{ key: "oldest", label: "Oldest" },
 ];
 
 const INTAKE_MODES: readonly {
@@ -122,15 +143,21 @@ function getErrorMessage(error: unknown, fallback: string): string {
 	return fallback;
 }
 
-export function AdminVerificationDesk({
+export const AdminVerificationDesk = memo(function AdminVerificationDesk({
 	adminId,
 	pendingCount = 0,
 }: AdminVerificationDeskProps) {
+	const colors = useThemeColors();
 	const { isDesktopWeb } = useResponsiveLayout();
+	const { viewMode } = useAdminViewMode();
 	const [filter, setFilter] = useState<VerificationFilter>("pending");
 	const [accountTypeFilter, setAccountTypeFilter] =
 		useState<VerificationAccountTypeFilter>("all");
+	const [houseFilter, setHouseFilter] =
+		useState<VerificationHouseFilter>("all");
+	const [sortBy, setSortBy] = useState<VerificationSortBy>("newest");
 	const [search, setSearch] = useState("");
+	const debouncedSearch = useDebouncedValue(search, 250);
 	const [selectedItem, setSelectedItem] =
 		useState<AdminVerificationItem | null>(null);
 	const [isInspectorOpen, setIsInspectorOpen] = useState(false);
@@ -169,7 +196,13 @@ export function AdminVerificationDesk({
 		hasNextPage,
 		fetchNextPage,
 		isFetchingNextPage,
-	} = useInfiniteAdminVerifications(filter, search, accountTypeFilter);
+	} = useInfiniteAdminVerifications(
+		filter,
+		debouncedSearch,
+		accountTypeFilter,
+		houseFilter,
+		sortBy,
+	);
 
 	const approveMutation = useApproveVerification();
 	const rejectMutation = useRejectVerification();
@@ -242,6 +275,27 @@ export function AdminVerificationDesk({
 	) => {
 		triggerHaptic();
 		setAccountTypeFilter(next);
+		setSelectedIds([]);
+	};
+
+	const handleHouseFilterChange = (next: VerificationHouseFilter) => {
+		triggerHaptic();
+		setHouseFilter(next);
+		setSelectedIds([]);
+	};
+
+	const handleSortByChange = (next: VerificationSortBy) => {
+		triggerHaptic();
+		setSortBy(next);
+		setSelectedIds([]);
+	};
+
+	const handleResetFilters = () => {
+		triggerHaptic();
+		setSearch("");
+		setAccountTypeFilter("all");
+		setHouseFilter("all");
+		setSortBy("newest");
 		setSelectedIds([]);
 	};
 
@@ -616,7 +670,17 @@ export function AdminVerificationDesk({
 				: "bg-card";
 
 	const isUnfilteredPendingEmpty =
-		filter === "pending" && accountTypeFilter === "all" && !search.trim();
+		filter === "pending" &&
+		accountTypeFilter === "all" &&
+		houseFilter === "all" &&
+		!search.trim();
+
+	const hasActiveFilters = Boolean(
+		search.trim() ||
+		accountTypeFilter !== "all" ||
+		houseFilter !== "all" ||
+		sortBy !== "newest",
+	);
 
 	return (
 		<View className="gap-4">
@@ -638,8 +702,8 @@ export function AdminVerificationDesk({
 									size={15}
 									color={
 										currentIntakeMode === "auto_reject"
-											? "#ff2a00"
-											: "#000000"
+											? colors.destructive
+											: colors.foreground
 									}
 									strokeWidth={2.5}
 								/>
@@ -692,8 +756,10 @@ export function AdminVerificationDesk({
 										: "bg-primary";
 							const activeTextClass =
 								option.mode === "auto_approve"
-									? "text-foreground"
-									: "text-primary-foreground";
+									? "text-neo-ink"
+									: option.mode === "auto_reject"
+										? "text-destructive-solid-foreground"
+										: "text-primary-foreground";
 
 							return (
 								<Pressable
@@ -742,7 +808,7 @@ export function AdminVerificationDesk({
 							startContent={
 								<Search
 									size={15}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.5}
 								/>
 							}
@@ -762,9 +828,10 @@ export function AdminVerificationDesk({
 										label: "Pending",
 										count: pendingCount,
 									},
-									{ key: "all", label: "All" },
-									{ key: "approved", label: "Approved" },
+									{ key: "approved", label: "Verified" },
 									{ key: "rejected", label: "Rejected" },
+									{ key: "none", label: "None" },
+									{ key: "all", label: "All" },
 								] as const
 							).map((tab) => {
 								const isActive = filter === tab.key;
@@ -818,7 +885,11 @@ export function AdminVerificationDesk({
 								startContent={
 									<CheckSquare
 										size={14}
-										color={bulkMode ? "#faf9f5" : "#000000"}
+										color={
+											bulkMode
+												? colors.primaryForeground
+												: colors.foreground
+										}
 										strokeWidth={2.5}
 									/>
 								}>
@@ -836,7 +907,11 @@ export function AdminVerificationDesk({
 								}}>
 								<RefreshCw
 									size={14}
-									color={isFetching ? "#ff2a00" : "#000000"}
+									color={
+										isFetching
+											? colors.destructive
+											: colors.foreground
+									}
 									className={isFetching ? "animate-spin" : ""}
 								/>
 							</NeoButton>
@@ -844,25 +919,47 @@ export function AdminVerificationDesk({
 					</View>
 				</View>
 
-				<View className="flex-row flex-wrap items-center gap-2">
-					<Text className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
-						Type:
-					</Text>
-					{ACCOUNT_TYPE_TABS.map((tab) => {
-						const isActive = accountTypeFilter === tab.key;
-						return (
-							<NeoButton
-								key={tab.key}
-								size="sm"
-								variant={isActive ? "primary" : "outline"}
-								onPress={() =>
-									handleAccountTypeFilterChange(tab.key)
-								}>
-								{tab.label}
-							</NeoButton>
-						);
-					})}
+				<View className="bg-card shadow-neo">
+					<View className="overflow-hidden border-2 border-border bg-card">
+						<AdminFilterChipRow
+							label="Type"
+							options={ACCOUNT_TYPE_TABS}
+							value={accountTypeFilter}
+							onSelect={handleAccountTypeFilterChange}
+							isFirst
+						/>
+						<AdminFilterChipRow
+							label="House"
+							options={HOUSE_OPTIONS}
+							value={houseFilter}
+							onSelect={handleHouseFilterChange}
+						/>
+						<AdminFilterChipRow
+							label="Sort"
+							options={SORT_OPTIONS}
+							value={sortBy}
+							onSelect={handleSortByChange}
+						/>
+					</View>
 				</View>
+
+				{hasActiveFilters ? (
+					<View className="flex-row items-center justify-between border-2 border-border bg-surface px-3 py-2">
+						<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase">
+							{verifications.length} MATCHING RECORD
+							{verifications.length === 1 ? "" : "S"}
+						</Text>
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Reset verification filters"
+							onPress={handleResetFilters}
+							className="border border-border bg-card px-2.5 py-1 active:bg-secondary">
+							<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+								RESET FILTERS
+							</Text>
+						</Pressable>
+					</View>
+				) : null}
 			</View>
 
 			{/* Bulk Action Bar (pending & rejected tabs only) */}
@@ -902,7 +999,7 @@ export function AdminVerificationDesk({
 										effectiveSelectedIds.length === 0 ||
 										isBulkBusy
 									}
-									textClassName="text-primary-foreground font-bold"
+									textClassName="font-bold"
 									onPress={handleOpenBulkReject}>
 									{`REJECT (${effectiveSelectedIds.length})`}
 								</NeoButton>
@@ -915,7 +1012,7 @@ export function AdminVerificationDesk({
 									effectiveSelectedIds.length === 0 ||
 									isBulkBusy
 								}
-								textClassName="text-primary-foreground font-bold"
+								textClassName="font-bold"
 								onPress={() => {
 									triggerHaptic();
 									setBulkDeleteOpen(true);
@@ -938,7 +1035,11 @@ export function AdminVerificationDesk({
 				</View>
 			) : verifications.length === 0 ? (
 				<NeoCard className="items-center justify-center border-solid border-border bg-card py-12 text-center">
-					<CheckCircle2 size={36} color="#000000" strokeWidth={2.5} />
+					<CheckCircle2
+						size={36}
+						color={colors.foreground}
+						strokeWidth={2.5}
+					/>
 					<Text className="mt-3 font-display text-base tracking-tight text-foreground uppercase">
 						{isUnfilteredPendingEmpty
 							? "Queue All Clear"
@@ -953,10 +1054,11 @@ export function AdminVerificationDesk({
 			) : (
 				<View className="gap-3">
 					<AdminResponsiveGrid>
-						{verifications.map((item) => {
+						{verifications.map((item, idx) => {
 							const isPending = item.status === "pending";
 							const isApproved = item.status === "approved";
 							const isRejected = item.status === "rejected";
+							const isNone = item.status === "none";
 							const isSelectableInBulk =
 								bulkMode &&
 								isBulkSupportedTab &&
@@ -976,13 +1078,223 @@ export function AdminVerificationDesk({
 							const applicantEmail =
 								item.profile?.email || item.user_id;
 
+							if (viewMode === "list") {
+								return (
+									<View
+										key={item.id}
+										className={`gap-2.5 px-4 py-3 ${
+											isSelected
+												? "bg-neo-yellow/25"
+												: "bg-card"
+										} ${
+											idx < verifications.length - 1
+												? "border-b-2 border-border"
+												: ""
+										} ${
+											isDesktopWeb
+												? "flex-row items-center justify-between gap-4"
+												: ""
+										}`}>
+										<View className="min-w-0 flex-1 flex-row items-center gap-3">
+											{isSelectableInBulk ? (
+												<Pressable
+													onPress={() =>
+														handleToggleSelectItem(
+															item,
+														)
+													}
+													hitSlop={8}
+													accessibilityRole="checkbox"
+													accessibilityState={{
+														checked: isSelected,
+													}}
+													className="items-center justify-center active:opacity-75">
+													{isSelected ? (
+														<CheckSquare
+															size={18}
+															color={
+																colors.foreground
+															}
+															strokeWidth={2.5}
+														/>
+													) : (
+														<Square
+															size={18}
+															color={
+																colors.foreground
+															}
+															strokeWidth={2.5}
+														/>
+													)}
+												</Pressable>
+											) : null}
+
+											<View className="min-w-0 flex-1">
+												<View className="flex-row flex-wrap items-center gap-1.5">
+													{isApproved && (
+														<NeoBadge
+															variant="primary"
+															size="sm">
+															APPROVED
+														</NeoBadge>
+													)}
+													{isRejected && (
+														<NeoBadge
+															variant="outline"
+															size="sm"
+															textClassName="text-destructive">
+															REJECTED
+														</NeoBadge>
+													)}
+													{isPending && (
+														<NeoBadge
+															variant="default"
+															size="sm"
+															className="border-2 border-border bg-surface"
+															textClassName="text-foreground">
+															PENDING
+														</NeoBadge>
+													)}
+													{isNone && (
+														<NeoBadge
+															variant="outline"
+															size="sm"
+															className="border-2 border-border bg-card">
+															NO ID
+														</NeoBadge>
+													)}
+													<NeoBadge
+														variant={
+															isInstructorRequest
+																? "warning"
+																: "outline"
+														}
+														size="sm">
+														{isInstructorRequest
+															? "INSTRUCTOR"
+															: "STUDENT"}
+													</NeoBadge>
+													<Text
+														numberOfLines={1}
+														className="font-bold text-sm text-foreground">
+														{legalName ||
+															`@${applicantName}`}
+													</Text>
+												</View>
+												<Text
+													numberOfLines={1}
+													className="mt-0.5 font-mono text-xs text-muted-foreground">
+													@{applicantName} ·{" "}
+													{applicantEmail} ·{" "}
+													{new Date(
+														item.created_at,
+													).toLocaleDateString(
+														"en-US",
+														{
+															month: "short",
+															day: "numeric",
+														},
+													)}
+												</Text>
+												{isRejected &&
+												item.rejection_reason ? (
+													<Text
+														numberOfLines={1}
+														className="mt-0.5 font-mono text-2xs text-destructive">
+														Reason:{" "}
+														{item.rejection_reason}
+													</Text>
+												) : null}
+											</View>
+										</View>
+
+										<View className="flex-row flex-wrap items-center gap-1.5">
+											{!isNone ? (
+												<NeoButton
+													size="sm"
+													variant="outline"
+													startContent={
+														<Eye
+															size={12}
+															color={
+																colors.foreground
+															}
+															strokeWidth={2.5}
+														/>
+													}
+													onPress={() =>
+														handleOpenInspector(
+															item,
+														)
+													}>
+													View ID
+												</NeoButton>
+											) : null}
+											{isPending ? (
+												<>
+													<NeoButton
+														size="sm"
+														variant="primary"
+														loading={
+															approveMutation.isPending
+														}
+														onPress={() =>
+															void handleApprove(
+																item.id,
+															)
+														}>
+														Approve
+													</NeoButton>
+													<NeoButton
+														size="sm"
+														variant="destructive"
+														textClassName="font-bold"
+														onPress={() =>
+															handleOpenInspector(
+																item,
+															)
+														}>
+														Reject
+													</NeoButton>
+												</>
+											) : null}
+											{(isNone ||
+												(filter === "rejected" &&
+													isRejected)) &&
+											item.profile?.role !== "admin" &&
+											!isProtectedHausmaster({
+												email: item.profile?.email,
+											}) ? (
+												<NeoButton
+													size="sm"
+													variant="destructive"
+													disabled={
+														deleteUserMutation.isPending
+													}
+													textClassName="font-bold"
+													onPress={() => {
+														triggerHaptic();
+														setDeleteTargetItem(
+															item,
+														);
+													}}>
+													Delete
+												</NeoButton>
+											) : null}
+										</View>
+									</View>
+								);
+							}
+
 							const headerBgClass = isSelected
 								? "bg-neo-yellow/35"
 								: isPending
 									? "bg-neo-yellow/20"
 									: isApproved
 										? "bg-neo-green/15"
-										: "bg-destructive/10";
+										: isNone
+											? "bg-secondary/50"
+											: "bg-destructive/10";
 
 							return (
 								<View
@@ -1022,7 +1334,9 @@ export function AdminVerificationDesk({
 														{isSelected ? (
 															<CheckSquare
 																size={18}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.5
 																}
@@ -1030,7 +1344,9 @@ export function AdminVerificationDesk({
 														) : (
 															<Square
 																size={18}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.5
 																}
@@ -1046,7 +1362,9 @@ export function AdminVerificationDesk({
 														startContent={
 															<CheckCircle2
 																size={10}
-																color="#ffffff"
+																color={
+																	colors.primaryForeground
+																}
 																strokeWidth={
 																	2.5
 																}
@@ -1062,7 +1380,9 @@ export function AdminVerificationDesk({
 														startContent={
 															<XCircle
 																size={10}
-																color="#ff2a00"
+																color={
+																	colors.destructive
+																}
 																strokeWidth={
 																	2.5
 																}
@@ -1081,13 +1401,23 @@ export function AdminVerificationDesk({
 														startContent={
 															<Clock
 																size={10}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.5
 																}
 															/>
 														}>
 														PENDING
+													</NeoBadge>
+												)}
+												{isNone && (
+													<NeoBadge
+														variant="outline"
+														size="sm"
+														className="border-2 border-border bg-card">
+														NO ID
 													</NeoBadge>
 												)}
 
@@ -1107,7 +1437,9 @@ export function AdminVerificationDesk({
 														isInstructorRequest ? (
 															<GraduationCap
 																size={10}
-																color="#000000"
+																color={
+																	colors.inkOnAccent
+																}
 																strokeWidth={
 																	2.5
 																}
@@ -1115,7 +1447,9 @@ export function AdminVerificationDesk({
 														) : (
 															<User
 																size={10}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.5
 																}
@@ -1193,22 +1527,66 @@ export function AdminVerificationDesk({
 
 									{/* Docked Action Footer */}
 									<View className="flex-row items-center gap-2 border-t-2 border-border bg-surface px-3.5 py-2.5">
-										<NeoButton
-											size="sm"
-											variant="outline"
-											className="flex-1"
-											startContent={
-												<Eye
-													size={13}
-													color="#000000"
-													strokeWidth={2.5}
-												/>
-											}
-											onPress={() =>
-												handleOpenInspector(item)
-											}>
-											View ID
-										</NeoButton>
+										{isNone ? (
+											<>
+												<View className="flex-1">
+													<Text className="font-mono text-2xs text-muted-foreground uppercase">
+														NO ID DOCUMENT SUBMITTED
+													</Text>
+												</View>
+												{item.profile?.role !==
+													"admin" &&
+												!isProtectedHausmaster({
+													email: item.profile?.email,
+												}) ? (
+													<NeoButton
+														size="sm"
+														variant="destructive"
+														disabled={
+															deleteUserMutation.isPending
+														}
+														startContent={
+															<Trash2
+																size={13}
+																color={
+																	colors.destructiveForeground
+																}
+																strokeWidth={
+																	2.5
+																}
+															/>
+														}
+														textClassName="font-bold"
+														onPress={() => {
+															triggerHaptic();
+															setDeleteTargetItem(
+																item,
+															);
+														}}>
+														Delete
+													</NeoButton>
+												) : null}
+											</>
+										) : (
+											<NeoButton
+												size="sm"
+												variant="outline"
+												className="flex-1"
+												startContent={
+													<Eye
+														size={13}
+														color={
+															colors.foreground
+														}
+														strokeWidth={2.5}
+													/>
+												}
+												onPress={() =>
+													handleOpenInspector(item)
+												}>
+												View ID
+											</NeoButton>
+										)}
 										{isPending && (
 											<>
 												<NeoButton
@@ -1222,7 +1600,9 @@ export function AdminVerificationDesk({
 														!approveMutation.isPending ? (
 															<CheckCircle2
 																size={13}
-																color="#ffffff"
+																color={
+																	colors.primaryForeground
+																}
 																strokeWidth={
 																	2.5
 																}
@@ -1243,11 +1623,13 @@ export function AdminVerificationDesk({
 													startContent={
 														<AlertCircle
 															size={13}
-															color="#ffffff"
+															color={
+																colors.destructiveForeground
+															}
 															strokeWidth={2.5}
 														/>
 													}
-													textClassName="text-primary-foreground font-bold"
+													textClassName="font-bold"
 													onPress={() =>
 														handleOpenInspector(
 															item,
@@ -1269,11 +1651,13 @@ export function AdminVerificationDesk({
 													startContent={
 														<Trash2
 															size={13}
-															color="#ffffff"
+															color={
+																colors.destructiveForeground
+															}
 															strokeWidth={2.5}
 														/>
 													}
-													textClassName="text-primary-foreground font-bold"
+													textClassName="font-bold"
 													onPress={() => {
 														triggerHaptic();
 														setDeleteTargetItem(
@@ -1372,7 +1756,7 @@ export function AdminVerificationDesk({
 								}
 							}}
 							placeholder="Explain why new verifications are paused..."
-							placeholderTextColor="#767676"
+							placeholderTextColor={colors.placeholder}
 							multiline
 							numberOfLines={3}
 							textAlignVertical="top"
@@ -1466,7 +1850,7 @@ export function AdminVerificationDesk({
 								}
 							}}
 							placeholder="Explain why these documents were rejected..."
-							placeholderTextColor="#767676"
+							placeholderTextColor={colors.placeholder}
 							multiline
 							numberOfLines={3}
 							textAlignVertical="top"
@@ -1497,13 +1881,13 @@ export function AdminVerificationDesk({
 								{bulkRejectDeleteAccounts ? (
 									<CheckSquare
 										size={16}
-										color="#ff2a00"
+										color={colors.destructive}
 										strokeWidth={2.5}
 									/>
 								) : (
 									<Square
 										size={16}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.5}
 									/>
 								)}
@@ -1546,7 +1930,7 @@ export function AdminVerificationDesk({
 								variant="destructive"
 								className="flex-1"
 								loading={bulkRejectMutation.isPending}
-								textClassName="text-primary-foreground font-bold"
+								textClassName="font-bold"
 								onPress={() => void handleConfirmBulkReject()}>
 								{bulkRejectDeleteAccounts
 									? `Reject & Delete (${effectiveSelectedIds.length})`
@@ -1626,4 +2010,4 @@ export function AdminVerificationDesk({
 			/>
 		</View>
 	);
-}
+});

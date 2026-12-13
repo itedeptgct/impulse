@@ -218,3 +218,49 @@ export function isMessageSeenByOthers(
 		return !Number.isNaN(readTime) && readTime >= msgTime;
 	});
 }
+
+const URL_REGEX = /(?:https?:\/\/|www\.)[^\s<>"'`]+/gi;
+const TRAILING_PUNCT_REGEX = /[.,!?;:)\]]+$/;
+
+export function extractUrlsFromText(
+	text: string,
+): Array<{ url: string; displayUrl: string; domain: string }> {
+	if (!text) return [];
+	const matches = text.match(URL_REGEX);
+	if (!matches) return [];
+
+	const seen = new Set<string>();
+	const results: Array<{ url: string; displayUrl: string; domain: string }> =
+		[];
+
+	for (const rawMatch of matches) {
+		const displayUrl = rawMatch.replace(TRAILING_PUNCT_REGEX, "");
+		if (!displayUrl) continue;
+
+		const normalizedUrl = /^https?:\/\//i.test(displayUrl)
+			? displayUrl
+			: `https://${displayUrl}`;
+
+		let domain = displayUrl;
+		try {
+			const parsed = new URL(normalizedUrl);
+			domain = parsed.hostname.replace(/^www\./i, "");
+		} catch {
+			domain = displayUrl
+				.replace(/^https?:\/\//i, "")
+				.replace(/^www\./i, "")
+				.split("/")[0];
+		}
+
+		if (seen.has(normalizedUrl)) continue;
+		seen.add(normalizedUrl);
+
+		results.push({
+			url: normalizedUrl,
+			displayUrl,
+			domain: domain || normalizedUrl,
+		});
+	}
+
+	return results;
+}

@@ -30,6 +30,7 @@ import {
 	useKeyboardState,
 } from "@/lib/keyboard";
 import { useResponsiveLayout } from "@/lib/responsive";
+import { useThemeColors } from "@/theme";
 
 import { useDialogEscapeDismiss } from "./useDialogEscapeDismiss";
 
@@ -226,6 +227,7 @@ export function MobileSheet({
 	const keyboard = useKeyboardState(open);
 	const { isWideViewport, height: windowHeight } = useResponsiveLayout();
 	const insets = useSafeAreaInsets();
+	const colors = useThemeColors();
 	const isDialog = isWideViewport;
 
 	useDialogEscapeDismiss(open && isDialog, () => onOpenChange(false));
@@ -298,7 +300,7 @@ export function MobileSheet({
 				hitSlop={8}
 				onPress={() => onOpenChange(false)}
 				className="size-8 shrink-0 cursor-pointer items-center justify-center border-2 border-border bg-surface shadow-neo-xs hover:bg-secondary active:translate-x-px active:translate-y-px active:shadow-none">
-				<X size={15} color="#000000" strokeWidth={2.6} />
+				<X size={15} color={colors.foreground} strokeWidth={2.6} />
 			</Pressable>
 		) : null;
 

@@ -4,6 +4,7 @@ import {
 	AlertTriangle,
 	CheckCircle2,
 	Clock,
+	Eye,
 	Lock,
 	MessageSquareQuote,
 	RefreshCw,
@@ -14,19 +15,17 @@ import {
 	X,
 	XCircle,
 } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
 	ActivityIndicator,
 	Platform,
 	Pressable,
 	ScrollView,
 	Text,
-	TextInput,
 	View,
 } from "react-native";
 
 import {
-	MobileSheet,
 	NeoBadge,
 	type NeoBadgeVariant,
 	NeoButton,
@@ -40,22 +39,46 @@ import type {
 	ModerationAuditActionType,
 } from "@/features/moderation/types";
 import { formatRelativeTime } from "@/lib/date";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
+import { useThemeColors } from "@/theme";
 
 import {
 	useInfiniteAdminAppeals,
 	useReviewModerationAppeal,
 } from "../hooks/useAdmin";
+import { useAdminViewMode } from "../hooks/useAdminViewMode";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import type { AdminAppealsSortBy } from "../types";
+import { AdminAppealDetailModal } from "./AdminAppealDetailModal";
+import {
+	AdminFilterChipRow,
+	type AdminFilterOption,
+} from "./AdminFilterChipRow";
 import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
 
-const STATUS_TABS: readonly {
-	key: ModerationAppealStatus | "all";
-	label: string;
-}[] = [
+const STATUS_TABS: readonly AdminFilterOption<
+	ModerationAppealStatus | "all"
+>[] = [
 	{ key: "pending", label: "Pending" },
 	{ key: "approved", label: "Approved" },
 	{ key: "rejected", label: "Rejected" },
 	{ key: "all", label: "All" },
+];
+
+const APPEAL_ACTION_OPTIONS: readonly AdminFilterOption<
+	ModerationAuditActionType | "all"
+>[] = [
+	{ key: "all", label: "All" },
+	{ key: "warn", label: "Warn" },
+	{ key: "restrict_24h", label: "Restrict 24h" },
+	{ key: "restrict_7d", label: "Restrict 7d" },
+	{ key: "remove_content", label: "Remove" },
+];
+
+const APPEAL_SORT_OPTIONS: readonly AdminFilterOption<AdminAppealsSortBy>[] = [
+	{ key: "newest", label: "Newest" },
+	{ key: "oldest", label: "Oldest" },
 ];
 
 const ACTION_BADGE_CONFIG: Record<
@@ -92,25 +115,15 @@ function getErrorMessage(error: unknown, fallback: string): string {
 	return fallback;
 }
 
-function isRestrictionActionType(
-	action?: ModerationAuditActionType | null,
-): boolean {
-	return action === "restrict_24h" || action === "restrict_7d";
-}
-
-function hasActiveRestriction(restrictedUntil?: string | null): boolean {
-	if (!restrictedUntil) return false;
-	const ts = new Date(restrictedUntil).getTime();
-	return !Number.isNaN(ts) && ts > Date.now();
-}
-
 interface ReviewTarget {
 	appeal: AdminModerationAppeal;
-	decision: "approved" | "rejected";
-	hasActiveRestriction: boolean;
+	decision: "approved" | "rejected" | null;
 }
 
-export function AdminAppealsQueue() {
+export const AdminAppealsQueue = memo(function AdminAppealsQueue() {
+	const colors = useThemeColors();
+	const { isDesktopWeb } = useResponsiveLayout();
+	const { viewMode } = useAdminViewMode();
 	const profile = useAuthStore((state) => state.profile);
 	const userRole = profile?.role;
 	const userGuild = profile?.guild;
@@ -119,13 +132,19 @@ export function AdminAppealsQueue() {
 	const [statusFilter, setStatusFilter] = useState<
 		ModerationAppealStatus | "all"
 	>("pending");
+	const [actionFilter, setActionFilter] = useState<
+		ModerationAuditActionType | "all"
+	>("all");
+	const [sortBy, setSortBy] = useState<AdminAppealsSortBy>("newest");
 	const [search, setSearch] = useState("");
+	const debouncedSearch = useDebouncedValue(search.trim(), 250);
 	const [reviewTarget, setReviewTarget] = useState<ReviewTarget | null>(null);
-	const [reviewNote, setReviewNote] = useState("");
 
 	const appealsQuery = useInfiniteAdminAppeals({
 		status: statusFilter,
-		search: search.trim(),
+		actionFilter,
+		sortBy,
+		search: debouncedSearch,
 	});
 	const reviewMutation = useReviewModerationAppeal();
 
@@ -138,41 +157,36 @@ export function AdminAppealsQueue() {
 		appealsQuery.isFetching && !appealsQuery.isFetchingNextPage;
 	const hasActiveSearch = search.trim().length > 0;
 
-	const openReviewSheet = (
+	const openReviewModal = (
 		appeal: AdminModerationAppeal,
-		decision: "approved" | "rejected",
+		decision: "approved" | "rejected" | null = null,
 	) => {
 		triggerHaptic();
-		setReviewNote("");
 		setReviewTarget({
 			appeal,
 			decision,
-			hasActiveRestriction: hasActiveRestriction(
-				appeal.appellant?.restricted_until,
-			),
 		});
 	};
 
-	const closeReviewSheet = () => {
+	const closeReviewModal = () => {
 		if (reviewMutation.isPending) return;
 		setReviewTarget(null);
-		setReviewNote("");
 	};
 
-	const handleSubmitReview = async () => {
-		if (!reviewTarget) return;
+	const handleSubmitReview = async (params: {
+		appealId: string;
+		decision: "approved" | "rejected";
+		reviewNote?: string;
+	}) => {
 		triggerHaptic();
-
-		const { appeal, decision } = reviewTarget;
-
 		try {
 			const { restrictionLifted } = await reviewMutation.mutateAsync({
-				appealId: appeal.id,
-				decision,
-				reviewNote: reviewNote.trim() || undefined,
+				appealId: params.appealId,
+				decision: params.decision,
+				reviewNote: params.reviewNote,
 			});
 
-			if (decision === "approved") {
+			if (params.decision === "approved") {
 				toast.success(
 					restrictionLifted
 						? "Appeal approved and user's active restriction has been lifted."
@@ -187,7 +201,6 @@ export function AdminAppealsQueue() {
 			}
 
 			setReviewTarget(null);
-			setReviewNote("");
 		} catch (error) {
 			toast.error(
 				getErrorMessage(error, "Failed to submit appeal decision."),
@@ -196,24 +209,17 @@ export function AdminAppealsQueue() {
 		}
 	};
 
-	const targetActionIsRestriction = isRestrictionActionType(
-		reviewTarget?.appeal.action?.action,
-	);
-	const targetHasActiveRestriction = Boolean(
-		reviewTarget?.hasActiveRestriction,
-	);
-	const showRestrictionLiftNotice =
-		reviewTarget?.decision === "approved" &&
-		targetActionIsRestriction &&
-		targetHasActiveRestriction;
-
 	return (
 		<View className="gap-4">
 			{/* House-Mod Scoping Banner */}
 			{isHouseMod && userGuild ? (
 				<View className="bg-card shadow-neo-xs">
 					<View className="flex-row items-center gap-2 overflow-hidden border-2 border-border bg-neo-yellow/20 p-3">
-						<Shield size={16} color="#000000" strokeWidth={2.4} />
+						<Shield
+							size={16}
+							color={colors.foreground}
+							strokeWidth={2.4}
+						/>
 						<Text className="flex-1 font-bold text-xs text-foreground uppercase">
 							SCOPED TO HOUSE{" "}
 							{userGuild.replace(/_/g, " ").toUpperCase()} APPEALS
@@ -231,7 +237,11 @@ export function AdminAppealsQueue() {
 				autoCapitalize="none"
 				autoCorrect={false}
 				startContent={
-					<Search size={15} color="#000000" strokeWidth={2.5} />
+					<Search
+						size={15}
+						color={colors.foreground}
+						strokeWidth={2.5}
+					/>
 				}
 				endContent={
 					search.length > 0 ? (
@@ -243,7 +253,11 @@ export function AdminAppealsQueue() {
 							hitSlop={8}
 							accessibilityRole="button"
 							accessibilityLabel="Clear appeals search">
-							<X size={15} color="#000000" strokeWidth={2.5} />
+							<X
+								size={15}
+								color={colors.foreground}
+								strokeWidth={2.5}
+							/>
 						</Pressable>
 					) : undefined
 				}
@@ -286,17 +300,36 @@ export function AdminAppealsQueue() {
 					startContent={
 						<RefreshCw
 							size={14}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.5}
 						/>
 					}
 				/>
 			</View>
 
+			{/* Action & Sort Filter Matrix */}
+			<View className="bg-card shadow-neo">
+				<View className="overflow-hidden border-2 border-border bg-card">
+					<AdminFilterChipRow
+						label="Action"
+						options={APPEAL_ACTION_OPTIONS}
+						value={actionFilter}
+						onSelect={setActionFilter}
+						isFirst
+					/>
+					<AdminFilterChipRow
+						label="Sort"
+						options={APPEAL_SORT_OPTIONS}
+						value={sortBy}
+						onSelect={setSortBy}
+					/>
+				</View>
+			</View>
+
 			{/* Queue List Content */}
 			{appealsQuery.isLoading ? (
 				<View className="items-center justify-center py-12">
-					<ActivityIndicator size="large" color="#000000" />
+					<ActivityIndicator size="large" color={colors.foreground} />
 					<Text className="mt-3 font-mono text-xs text-muted-foreground uppercase">
 						Loading moderation appeals...
 					</Text>
@@ -306,7 +339,7 @@ export function AdminAppealsQueue() {
 					<View className="items-center gap-3 overflow-hidden border-2 border-destructive bg-card p-6">
 						<AlertTriangle
 							size={30}
-							color="#ff2a00"
+							color={colors.destructive}
 							strokeWidth={2.4}
 						/>
 						<Text className="font-display text-base text-foreground uppercase">
@@ -324,7 +357,7 @@ export function AdminAppealsQueue() {
 							startContent={
 								<RefreshCw
 									size={13}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.5}
 								/>
 							}
@@ -340,7 +373,11 @@ export function AdminAppealsQueue() {
 				<NeoCard
 					variant="default"
 					className="items-center justify-center p-8 text-center shadow-neo">
-					<Scale size={34} color="#000000" strokeWidth={2.2} />
+					<Scale
+						size={34}
+						color={colors.foreground}
+						strokeWidth={2.2}
+					/>
 					<Text className="mt-2 font-display text-base text-foreground uppercase">
 						{hasActiveSearch
 							? "NO MATCHING APPEALS"
@@ -370,7 +407,7 @@ export function AdminAppealsQueue() {
 			) : (
 				<View className="gap-3">
 					<AdminResponsiveGrid>
-						{appeals.map((appeal) => {
+						{appeals.map((appeal, idx) => {
 							const statusBadge =
 								APPEAL_STATUS_BADGE[appeal.status];
 							const actionBadge = appeal.action
@@ -384,6 +421,121 @@ export function AdminAppealsQueue() {
 								appeal.appellant?.username || "member";
 							const reviewerHandle =
 								appeal.reviewer?.username || "staff";
+
+							if (viewMode === "list") {
+								return (
+									<View
+										key={appeal.id}
+										className={`gap-2.5 bg-card px-4 py-3 ${
+											idx < appeals.length - 1
+												? "border-b-2 border-border"
+												: ""
+										} ${
+											isDesktopWeb
+												? "flex-row items-center justify-between gap-4"
+												: ""
+										}`}>
+										<Pressable
+											onPress={() =>
+												openReviewModal(appeal, null)
+											}
+											className="min-w-0 flex-1 active:opacity-80">
+											<View className="flex-row flex-wrap items-center gap-1.5">
+												<Text className="font-bold text-sm text-foreground">
+													@{appellantHandle}
+												</Text>
+												{guildId ? (
+													<GuildBadge
+														guildId={guildId}
+														size="sm"
+													/>
+												) : null}
+												<NeoBadge
+													size="sm"
+													variant={
+														statusBadge.variant
+													}>
+													{statusBadge.label}
+												</NeoBadge>
+												{actionBadge ? (
+													<NeoBadge
+														size="sm"
+														variant={
+															actionBadge.variant
+														}>
+														{actionBadge.label}
+													</NeoBadge>
+												) : null}
+												<Text className="font-mono text-2xs text-muted-foreground">
+													{formatRelativeTime(
+														appeal.created_at,
+													)}
+												</Text>
+											</View>
+											<Text
+												numberOfLines={1}
+												className="mt-1 font-mono text-xs text-muted-foreground">
+												{appeal.reason}
+											</Text>
+										</Pressable>
+
+										<View className="flex-row flex-wrap items-center gap-1.5">
+											<NeoButton
+												size="sm"
+												variant="outline"
+												startContent={
+													<Eye
+														size={13}
+														color={
+															colors.foreground
+														}
+														strokeWidth={2.4}
+													/>
+												}
+												onPress={() =>
+													openReviewModal(
+														appeal,
+														null,
+													)
+												}>
+												Inspect
+											</NeoButton>
+											{appeal.status === "pending" ? (
+												<>
+													<NeoButton
+														size="sm"
+														variant="primary"
+														disabled={
+															reviewMutation.isPending
+														}
+														onPress={() =>
+															openReviewModal(
+																appeal,
+																"approved",
+															)
+														}>
+														Approve
+													</NeoButton>
+													<NeoButton
+														size="sm"
+														variant="destructive"
+														disabled={
+															reviewMutation.isPending
+														}
+														onPress={() =>
+															openReviewModal(
+																appeal,
+																"rejected",
+															)
+														}>
+														Reject
+													</NeoButton>
+												</>
+											) : null}
+										</View>
+									</View>
+								);
+							}
 
 							return (
 								<NeoCard
@@ -429,7 +581,7 @@ export function AdminAppealsQueue() {
 										<View className="flex-row items-center gap-1">
 											<Clock
 												size={12}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.2}
 											/>
 											<Text className="font-mono text-xs text-muted-foreground">
@@ -445,7 +597,7 @@ export function AdminAppealsQueue() {
 										<View className="mb-1 flex-row items-center gap-1.5">
 											<MessageSquareQuote
 												size={13}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.4}
 											/>
 											<Text className="font-bold text-3xs tracking-wider text-muted-foreground uppercase">
@@ -478,7 +630,7 @@ export function AdminAppealsQueue() {
 											<View className="mb-1 flex-row items-center gap-1.5">
 												<Lock
 													size={12}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.4}
 												/>
 												<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
@@ -496,6 +648,26 @@ export function AdminAppealsQueue() {
 										<View className="flex-row gap-2 border-t-2 border-border pt-3">
 											<NeoButton
 												size="sm"
+												variant="outline"
+												startContent={
+													<Eye
+														size={14}
+														color={
+															colors.foreground
+														}
+														strokeWidth={2.4}
+													/>
+												}
+												onPress={() =>
+													openReviewModal(
+														appeal,
+														null,
+													)
+												}>
+												Review
+											</NeoButton>
+											<NeoButton
+												size="sm"
 												variant="primary"
 												className="flex-1"
 												disabled={
@@ -504,17 +676,19 @@ export function AdminAppealsQueue() {
 												startContent={
 													<CheckCircle2
 														size={14}
-														color="#faf9f5"
+														color={
+															colors.primaryForeground
+														}
 														strokeWidth={2.5}
 													/>
 												}
 												onPress={() =>
-													openReviewSheet(
+													openReviewModal(
 														appeal,
 														"approved",
 													)
 												}>
-												Approve Appeal
+												Approve
 											</NeoButton>
 											<NeoButton
 												size="sm"
@@ -526,27 +700,30 @@ export function AdminAppealsQueue() {
 												startContent={
 													<XCircle
 														size={14}
-														color="#ffffff"
+														color={
+															colors.destructiveForeground
+														}
 														strokeWidth={2.5}
 													/>
 												}
-												textClassName="text-primary-foreground"
 												onPress={() =>
-													openReviewSheet(
+													openReviewModal(
 														appeal,
 														"rejected",
 													)
 												}>
-												Reject Appeal
+												Reject
 											</NeoButton>
 										</View>
 									) : (
-										<View className="gap-1.5 border-t-2 border-border pt-3">
+										<View className="gap-2 border-t-2 border-border pt-3">
 											<View className="flex-row items-center justify-between gap-2">
 												<View className="flex-row items-center gap-1.5">
 													<ShieldCheck
 														size={13}
-														color="#000000"
+														color={
+															colors.foreground
+														}
 														strokeWidth={2.4}
 													/>
 													<Text className="font-bold text-xs text-foreground uppercase">
@@ -567,6 +744,26 @@ export function AdminAppealsQueue() {
 													Note: {appeal.review_note}
 												</Text>
 											) : null}
+											<NeoButton
+												size="sm"
+												variant="outline"
+												startContent={
+													<Eye
+														size={13}
+														color={
+															colors.foreground
+														}
+														strokeWidth={2.4}
+													/>
+												}
+												onPress={() =>
+													openReviewModal(
+														appeal,
+														null,
+													)
+												}>
+												View Full Appeal
+											</NeoButton>
 										</View>
 									)}
 								</NeoCard>
@@ -591,143 +788,15 @@ export function AdminAppealsQueue() {
 				</View>
 			)}
 
-			{/* Review Appeal Decision Sheet */}
-			<MobileSheet
+			{/* Full Appeal Review Modal */}
+			<AdminAppealDetailModal
+				appeal={reviewTarget?.appeal ?? null}
 				open={Boolean(reviewTarget)}
-				onOpenChange={(open) => {
-					if (!open) closeReviewSheet();
-				}}
-				size="full"
-				title={
-					reviewTarget?.decision === "approved"
-						? "APPROVE APPEAL"
-						: "REJECT APPEAL"
-				}
-				subtitle={
-					reviewTarget
-						? `@${reviewTarget.appeal.appellant?.username || "member"} · ${
-								reviewTarget.appeal.action
-									? ACTION_BADGE_CONFIG[
-											reviewTarget.appeal.action.action
-										].label
-									: "APPEAL"
-							}`
-						: undefined
-				}>
-				<MobileSheet.Body
-					keyboardShouldPersistTaps="handled"
-					contentContainerStyle={{ paddingBottom: 16 }}>
-					<View className="gap-4 pt-1">
-						{showRestrictionLiftNotice ? (
-							<View className="bg-card shadow-neo-xs">
-								<View className="gap-1.5 overflow-hidden border-2 border-border bg-neo-green/20 p-3">
-									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-										{targetHasActiveRestriction
-											? "ACTIVE RESTRICTION WILL BE LIFTED"
-											: "RESTRICTION LIFT INCLUDED"}
-									</Text>
-									<Text className="font-mono text-xs leading-relaxed text-foreground">
-										{targetHasActiveRestriction
-											? `Approving this appeal will automatically lift @${
-													reviewTarget?.appeal
-														.appellant?.username ||
-													"member"
-												}'s active posting restriction and record a lift_restriction entry in the audit log.`
-											: "Approving this appeal will automatically clear any remaining posting restriction from this action and log a lift_restriction audit entry."}
-									</Text>
-								</View>
-							</View>
-						) : null}
-
-						<View className="bg-card shadow-neo-xs">
-							<View className="gap-1.5 overflow-hidden border-2 border-border bg-secondary p-3">
-								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-									APPEAL REASON
-								</Text>
-								<Text className="font-mono text-xs leading-relaxed text-foreground">
-									{reviewTarget?.appeal.reason}
-								</Text>
-							</View>
-						</View>
-
-						<View className="bg-card shadow-neo-sm">
-							<View className="overflow-hidden border-2 border-border bg-card p-3">
-								<Text className="mb-2 font-bold text-xs tracking-wider text-foreground uppercase">
-									REVIEW NOTE (OPTIONAL)
-								</Text>
-								<TextInput
-									value={reviewNote}
-									onChangeText={setReviewNote}
-									placeholder={
-										reviewTarget?.decision === "approved"
-											? "Explain why this appeal is being approved (optional)..."
-											: "Explain why this appeal is being rejected (optional)..."
-									}
-									placeholderTextColor="rgba(0, 0, 0, 0.45)"
-									multiline
-									maxLength={1000}
-									editable={!reviewMutation.isPending}
-									accessibilityLabel="Optional appeal review note"
-									style={{
-										minHeight: 88,
-										textAlignVertical: "top",
-									}}
-									className="border-2 border-border bg-surface p-3 font-mono text-xs leading-relaxed text-foreground"
-								/>
-								<Text className="mt-1.5 font-mono text-xs text-muted-foreground">
-									Included in the outcome notification sent to
-									the appellant.
-								</Text>
-							</View>
-						</View>
-					</View>
-				</MobileSheet.Body>
-
-				<MobileSheet.Footer className="pt-3 pb-2">
-					<View className="flex-row gap-2">
-						<NeoButton
-							variant="outline"
-							disabled={reviewMutation.isPending}
-							onPress={closeReviewSheet}>
-							CANCEL
-						</NeoButton>
-						<NeoButton
-							variant={
-								reviewTarget?.decision === "approved"
-									? "primary"
-									: "destructive"
-							}
-							className="flex-1"
-							loading={reviewMutation.isPending}
-							disabled={reviewMutation.isPending}
-							textClassName={
-								reviewTarget?.decision === "rejected"
-									? "text-primary-foreground"
-									: undefined
-							}
-							startContent={
-								reviewTarget?.decision === "approved" ? (
-									<CheckCircle2
-										size={15}
-										color="#faf9f5"
-										strokeWidth={2.5}
-									/>
-								) : (
-									<XCircle
-										size={15}
-										color="#ffffff"
-										strokeWidth={2.5}
-									/>
-								)
-							}
-							onPress={() => void handleSubmitReview()}>
-							{reviewTarget?.decision === "approved"
-								? "CONFIRM APPROVE"
-								: "CONFIRM REJECT"}
-						</NeoButton>
-					</View>
-				</MobileSheet.Footer>
-			</MobileSheet>
+				initialDecision={reviewTarget?.decision ?? null}
+				onClose={closeReviewModal}
+				onSubmitDecision={handleSubmitReview}
+				isSubmitting={reviewMutation.isPending}
+			/>
 		</View>
 	);
-}
+});

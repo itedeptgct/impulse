@@ -2,7 +2,6 @@ import { useAuthStore } from "@auth/store";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
 	AlertCircle,
 	Clock,
@@ -44,12 +43,21 @@ import type { FeedGuildFilter, FeedSort, Post } from "@/features/posts/types";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { useTabReselect } from "@/lib/tab-events";
 import { toast } from "@/lib/toast";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 const SORT_TABS: { key: FeedSort; label: string; icon: typeof Flame }[] = [
 	{ key: "hot", label: "HOT", icon: Flame },
 	{ key: "new", label: "NEW ", icon: Zap }, // for some reason, the W is not showing, hence the space
 	{ key: "top", label: "TOP", icon: Star },
 ];
+
+const ALL_HOUSES: GuildId[] = ["octagram", "chameleon", "blue_jays"];
+
+function isGuildId(value: string | undefined): value is GuildId {
+	return (
+		value === "octagram" || value === "chameleon" || value === "blue_jays"
+	);
+}
 
 const HOUSE_META: Record<GuildId, { label: string; dotClass: string }> = {
 	octagram: { label: "OCTAGRAM", dotClass: "bg-primary" },
@@ -75,6 +83,7 @@ export default function FeedScreen() {
 		(state) => state.pendingAutoStartTour,
 	);
 	const { isWideViewport, showDesktopNav } = useResponsiveLayout();
+	const themeColors = useThemeColors();
 	const listRef = useRef<FlashListRef<Post>>(null);
 	const isRefreshingRef = useRef(false);
 
@@ -88,19 +97,38 @@ export default function FeedScreen() {
 
 	const PAGE_SIZE = 20;
 
+	const profileGuild = profile?.guild;
+	const profileRole = profile?.role;
+	const isAdmin = profileRole === "admin";
+	const isStaff =
+		profileRole === "admin" ||
+		profileRole === "mod" ||
+		profileRole === "house_mod";
+
 	const currentHouse: GuildId | null = profile?.guild || null;
 	const houseMeta = currentHouse ? HOUSE_META[currentHouse] : null;
 	const activeFilter: FeedGuildFilter =
-		selectedGuild === "all" || !currentHouse ? "all" : currentHouse;
+		selectedGuild === "all"
+			? "all"
+			: isAdmin && isGuildId(selectedGuild)
+				? selectedGuild
+				: (currentHouse ?? "all");
 
 	useEffect(() => {
 		if (!params.guild) return;
+		const nextGuild = params.guild;
 		queueMicrotask(() => {
-			setSelectedGuild(
-				params.guild === "all" || !currentHouse ? "all" : currentHouse,
-			);
+			if (nextGuild === "all") {
+				setSelectedGuild("all");
+				return;
+			}
+			if (isAdmin && isGuildId(nextGuild)) {
+				setSelectedGuild(nextGuild);
+				return;
+			}
+			setSelectedGuild(currentHouse ?? "all");
 		});
-	}, [params.guild, currentHouse]);
+	}, [params.guild, currentHouse, isAdmin]);
 
 	const userId = user?.id;
 
@@ -112,13 +140,6 @@ export default function FeedScreen() {
 		}, 400);
 		return () => clearTimeout(timer);
 	}, [pendingAutoStartTour, userId]);
-	const profileGuild = profile?.guild;
-	const profileRole = profile?.role;
-	const isAdmin = profileRole === "admin";
-	const isStaff =
-		profileRole === "admin" ||
-		profileRole === "mod" ||
-		profileRole === "house_mod";
 	const showVerificationNotice = Boolean(
 		!isVerificationNoticeDismissed &&
 		userId &&
@@ -137,7 +158,11 @@ export default function FeedScreen() {
 		| GuildId
 		| undefined;
 	const resolvedFilter: FeedGuildFilter =
-		selectedGuild === "all" || !targetHouse ? "all" : targetHouse;
+		selectedGuild === "all"
+			? "all"
+			: isAdmin && isGuildId(selectedGuild)
+				? selectedGuild
+				: (targetHouse ?? "all");
 
 	const feedQuery = useFeedPostsQuery({
 		filter: resolvedFilter,
@@ -273,85 +298,133 @@ export default function FeedScreen() {
 
 	const renderHeader = () => {
 		const isPublicSelected = activeFilter === "all";
-		const isHouseSelected = Boolean(
-			currentHouse && activeFilter === currentHouse,
+
+		const publicTab = (
+			<Pressable
+				accessibilityRole="tab"
+				accessibilityState={{ selected: isPublicSelected }}
+				accessibilityLabel="Public feed"
+				onPress={() => {
+					triggerHaptic();
+					setSelectedGuild("all");
+				}}
+				className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 px-3.5 py-2 active:opacity-85 ${
+					isWideViewport ? "" : "flex-1"
+				} ${
+					isPublicSelected
+						? "bg-primary"
+						: "bg-transparent hover:bg-secondary"
+				}`}>
+				<Globe
+					size={12}
+					color={
+						isPublicSelected
+							? themeColors.primaryForeground
+							: themeColors.foreground
+					}
+					strokeWidth={2.5}
+				/>
+				<Text
+					className={`font-bold text-xs tracking-wider uppercase ${
+						isPublicSelected
+							? "text-primary-foreground"
+							: "text-foreground"
+					}`}>
+					PUBLIC
+				</Text>
+			</Pressable>
 		);
+
+		const renderHouseTab = (
+			houseId: GuildId,
+			options?: { compactMobile?: boolean; labelOverride?: string },
+		) => {
+			const meta = HOUSE_META[houseId];
+			const isSelected = activeFilter === houseId;
+			const compactMobile = options?.compactMobile ?? false;
+			const label = options?.labelOverride ?? meta.label;
+			return (
+				<Pressable
+					key={houseId}
+					accessibilityRole="tab"
+					accessibilityState={{ selected: isSelected }}
+					accessibilityLabel={`${meta.label} feed`}
+					onPress={() => {
+						triggerHaptic();
+						setSelectedGuild(houseId);
+					}}
+					className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 py-2 active:opacity-85 ${
+						compactMobile
+							? "flex-1 px-2"
+							: isWideViewport
+								? "px-3.5"
+								: "flex-1 px-3.5"
+					} ${isSelected ? "bg-primary" : "bg-transparent hover:bg-secondary"}`}>
+					<View
+						className={`size-2 shrink-0 border ${
+							isSelected
+								? "border-primary-foreground/60"
+								: "border-border"
+						} ${meta.dotClass}`}
+					/>
+					<Text
+						numberOfLines={1}
+						className={`font-bold tracking-wider uppercase ${
+							compactMobile ? "text-2xs" : "text-xs"
+						} ${isSelected ? "text-primary-foreground" : "text-foreground"}`}>
+						{label}
+					</Text>
+				</Pressable>
+			);
+		};
 
 		const scopeSwitcher = (
 			<Tour.Step
 				order={0}
 				title="FEED SCOPE"
-				description="Switch between the campus-wide Public stream and your House's private feed."
+				description={
+					isAdmin
+						? "Switch between the campus-wide Public stream and any House feed."
+						: "Switch between the campus-wide Public stream and your House's private feed."
+				}
 				placement="bottom"
 				className={isWideViewport ? "shrink-0" : "w-full"}>
-				<View
-					className={`flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs ${
-						isWideViewport ? "shrink-0" : "w-full"
-					}`}>
-					<Pressable
-						accessibilityRole="tab"
-						accessibilityState={{ selected: isPublicSelected }}
-						accessibilityLabel="Public feed"
-						onPress={() => {
-							triggerHaptic();
-							setSelectedGuild("all");
-						}}
-						className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 px-3.5 py-2 active:opacity-85 ${
-							isWideViewport ? "" : "flex-1"
-						} ${
-							isPublicSelected
-								? "bg-primary"
-								: "bg-transparent hover:bg-secondary"
+				{isAdmin ? (
+					isWideViewport ? (
+						<View className="shrink-0 flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs">
+							{publicTab}
+							{ALL_HOUSES.map((houseId) =>
+								renderHouseTab(houseId),
+							)}
+						</View>
+					) : (
+						<View className="w-full gap-0.5 border-2 border-border bg-surface p-0.5 shadow-neo-xs">
+							<View className="flex-row items-stretch">
+								{publicTab}
+							</View>
+							<View className="flex-row items-stretch border-t border-border/40 pt-0.5">
+								{ALL_HOUSES.map((houseId) =>
+									renderHouseTab(houseId, {
+										compactMobile: true,
+									}),
+								)}
+							</View>
+						</View>
+					)
+				) : (
+					<View
+						className={`flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs ${
+							isWideViewport ? "shrink-0" : "w-full"
 						}`}>
-						<Globe
-							size={12}
-							color={isPublicSelected ? "#FAF9F5" : "#000000"}
-							strokeWidth={2.5}
-						/>
-						<Text
-							className={`font-bold text-xs tracking-wider uppercase ${
-								isPublicSelected
-									? "text-primary-foreground"
-									: "text-foreground"
-							}`}>
-							PUBLIC
-						</Text>
-					</Pressable>
-
-					{currentHouse && (
-						<Pressable
-							accessibilityRole="tab"
-							accessibilityState={{ selected: isHouseSelected }}
-							accessibilityLabel={`${houseMeta?.label ?? "House"} feed`}
-							onPress={() => {
-								triggerHaptic();
-								setSelectedGuild(currentHouse);
-							}}
-							className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 px-3.5 py-2 active:opacity-85 ${
-								isWideViewport ? "" : "flex-1"
-							} ${
-								isHouseSelected
-									? "bg-primary"
-									: "bg-transparent hover:bg-secondary"
-							}`}>
-							<View
-								className={`size-2 border ${
-									isHouseSelected
-										? "border-primary-foreground/60"
-										: "border-border"
-								} ${HOUSE_META[currentHouse]?.dotClass ?? "bg-neo-green"}`}
-							/>
-							<Text
-								className={`font-bold text-xs tracking-wider uppercase ${
-									isHouseSelected
-										? "text-primary-foreground"
-										: "text-foreground"
-								}`}>
-								{houseMeta ? "HOUSE FEED" : "NO HOUSE"}
-							</Text>
-						</Pressable>
-					)}
-				</View>
+						{publicTab}
+						{currentHouse &&
+							renderHouseTab(currentHouse, {
+								labelOverride: houseMeta
+									? "HOUSE FEED"
+									: "NO HOUSE",
+							})}
+					</View>
+				)}
 			</Tour.Step>
 		);
 
@@ -375,7 +448,9 @@ export default function FeedScreen() {
 					}`}>
 					<Icon
 						size={12}
-						color={active ? "#00FF66" : "#000000"}
+						color={
+							active ? themeColors.green : themeColors.foreground
+						}
 						strokeWidth={2.5}
 					/>
 					<Text
@@ -407,13 +482,13 @@ export default function FeedScreen() {
 								{isVerificationRejected ? (
 									<AlertCircle
 										size={16}
-										color="#ff2a00"
+										color={themeColors.destructive}
 										strokeWidth={2.5}
 									/>
 								) : (
 									<Clock
 										size={16}
-										color="#000000"
+										color={themeColors.foreground}
 										strokeWidth={2.5}
 									/>
 								)}
@@ -455,7 +530,7 @@ export default function FeedScreen() {
 								className="cursor-pointer border border-border bg-surface p-1 hover:bg-secondary active:bg-secondary">
 								<X
 									size={12}
-									color="#000000"
+									color={themeColors.foreground}
 									strokeWidth={2.5}
 								/>
 							</Pressable>
@@ -528,7 +603,11 @@ export default function FeedScreen() {
 			<FeedColumn>
 				<View className="my-6 items-center justify-center border-2 border-border bg-surface p-8 shadow-neo">
 					<View className="size-12 items-center justify-center border-2 border-border bg-secondary shadow-neo-xs">
-						<Flame size={24} color="#000000" strokeWidth={2.5} />
+						<Flame
+							size={24}
+							color={themeColors.foreground}
+							strokeWidth={2.5}
+						/>
 					</View>
 					<Text className="mt-4 font-display text-lg tracking-tight text-foreground uppercase">
 						NO POSTS YET
@@ -545,8 +624,12 @@ export default function FeedScreen() {
 							openComposer();
 						}}
 						className="mt-5 cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-4 py-2.5 shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5">
-						<Plus size={14} color="#000000" strokeWidth={3} />
-						<Text className="font-bold text-xs text-foreground uppercase">
+						<Plus
+							size={14}
+							color={themeColors.inkOnAccent}
+							strokeWidth={3}
+						/>
+						<Text className="font-bold text-xs text-neo-ink uppercase">
 							[ CREATE FIRST POST ]
 						</Text>
 					</Pressable>
@@ -557,7 +640,7 @@ export default function FeedScreen() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<MobileTopBar
 				sector="FEED"
 				dotColor="#00FF66"
@@ -577,7 +660,9 @@ export default function FeedScreen() {
 					isLoadingMore ? (
 						<FeedColumn>
 							<View className="py-4">
-								<ActivityIndicator color="#000000" />
+								<ActivityIndicator
+									color={themeColors.foreground}
+								/>
 							</View>
 						</FeedColumn>
 					) : null
@@ -593,7 +678,7 @@ export default function FeedScreen() {
 					<RefreshControl
 						refreshing={isRefreshing}
 						onRefresh={handleRefresh}
-						tintColor="#000000"
+						tintColor={themeColors.foreground}
 					/>
 				}
 				showsVerticalScrollIndicator={false}
@@ -614,8 +699,12 @@ export default function FeedScreen() {
 							openComposer();
 						}}
 						className="cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-4 py-3 shadow-neo active:translate-x-0.5 active:translate-y-0.5 active:shadow-neo-xs">
-						<Plus size={16} color="#000000" strokeWidth={3} />
-						<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+						<Plus
+							size={16}
+							color={themeColors.inkOnAccent}
+							strokeWidth={3}
+						/>
+						<Text className="font-bold text-xs tracking-wider text-neo-ink uppercase">
 							[NEW POST]
 						</Text>
 					</Pressable>

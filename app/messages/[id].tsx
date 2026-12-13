@@ -1,7 +1,7 @@
 import { useAuthStore } from "@auth/store";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Image as ExpoImage } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
 	ArrowDown,
 	ArrowLeft,
@@ -18,7 +18,6 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
-	FlatList,
 	Pressable,
 	Text,
 	TextInput,
@@ -68,15 +67,22 @@ import {
 } from "@/lib/media-validation";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { toast } from "@/lib/toast";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 const EMPTY_MESSAGES: OptimisticMessage[] = [];
 const QUICK_REACTIONS = ["👍", "❤️", "🔥", "😂", "😮", "👀"] as const;
 
 export default function ChatThreadScreen() {
-	const { id } = useLocalSearchParams<{ id: string }>();
+	const { id, jumpTo } = useLocalSearchParams<{
+		id: string;
+		jumpTo?: string | string[];
+	}>();
 	const conversationId = Array.isArray(id) ? id[0] : id;
+	const jumpToMessageId = Array.isArray(jumpTo) ? jumpTo[0] : jumpTo;
+	const handledJumpToRef = useRef<string | null>(null);
 
 	const insets = useSafeAreaInsets();
+	const colors = useThemeColors();
 	const userId = useAuthStore((s) => s.user?.id);
 	const profile = useAuthStore((s) => s.profile);
 
@@ -111,7 +117,7 @@ export default function ChatThreadScreen() {
 	const isUserOnline = usePresenceStore((s) => s.isUserOnline);
 	const getLastSeenText = usePresenceStore((s) => s.getLastSeenText);
 
-	const flatListRef = useRef<FlatList<OptimisticMessage>>(null);
+	const flatListRef = useRef<FlashListRef<OptimisticMessage>>(null);
 	const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
 	const [isLoading, setIsLoading] = useState(
@@ -612,7 +618,7 @@ export default function ChatThreadScreen() {
 	);
 
 	const handleJumpToLatest = useCallback(() => {
-		flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+		flatListRef.current?.scrollToEnd({ animated: true });
 		isScrolledUpRef.current = false;
 		setIsScrolledUp(false);
 		setUnreadWhileScrolled(0);
@@ -809,6 +815,11 @@ export default function ChatThreadScreen() {
 		);
 	}, [messages, searchQuery]);
 
+	const chronologicalMessages = useMemo(
+		() => [...displayedMessages].reverse(),
+		[displayedMessages],
+	);
+
 	const handleLongPressMessage = useCallback((msg: OptimisticMessage) => {
 		setSelectedMessage(msg);
 		setMessageActionsOpen(true);
@@ -941,19 +952,112 @@ export default function ChatThreadScreen() {
 	);
 
 	const handleJumpToMessage = useCallback(
-		(messageId: string) => {
-			setSearchQuery("");
+		async (messageId: string) => {
+			if (!messageId) return;
+			const hadSearch = searchQuery.trim().length > 0;
+			if (hadSearch) {
+				setSearchQuery("");
+			}
 			setSearchVisible(false);
-			const idx = messages.findIndex((m) => m.id === messageId);
-			if (idx >= 0) {
-				flatListRef.current?.scrollToIndex({
-					index: idx,
-					animated: true,
-				});
+
+			const scrollToChronologicalIndex = (idx: number, delay = 0) => {
+				const runScroll = () => {
+					void flatListRef.current?.scrollToIndex({
+						index: idx,
+						animated: true,
+						viewPosition: 0.5,
+					});
+				};
+				if (delay > 0) {
+					setTimeout(() => requestAnimationFrame(runScroll), delay);
+				} else {
+					requestAnimationFrame(runScroll);
+				}
+			};
+
+			const currentChronological = [...messages].reverse();
+			const existingIdx = currentChronological.findIndex(
+				(m) => m.id === messageId,
+			);
+			if (existingIdx >= 0) {
+				scrollToChronologicalIndex(existingIdx, hadSearch ? 40 : 0);
+				return;
+			}
+
+			if (!conversationId) {
+				toast.error("Couldn't locate that message in this thread.");
+				return;
+			}
+
+			let combined = [...messages];
+			const seen = new Set(combined.map((m) => m.id));
+			let found = false;
+
+			try {
+				for (let page = 0; page < 6; page++) {
+					const oldest = combined[combined.length - 1];
+					if (!oldest?.created_at) break;
+					const older = await fetchMessages(
+						conversationId,
+						50,
+						oldest.created_at,
+					);
+					if (older.length < 50) {
+						setHasMore(false);
+					}
+					if (older.length === 0) break;
+
+					const uniqueOlder = older
+						.filter((m) => !seen.has(m.id))
+						.map((m) => ({ ...m, status: "sent" as const }));
+					for (const m of uniqueOlder) {
+						seen.add(m.id);
+					}
+					if (uniqueOlder.length === 0) break;
+
+					combined = [...combined, ...uniqueOlder];
+					if (combined.some((m) => m.id === messageId)) {
+						found = true;
+						break;
+					}
+				}
+			} catch {
+				toast.error("Failed to load older messages.");
+				return;
+			}
+
+			if (combined.length > messages.length) {
+				setMessages(conversationId, combined);
+			}
+
+			if (!found) {
+				toast.error("Couldn't locate that message in this thread.");
+				return;
+			}
+
+			const updatedChronological = [...combined].reverse();
+			const targetIdx = updatedChronological.findIndex(
+				(m) => m.id === messageId,
+			);
+			if (targetIdx >= 0) {
+				scrollToChronologicalIndex(targetIdx, 80);
 			}
 		},
-		[messages],
+		[conversationId, messages, searchQuery, setMessages],
 	);
+
+	useEffect(() => {
+		if (
+			!jumpToMessageId ||
+			isLoading ||
+			messages.length === 0 ||
+			handledJumpToRef.current === jumpToMessageId
+		) {
+			return;
+		}
+		handledJumpToRef.current = jumpToMessageId;
+		void handleJumpToMessage(jumpToMessageId);
+	}, [jumpToMessageId, isLoading, messages.length, handleJumpToMessage]);
 
 	const handleMediaPress = useCallback((urls: string[], index: number) => {
 		setLightboxState({ urls, index });
@@ -981,7 +1085,7 @@ export default function ChatThreadScreen() {
 
 	return (
 		<KeyboardAvoidingContainer className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 
 			<View
 				style={{ paddingTop: Math.max(insets.top, 10) + 4 }}
@@ -992,7 +1096,11 @@ export default function ChatThreadScreen() {
 					onPress={handleGoBack}
 					hitSlop={6}
 					className="size-11 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none">
-					<ArrowLeft size={19} color="#000000" strokeWidth={2.5} />
+					<ArrowLeft
+						size={19}
+						color={colors.foreground}
+						strokeWidth={2.5}
+					/>
 				</Pressable>
 
 				<Pressable
@@ -1030,7 +1138,7 @@ export default function ChatThreadScreen() {
 								) : (
 									<Users
 										size={18}
-										color="#000000"
+										color={colors.inkOnAccent}
 										strokeWidth={2.4}
 									/>
 								)
@@ -1099,7 +1207,15 @@ export default function ChatThreadScreen() {
 						className={`size-11 items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none ${
 							searchVisible ? "bg-neo-green" : "bg-surface"
 						}`}>
-						<Search size={17} color="#000000" strokeWidth={2.4} />
+						<Search
+							size={17}
+							color={
+								searchVisible
+									? colors.inkOnAccent
+									: colors.foreground
+							}
+							strokeWidth={2.4}
+						/>
 					</Pressable>
 
 					<Pressable
@@ -1108,19 +1224,27 @@ export default function ChatThreadScreen() {
 						onPress={() => setSettingsOpen(true)}
 						hitSlop={6}
 						className="size-11 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none">
-						<Settings size={17} color="#000000" strokeWidth={2.4} />
+						<Settings
+							size={17}
+							color={colors.foreground}
+							strokeWidth={2.4}
+						/>
 					</Pressable>
 				</View>
 			</View>
 
 			{searchVisible ? (
 				<View className="flex-row items-center gap-2 border-b-2 border-border bg-surface px-3.5 py-2">
-					<Search size={15} color="#000000" strokeWidth={2.4} />
+					<Search
+						size={15}
+						color={colors.foreground}
+						strokeWidth={2.4}
+					/>
 					<TextInput
 						value={searchQuery}
 						onChangeText={setSearchQuery}
 						placeholder="Search in this conversation..."
-						placeholderTextColor="rgba(0, 0, 0, 0.45)"
+						placeholderTextColor={colors.placeholder}
 						autoFocus
 						autoCapitalize="none"
 						autoCorrect={false}
@@ -1138,7 +1262,11 @@ export default function ChatThreadScreen() {
 							onPress={() => setSearchQuery("")}
 							hitSlop={10}
 							className="size-7 items-center justify-center border border-border bg-card active:bg-secondary">
-							<X size={13} color="#000000" strokeWidth={2.5} />
+							<X
+								size={13}
+								color={colors.foreground}
+								strokeWidth={2.5}
+							/>
 						</Pressable>
 					) : null}
 				</View>
@@ -1150,7 +1278,11 @@ export default function ChatThreadScreen() {
 					className="flex-row items-center justify-between gap-2 border-b-2 border-border bg-neo-yellow/40 px-3.5 py-2 active:bg-neo-yellow/60">
 					<View className="min-w-0 flex-1 flex-row items-center gap-2">
 						<View className="border border-border bg-neo-yellow p-1">
-							<Pin size={11} color="#000000" strokeWidth={2.5} />
+							<Pin
+								size={11}
+								color={colors.inkOnAccent}
+								strokeWidth={2.5}
+							/>
 						</View>
 						<Text
 							numberOfLines={1}
@@ -1169,7 +1301,7 @@ export default function ChatThreadScreen() {
 						) : null}
 						<ChevronRight
 							size={14}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.5}
 						/>
 					</View>
@@ -1178,7 +1310,7 @@ export default function ChatThreadScreen() {
 
 			{isLoading && messages.length === 0 ? (
 				<View className="flex-1 items-center justify-center">
-					<ActivityIndicator size="large" color="#000000" />
+					<ActivityIndicator size="large" color={colors.foreground} />
 				</View>
 			) : error && messages.length === 0 ? (
 				<View className="flex-1 items-center justify-center p-6">
@@ -1190,38 +1322,61 @@ export default function ChatThreadScreen() {
 				</View>
 			) : (
 				<View className="relative flex-1">
-					<FlatList
+					<FlashList
 						ref={flatListRef}
-						inverted
-						data={displayedMessages}
+						data={chronologicalMessages}
 						keyExtractor={(item) => item.tempId ?? item.id}
-						onEndReached={handleLoadMore}
-						onEndReachedThreshold={0.3}
-						onScrollToIndexFailed={() => {}}
+						getItemType={(item) =>
+							item.message_type === "system"
+								? "system"
+								: item.shared_post_id
+									? "shared_post"
+									: item.media_urls.length > 0
+										? "media"
+										: "text"
+						}
+						maintainVisibleContentPosition={{
+							startRenderingFromBottom: true,
+							autoscrollToBottomThreshold: 0.2,
+							animateAutoScrollToBottom: true,
+						}}
+						onStartReached={handleLoadMore}
+						onStartReachedThreshold={0.3}
 						scrollEventThrottle={100}
 						onScroll={(e) => {
-							const offsetY = e.nativeEvent.contentOffset.y;
-							const scrolledUp = offsetY > 220;
+							const {
+								contentOffset,
+								contentSize,
+								layoutMeasurement,
+							} = e.nativeEvent;
+							const distanceFromBottom = Math.max(
+								0,
+								contentSize.height -
+									(contentOffset.y +
+										layoutMeasurement.height),
+							);
+							const scrolledUp = distanceFromBottom > 220;
 							if (scrolledUp !== isScrolledUpRef.current) {
 								isScrolledUpRef.current = scrolledUp;
 								setIsScrolledUp(scrolledUp);
 							}
-							if (offsetY < 60 && unreadWhileScrolled > 0) {
+							if (
+								distanceFromBottom < 60 &&
+								unreadWhileScrolled > 0
+							) {
 								setUnreadWhileScrolled(0);
 							}
 						}}
 						contentContainerStyle={{
 							paddingHorizontal: 14,
 							paddingVertical: 14,
-							flexGrow: 1,
-							justifyContent: "flex-end",
 						}}
-						ListFooterComponent={
+						ListHeaderComponent={
 							isLoadingMore ? (
 								<View className="py-3">
 									<ActivityIndicator
 										size="small"
-										color="#000000"
+										color={colors.foreground}
 									/>
 								</View>
 							) : null
@@ -1243,8 +1398,8 @@ export default function ChatThreadScreen() {
 							</View>
 						}
 						renderItem={({ item, index }) => {
-							const prevMsg = displayedMessages[index + 1];
-							const nextMsg = displayedMessages[index - 1];
+							const prevMsg = chronologicalMessages[index - 1];
+							const nextMsg = chronologicalMessages[index + 1];
 							const replyTarget = item.reply_to_id
 								? (messageById.get(item.reply_to_id) ?? null)
 								: null;
@@ -1297,19 +1452,19 @@ export default function ChatThreadScreen() {
 							className="absolute right-4 bottom-4 min-h-11 flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-3.5 py-2 shadow-neo-sm active:translate-x-px active:translate-y-px active:shadow-none">
 							<ArrowDown
 								size={15}
-								color="#000000"
+								color={colors.inkOnAccent}
 								strokeWidth={2.5}
 							/>
 							{unreadWhileScrolled > 0 ? (
 								<View className="border border-border bg-destructive px-1.5 py-0.5">
-									<Text className="font-bold text-3xs text-primary-foreground tabular-nums">
+									<Text className="font-bold text-3xs text-destructive-solid-foreground tabular-nums">
 										{unreadWhileScrolled > 99
 											? "99+"
 											: unreadWhileScrolled}
 									</Text>
 								</View>
 							) : (
-								<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+								<Text className="font-bold text-2xs tracking-wider text-neo-ink uppercase">
 									LATEST
 								</Text>
 							)}
@@ -1347,7 +1502,7 @@ export default function ChatThreadScreen() {
 				conversation={conversation}
 				pinnedMessages={pinnedMessages}
 				onUnpinMessage={(msgId) => void handleTogglePinMessage(msgId)}
-				onJumpToMessage={handleJumpToMessage}
+				onJumpToMessage={(msgId) => void handleJumpToMessage(msgId)}
 				onBroadcastMessage={(msg) => {
 					void channelRef.current?.send({
 						type: "broadcast",
@@ -1404,7 +1559,7 @@ export default function ChatThreadScreen() {
 								className="min-h-13 flex-row items-center gap-3.5 border-b-2 border-border px-4 py-3 active:bg-secondary">
 								<Reply
 									size={18}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.4}
 								/>
 								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -1421,7 +1576,7 @@ export default function ChatThreadScreen() {
 								className="min-h-13 flex-row items-center gap-3.5 border-b-2 border-border px-4 py-3 active:bg-secondary">
 								<Edit3
 									size={18}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.4}
 								/>
 								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -1434,7 +1589,11 @@ export default function ChatThreadScreen() {
 							accessibilityRole="button"
 							onPress={() => void handleTogglePinMessage()}
 							className="min-h-13 flex-row items-center gap-3.5 px-4 py-3 active:bg-secondary">
-							<Pin size={18} color="#000000" strokeWidth={2.4} />
+							<Pin
+								size={18}
+								color={colors.foreground}
+								strokeWidth={2.4}
+							/>
 							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
 								{selectedMessage?.is_pinned
 									? "UNPIN MESSAGE"
@@ -1473,7 +1632,7 @@ export default function ChatThreadScreen() {
 						autoFocus
 						textAlignVertical="top"
 						placeholder="Update message..."
-						placeholderTextColor="rgba(0, 0, 0, 0.45)"
+						placeholderTextColor={colors.placeholder}
 						className="min-h-28 border-2 border-border bg-surface p-3.5 font-mono text-[13px] leading-5 text-foreground"
 					/>
 				</MobileSheet.Body>

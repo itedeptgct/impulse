@@ -57,6 +57,32 @@ CREATE POLICY "Admins and mods can select all private profiles"
         )
     );
 
+CREATE POLICY "Admins can insert private profiles"
+    ON public.private_profiles FOR INSERT
+    TO authenticated
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role = 'admin'
+        )
+    );
+
+CREATE POLICY "Admins can update private profiles"
+    ON public.private_profiles FOR UPDATE
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role = 'admin'
+        )
+    )
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role = 'admin'
+        )
+    );
+
 CREATE OR REPLACE FUNCTION public.guard_private_profile_names()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -1084,6 +1110,163 @@ $$;
 REVOKE ALL ON FUNCTION public.get_latest_verifications(TEXT, TEXT, INT, INT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_latest_verifications(TEXT, TEXT, INT, INT) TO authenticated;
 
+CREATE OR REPLACE FUNCTION public.get_admin_users(
+    p_search TEXT DEFAULT '',
+    p_role TEXT DEFAULT 'all',
+    p_status TEXT DEFAULT 'all',
+    p_verification TEXT DEFAULT 'all',
+    p_guild TEXT DEFAULT 'all',
+    p_account_type TEXT DEFAULT 'all',
+    p_sort TEXT DEFAULT 'newest',
+    p_limit INT DEFAULT 50,
+    p_offset INT DEFAULT 0
+)
+RETURNS TABLE (
+    id UUID,
+    username TEXT,
+    display_name TEXT,
+    avatar_url TEXT,
+    role TEXT,
+    account_type TEXT,
+    guild TEXT,
+    karma INTEGER,
+    restricted_until TIMESTAMPTZ,
+    created_at TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ,
+    email TEXT,
+    first_name TEXT,
+    last_name TEXT,
+    verification_id UUID,
+    verification_status TEXT,
+    verification_requested_account_type TEXT,
+    verification_rejection_reason TEXT,
+    verification_document_url TEXT,
+    verification_reviewed_by UUID,
+    verification_reviewed_at TIMESTAMPTZ,
+    verification_created_at TIMESTAMPTZ,
+    verification_updated_at TIMESTAMPTZ,
+    total_count BIGINT
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+STABLE
+SET search_path = public
+AS $$
+DECLARE
+    v_caller_id UUID;
+    v_caller_role TEXT;
+    v_search TEXT := COALESCE(trim(p_search), '');
+    v_role TEXT := COALESCE(NULLIF(trim(p_role), ''), 'all');
+    v_status TEXT := COALESCE(NULLIF(trim(p_status), ''), 'all');
+    v_verification TEXT := COALESCE(NULLIF(trim(p_verification), ''), 'all');
+    v_guild TEXT := COALESCE(NULLIF(trim(p_guild), ''), 'all');
+    v_account_type TEXT := COALESCE(NULLIF(trim(p_account_type), ''), 'all');
+    v_sort TEXT := COALESCE(NULLIF(trim(p_sort), ''), 'newest');
+    v_limit INT := GREATEST(1, LEAST(200, COALESCE(p_limit, 50)));
+    v_offset INT := GREATEST(0, COALESCE(p_offset, 0));
+BEGIN
+    v_caller_id := auth.uid();
+    IF v_caller_id IS NULL THEN
+        RAISE EXCEPTION 'Authentication required'
+            USING ERRCODE = '42501';
+    END IF;
+
+    SELECT pr.role
+    INTO v_caller_role
+    FROM public.profiles pr
+    WHERE pr.id = v_caller_id;
+
+    IF v_caller_role NOT IN ('admin', 'mod') THEN
+        RAISE EXCEPTION 'Forbidden: Staff privileges required'
+            USING ERRCODE = '42501';
+    END IF;
+
+    RETURN QUERY
+    SELECT
+        p.id,
+        p.username,
+        p.display_name,
+        p.avatar_url,
+        p.role,
+        p.account_type,
+        p.guild,
+        p.karma,
+        p.restricted_until,
+        p.created_at,
+        p.updated_at,
+        COALESCE(pp.email, '')::TEXT AS email,
+        pp.first_name,
+        pp.last_name,
+        lv.id AS verification_id,
+        lv.status AS verification_status,
+        lv.requested_account_type AS verification_requested_account_type,
+        lv.rejection_reason AS verification_rejection_reason,
+        lv.document_url AS verification_document_url,
+        lv.reviewed_by AS verification_reviewed_by,
+        lv.reviewed_at AS verification_reviewed_at,
+        lv.created_at AS verification_created_at,
+        lv.updated_at AS verification_updated_at,
+        COUNT(*) OVER() AS total_count
+    FROM public.profiles p
+    LEFT JOIN public.private_profiles pp ON pp.user_id = p.id
+    LEFT JOIN LATERAL (
+        SELECT
+            v.id,
+            v.status,
+            v.requested_account_type,
+            v.rejection_reason,
+            v.document_url,
+            v.reviewed_by,
+            v.reviewed_at,
+            v.created_at,
+            v.updated_at
+        FROM public.id_verifications v
+        WHERE v.user_id = p.id
+        ORDER BY v.created_at DESC, v.id DESC
+        LIMIT 1
+    ) lv ON TRUE
+    WHERE (v_role = 'all' OR p.role = v_role)
+      AND (
+          v_status = 'all'
+          OR (v_status = 'restricted' AND p.restricted_until IS NOT NULL AND p.restricted_until > NOW())
+          OR (v_status = 'active' AND (p.restricted_until IS NULL OR p.restricted_until <= NOW()))
+      )
+      AND (
+          v_verification = 'all'
+          OR (v_verification = 'none' AND lv.id IS NULL)
+          OR (v_verification <> 'none' AND lv.status = v_verification)
+      )
+      AND (
+          v_guild = 'all'
+          OR (v_guild = 'none' AND p.guild IS NULL)
+          OR (v_guild <> 'none' AND p.guild = v_guild)
+      )
+      AND (v_account_type = 'all' OR p.account_type = v_account_type)
+      AND (
+          v_search = ''
+          OR COALESCE(p.username, '') ILIKE '%' || v_search || '%'
+          OR COALESCE(p.display_name, '') ILIKE '%' || v_search || '%'
+          OR COALESCE(pp.email, '') ILIKE '%' || v_search || '%'
+          OR COALESCE(pp.first_name, '') ILIKE '%' || v_search || '%'
+          OR COALESCE(pp.last_name, '') ILIKE '%' || v_search || '%'
+          OR concat_ws(' ', pp.first_name, pp.last_name) ILIKE '%' || v_search || '%'
+          OR p.id::text ILIKE '%' || v_search || '%'
+      )
+    ORDER BY
+        CASE WHEN v_sort = 'oldest' THEN p.created_at END ASC NULLS LAST,
+        CASE WHEN v_sort = 'karma' THEN p.karma END DESC NULLS LAST,
+        CASE WHEN v_sort = 'name' THEN lower(p.username) END ASC NULLS LAST,
+        CASE WHEN v_sort NOT IN ('oldest', 'name') THEN p.created_at END DESC NULLS LAST,
+        CASE WHEN v_sort IN ('oldest', 'name') THEN p.id END ASC,
+        p.id DESC
+    LIMIT v_limit
+    OFFSET v_offset;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_admin_users(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, INT, INT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_admin_users(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, INT, INT) TO authenticated;
+
 -- Reports & Moderation queue
 CREATE TABLE IF NOT EXISTS public.reports (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1428,6 +1611,7 @@ CREATE TABLE IF NOT EXISTS public.conversation_participants (
     user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'member')),
     is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
+    is_muted BOOLEAN NOT NULL DEFAULT FALSE,
     nickname TEXT,
     last_read_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -2249,6 +2433,7 @@ BEGIN
     LEFT JOIN public.notification_preferences np ON np.user_id = cp.user_id
     WHERE cp.conversation_id = NEW.conversation_id
       AND cp.user_id <> NEW.sender_id
+      AND COALESCE(cp.is_muted, FALSE) = FALSE
       AND COALESCE(np.messages_enabled, true) = true;
 
     RETURN NEW;

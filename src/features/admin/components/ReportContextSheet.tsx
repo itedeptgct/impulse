@@ -35,6 +35,7 @@ import type {
 	ReportContextData,
 	ReportContextPost,
 } from "@/features/moderation/types";
+import { useThemeColors } from "@/theme";
 
 export interface ReportContextSheetProps {
 	group: GroupedModerationReport | null;
@@ -61,27 +62,27 @@ const ACTION_META: Record<
 	warn: {
 		label: "WARNED",
 		containerClass: "bg-neo-yellow",
-		textClass: "text-foreground",
+		textClass: "text-neo-ink",
 	},
 	restrict_24h: {
 		label: "RESTRICTED 24H",
 		containerClass: "bg-neo-magenta",
-		textClass: "text-primary-foreground",
+		textClass: "text-white",
 	},
 	restrict_7d: {
 		label: "RESTRICTED 7D",
 		containerClass: "bg-destructive",
-		textClass: "text-primary-foreground",
+		textClass: "text-destructive-solid-foreground",
 	},
 	remove_content: {
 		label: "PURGED",
 		containerClass: "bg-destructive",
-		textClass: "text-primary-foreground",
+		textClass: "text-destructive-solid-foreground",
 	},
 	lift_restriction: {
 		label: "RESTRICTION LIFTED",
 		containerClass: "bg-neo-green",
-		textClass: "text-foreground",
+		textClass: "text-neo-ink",
 	},
 };
 
@@ -131,6 +132,7 @@ function UnavailableContentBox({
 	label: string;
 	archivedSnippet?: string | null;
 }) {
+	const colors = useThemeColors();
 	const hasUsefulSnippet =
 		Boolean(archivedSnippet?.trim()) &&
 		archivedSnippet?.trim() !== "[content unavailable]";
@@ -138,7 +140,11 @@ function UnavailableContentBox({
 	return (
 		<View className="gap-2.5 border-2 border-dashed border-border bg-secondary p-3.5">
 			<View className="flex-row items-center gap-2">
-				<AlertTriangle size={16} color="#ff2a00" strokeWidth={2.5} />
+				<AlertTriangle
+					size={16}
+					color={colors.destructive}
+					strokeWidth={2.5}
+				/>
 				<Text className="flex-1 font-bold text-xs tracking-wider text-foreground uppercase">
 					{label}
 				</Text>
@@ -174,6 +180,7 @@ function AuthorSection({
 	recentActions: ModerationActionRecord[];
 	onNavigate: (href: string) => void;
 }) {
+	const colors = useThemeColors();
 	const username = author?.username ?? fallbackAuthor?.username ?? null;
 	const displayName =
 		author?.display_name ?? fallbackAuthor?.display_name ?? null;
@@ -199,7 +206,13 @@ function AuthorSection({
 		<View className="bg-card shadow-neo">
 			<View className="overflow-hidden border-2 border-border bg-card">
 				<SectionHeading
-					icon={<User size={13} color="#000000" strokeWidth={2.5} />}
+					icon={
+						<User
+							size={13}
+							color={colors.foreground}
+							strokeWidth={2.5}
+						/>
+					}
 					title="REPORTED AUTHOR"
 					trailing={
 						<View className="border border-border bg-surface px-1.5 py-0.5">
@@ -269,7 +282,7 @@ function AuthorSection({
 											</Text>
 											<ArrowUpRight
 												size={11}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.5}
 											/>
 										</Pressable>
@@ -294,7 +307,7 @@ function AuthorSection({
 									) : null}
 									{isAuthorRestricted ? (
 										<View className="border border-border bg-destructive px-1.5 py-0.5">
-											<Text className="font-bold text-3xs tracking-wider text-primary-foreground uppercase">
+											<Text className="font-bold text-3xs tracking-wider text-destructive-solid-foreground uppercase">
 												RESTRICTED
 											</Text>
 										</View>
@@ -314,7 +327,7 @@ function AuthorSection({
 						<View className="flex-row items-center gap-2 border-2 border-destructive bg-destructive/10 px-2.5 py-2">
 							<AlertTriangle
 								size={14}
-								color="#ff2a00"
+								color={colors.destructive}
 								strokeWidth={2.5}
 							/>
 							<Text className="flex-1 font-bold text-2xs tracking-wider text-destructive uppercase">
@@ -330,7 +343,7 @@ function AuthorSection({
 						<View className="flex-row items-center gap-1.5">
 							<History
 								size={12}
-								color="#4c4546"
+								color={colors.mutedForeground}
 								strokeWidth={2.4}
 							/>
 							<Text className="font-bold text-3xs tracking-wider text-muted-foreground uppercase">
@@ -432,7 +445,7 @@ function CommentThreadRow({
 							<Text
 								className={`font-bold text-3xs tracking-wider uppercase ${
 									highlighted
-										? "text-primary-foreground"
+										? "text-destructive-solid-foreground"
 										: "text-foreground"
 								}`}>
 								{badgeLabel}
@@ -466,6 +479,7 @@ function DiscussionSection({
 	context: ReportContextData;
 	onNavigate: (href: string) => void;
 }) {
+	const colors = useThemeColors();
 	const isCommentReport = group.target_type === "comment";
 	const targetPost = context.targetPost;
 	const targetComment = context.targetComment;
@@ -501,7 +515,7 @@ function DiscussionSection({
 						icon={
 							<MessageSquare
 								size={13}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						}
@@ -549,7 +563,7 @@ function DiscussionSection({
 								<View className="flex-row items-center gap-1">
 									<CornerDownRight
 										size={12}
-										color="#4c4546"
+										color={colors.mutedForeground}
 										strokeWidth={2.5}
 									/>
 									<Text className="font-bold text-3xs tracking-wider text-muted-foreground uppercase">
@@ -610,7 +624,7 @@ function DiscussionSection({
 								endContent={
 									<ArrowUpRight
 										size={14}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.5}
 									/>
 								}
@@ -637,7 +651,11 @@ function DiscussionSection({
 			<View className="overflow-hidden border-2 border-border bg-card">
 				<SectionHeading
 					icon={
-						<FileText size={13} color="#000000" strokeWidth={2.5} />
+						<FileText
+							size={13}
+							color={colors.foreground}
+							strokeWidth={2.5}
+						/>
 					}
 					title="REPORTED POST & DISCUSSION"
 				/>
@@ -725,7 +743,7 @@ function DiscussionSection({
 									</Text>
 									<ArrowUpRight
 										size={11}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.5}
 									/>
 								</Pressable>
@@ -769,6 +787,7 @@ function RecentPostsSection({
 	parentPostId: string | null;
 	onNavigate: (href: string) => void;
 }) {
+	const colors = useThemeColors();
 	const visiblePosts = posts.slice(0, 5);
 
 	return (
@@ -776,7 +795,11 @@ function RecentPostsSection({
 			<View className="overflow-hidden border-2 border-border bg-card">
 				<SectionHeading
 					icon={
-						<FileText size={13} color="#000000" strokeWidth={2.5} />
+						<FileText
+							size={13}
+							color={colors.foreground}
+							strokeWidth={2.5}
+						/>
 					}
 					title="AUTHOR'S RECENT POSTS"
 					trailing={
@@ -827,13 +850,13 @@ function RecentPostsSection({
 											) : null}
 											{isReportedPost ? (
 												<View className="border border-border bg-destructive px-1.5 py-0.5">
-													<Text className="font-bold text-3xs tracking-wider text-primary-foreground uppercase">
+													<Text className="font-bold text-3xs tracking-wider text-destructive-solid-foreground uppercase">
 														REPORTED
 													</Text>
 												</View>
 											) : isParentPost ? (
 												<View className="border border-border bg-neo-yellow px-1.5 py-0.5">
-													<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+													<Text className="font-bold text-3xs tracking-wider text-neo-ink uppercase">
 														THREAD POST
 													</Text>
 												</View>
@@ -847,7 +870,7 @@ function RecentPostsSection({
 											</Text>
 											<ArrowUpRight
 												size={11}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.5}
 											/>
 										</View>
@@ -891,6 +914,7 @@ export function ReportContextSheet({
 	onOpenChange,
 	onTakeAction,
 }: ReportContextSheetProps) {
+	const colors = useThemeColors();
 	const {
 		data: context,
 		isLoading,
@@ -924,7 +948,10 @@ export function ReportContextSheet({
 			<MobileSheet.Body contentContainerStyle={{ paddingBottom: 20 }}>
 				{!group ? null : isLoading ? (
 					<View className="items-center justify-center py-12">
-						<ActivityIndicator size="large" color="#000000" />
+						<ActivityIndicator
+							size="large"
+							color={colors.foreground}
+						/>
 						<Text className="mt-3 font-mono text-xs text-muted-foreground uppercase">
 							Loading moderation context...
 						</Text>
@@ -934,7 +961,7 @@ export function ReportContextSheet({
 						<View className="flex-row items-center gap-2">
 							<AlertTriangle
 								size={18}
-								color="#ff2a00"
+								color={colors.destructive}
 								strokeWidth={2.5}
 							/>
 							<Text className="font-bold text-sm text-foreground uppercase">
@@ -952,7 +979,7 @@ export function ReportContextSheet({
 							startContent={
 								<RefreshCw
 									size={13}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.5}
 								/>
 							}
@@ -1001,7 +1028,7 @@ export function ReportContextSheet({
 						startContent={
 							<ShieldAlert
 								size={16}
-								color="#faf9f5"
+								color={colors.primaryForeground}
 								strokeWidth={2.5}
 							/>
 						}

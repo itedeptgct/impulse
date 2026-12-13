@@ -1,6 +1,5 @@
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { ArrowUpRight, Mail } from "lucide-react-native";
 import { useRef, useState } from "react";
 import {
@@ -19,6 +18,7 @@ import {
 	PRIVACY_POLICY,
 	TERMS_OF_SERVICE,
 } from "@/features/legal/constants";
+import { ThemedStatusBar } from "@/theme";
 
 interface LegalDocumentViewProps {
 	document: LegalDocument;
@@ -121,7 +121,7 @@ export function LegalDocumentView({
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<MobileTopBar
 				sector="LEGAL"
 				dotColor={isTerms ? "#FF2A00" : "#00FF66"}

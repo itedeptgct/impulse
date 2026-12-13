@@ -33,6 +33,7 @@ import {
 	fetchLinkPreviewMetadata,
 	resolveStaticLinkMetadata,
 } from "@/lib/link-preview";
+import { useThemeColors } from "@/theme";
 
 interface CategoryVisual {
 	icon: LucideIcon;
@@ -48,20 +49,20 @@ const CATEGORY_VISUALS: Record<LinkCategory, CategoryVisual> = {
 		tileBg: "bg-neo-cyan",
 		iconColor: "#000000",
 		badgeBg: "bg-neo-cyan",
-		badgeText: "text-foreground",
+		badgeText: "text-neo-ink",
 	},
 	index: {
 		icon: BarChart3,
 		tileBg: "bg-neo-green",
 		iconColor: "#000000",
 		badgeBg: "bg-neo-green",
-		badgeText: "text-foreground",
+		badgeText: "text-neo-ink",
 	},
 	code: {
 		icon: Code2,
-		tileBg: "bg-primary",
+		tileBg: "bg-neo-border",
 		iconColor: "#00FF66",
-		badgeBg: "bg-primary",
+		badgeBg: "bg-neo-border",
 		badgeText: "text-neo-green",
 	},
 	video: {
@@ -74,14 +75,14 @@ const CATEGORY_VISUALS: Record<LinkCategory, CategoryVisual> = {
 	paper: {
 		icon: BookOpen,
 		tileBg: "bg-secondary",
-		iconColor: "#000000",
+		iconColor: "foreground",
 		badgeBg: "bg-secondary",
 		badgeText: "text-foreground",
 	},
 	docs: {
 		icon: FileText,
 		tileBg: "bg-secondary",
-		iconColor: "#000000",
+		iconColor: "foreground",
 		badgeBg: "bg-secondary",
 		badgeText: "text-foreground",
 	},
@@ -90,19 +91,19 @@ const CATEGORY_VISUALS: Record<LinkCategory, CategoryVisual> = {
 		tileBg: "bg-neo-magenta",
 		iconColor: "#FAF9F5",
 		badgeBg: "bg-neo-magenta",
-		badgeText: "text-primary-foreground",
+		badgeText: "text-white",
 	},
 	impulse: {
 		icon: Zap,
 		tileBg: "bg-neo-green",
 		iconColor: "#000000",
 		badgeBg: "bg-neo-green",
-		badgeText: "text-foreground",
+		badgeText: "text-neo-ink",
 	},
 	web: {
 		icon: Globe,
 		tileBg: "bg-secondary",
-		iconColor: "#000000",
+		iconColor: "foreground",
 		badgeBg: "bg-secondary",
 		badgeText: "text-foreground",
 	},
@@ -117,6 +118,7 @@ export function LinkPreviewCard({
 	link,
 	className = "",
 }: LinkPreviewCardProps) {
+	const colors = useThemeColors();
 	const [failedUris, setFailedUris] = useState<Record<string, true>>({});
 	const initialData = useMemo(() => resolveStaticLinkMetadata(link), [link]);
 
@@ -131,6 +133,10 @@ export function LinkPreviewCard({
 	const meta = data ?? initialData;
 
 	const visual = CATEGORY_VISUALS[meta.category] ?? CATEGORY_VISUALS.web;
+	const resolvedIconColor =
+		visual.iconColor === "foreground"
+			? colors.foreground
+			: visual.iconColor;
 	const IconComponent = visual.icon;
 
 	const markFailed = (uri: string) => {
@@ -245,7 +251,7 @@ export function LinkPreviewCard({
 									) : (
 										<IconComponent
 											size={12}
-											color={visual.iconColor}
+											color={resolvedIconColor}
 											strokeWidth={2.5}
 										/>
 									)}
@@ -292,7 +298,7 @@ export function LinkPreviewCard({
 							) : (
 								<IconComponent
 									size={22}
-									color={visual.iconColor}
+									color={resolvedIconColor}
 									strokeWidth={2.3}
 								/>
 							)}
@@ -340,7 +346,7 @@ export function LinkPreviewCard({
 						</Text>
 						<ArrowUpRight
 							size={13}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.5}
 						/>
 					</View>

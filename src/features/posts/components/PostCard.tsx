@@ -30,11 +30,13 @@ import {
 } from "@/components/ui";
 import { UserRoleBadge } from "@/features/auth/components/UserRoleBadge";
 import { canManagePost } from "@/features/auth/permissions";
+import { DispatchComposerModal } from "@/features/dispatch/components/DispatchComposerModal";
 import { SharePostModal } from "@/features/messages/components/SharePostModal";
 import { ReportModal } from "@/features/moderation/components/ReportModal";
 import { ActiveDot } from "@/features/presence";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
+import { useThemeColors } from "@/theme";
 
 import { deletePost, normalizePostMedia, normalizePostTags } from "../api";
 import { useBookmarksStore } from "../bookmarks";
@@ -68,13 +70,13 @@ const GUILD_META: Record<
 		tag: "CHAMELEON",
 		badge: "RGB",
 		bg: "bg-neo-green",
-		textClass: "text-foreground",
+		textClass: "text-neo-ink",
 	},
 	blue_jays: {
 		tag: "BLUE JAYS",
 		badge: "PRESS",
 		bg: "bg-neo-cyan",
-		textClass: "text-foreground",
+		textClass: "text-neo-ink",
 	},
 };
 
@@ -95,6 +97,7 @@ function PostCardComponent({
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
 	const { isWideViewport } = useResponsiveLayout();
+	const colors = useThemeColors();
 	const isBookmarked = useBookmarksStore((s) =>
 		Boolean(s.bookmarkedIds[post.id]),
 	);
@@ -260,7 +263,7 @@ function PostCardComponent({
 
 						<View className="shrink-0 flex-row items-center gap-1.5">
 							{post.visibility === "house" && (
-								<View className="flex-row items-center gap-1 border border-border bg-primary px-1.5 py-0.5">
+								<View className="flex-row items-center gap-1 border border-border bg-neo-border px-1.5 py-0.5">
 									<Lock
 										size={9}
 										color="#00FF66"
@@ -284,7 +287,7 @@ function PostCardComponent({
 									className="size-9 cursor-pointer items-center justify-center hover:bg-secondary active:bg-secondary">
 									<MoreHorizontal
 										size={16}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.4}
 									/>
 								</Pressable>
@@ -419,7 +422,11 @@ function PostCardComponent({
 								}`}>
 								<ArrowUp
 									size={16}
-									color="#000000"
+									color={
+										isUpvoted
+											? colors.inkOnAccent
+											: colors.foreground
+									}
 									strokeWidth={isUpvoted ? 3 : 2.3}
 								/>
 							</Pressable>
@@ -444,7 +451,11 @@ function PostCardComponent({
 								}`}>
 								<ArrowDown
 									size={16}
-									color={isDownvoted ? "#FAF9F5" : "#000000"}
+									color={
+										isDownvoted
+											? colors.primaryForeground
+											: colors.foreground
+									}
 									strokeWidth={isDownvoted ? 3 : 2.3}
 								/>
 							</Pressable>
@@ -461,7 +472,7 @@ function PostCardComponent({
 								className="h-11 cursor-pointer flex-row items-center gap-1.5 border-l-2 border-border px-3.5 hover:bg-secondary active:bg-secondary">
 								<MessageSquare
 									size={15}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.2}
 								/>
 								<Text className="font-bold text-xs text-foreground tabular-nums">
@@ -509,12 +520,25 @@ function PostCardComponent({
 								}`}>
 								<Bookmark
 									size={15}
-									color="#000000"
-									fill={isBookmarked ? "#000000" : "none"}
+									color={
+										isBookmarked
+											? colors.inkOnAccent
+											: colors.foreground
+									}
+									fill={
+										isBookmarked
+											? colors.inkOnAccent
+											: "none"
+									}
 									strokeWidth={2.2}
 								/>
 								{isWideViewport && (
-									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+									<Text
+										className={`font-bold text-2xs tracking-wider uppercase ${
+											isBookmarked
+												? "text-neo-ink"
+												: "text-foreground"
+										}`}>
 										{isBookmarked ? "SAVED" : "SAVE"}
 									</Text>
 								)}
@@ -532,7 +556,7 @@ function PostCardComponent({
 								}`}>
 								<Share2
 									size={15}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.2}
 								/>
 								{isWideViewport && (
@@ -574,7 +598,7 @@ function PostCardComponent({
 									startContent={
 										<PenSquare
 											size={16}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.2}
 										/>
 									}
@@ -634,17 +658,28 @@ function PostCardComponent({
 				targetTitle={post.title}
 			/>
 
-			{isEditOpen && (
-				<PostComposerModal
-					visible={isEditOpen}
-					initialPost={post}
-					onClose={() => setIsEditOpen(false)}
-					onCreated={(updatedPost) => {
-						setIsEditOpen(false);
-						onPostUpdated?.(updatedPost);
-					}}
-				/>
-			)}
+			{isEditOpen &&
+				(post.post_type === "dispatch" ? (
+					<DispatchComposerModal
+						visible={isEditOpen}
+						editingPost={post}
+						onClose={() => setIsEditOpen(false)}
+						onPostUpdated={(updatedPost) => {
+							setIsEditOpen(false);
+							onPostUpdated?.(updatedPost);
+						}}
+					/>
+				) : (
+					<PostComposerModal
+						visible={isEditOpen}
+						initialPost={post}
+						onClose={() => setIsEditOpen(false)}
+						onCreated={(updatedPost) => {
+							setIsEditOpen(false);
+							onPostUpdated?.(updatedPost);
+						}}
+					/>
+				))}
 
 			<MobileAlertSheet
 				open={isDeleteOpen}

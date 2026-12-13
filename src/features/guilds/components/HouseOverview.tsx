@@ -9,7 +9,7 @@ import {
 	RotateCcw,
 	Sparkles,
 } from "lucide-react-native";
-import { Alert, cn, Skeleton } from "panelui-native";
+import { Alert, Skeleton } from "panelui-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { NeoButton, NeoCard } from "@/components/ui";
@@ -397,70 +397,45 @@ export function UnalignedHouseView({
 						</Text>
 					</View>
 
-					{/* Three Houses Crest Preview Strip (non-interactive) */}
-					<View className="flex-col gap-2.5 sm:flex-row">
-						{GUILD_LIST.map((house) => {
-							const { HeroIcon } = house;
-							const iconColor =
-								house.id === "octagram" ? "#FAF9F5" : "#000000";
-							return (
-								<View
-									key={house.id}
-									className="flex-1 flex-row items-center gap-3 border-2 border-border bg-surface p-3 sm:flex-col sm:items-start sm:gap-2.5">
-									<View
-										className={cn(
-											"size-10 shrink-0 items-center justify-center border-2 border-border",
-											house.badgeBgColor,
-										)}>
-										<HeroIcon
-											size={18}
-											color={iconColor}
-											strokeWidth={2.3}
-										/>
-									</View>
-									<View className="min-w-0 flex-1 sm:w-full sm:flex-none">
-										<Text
-											numberOfLines={1}
-											className="font-bold text-xs tracking-wider text-foreground uppercase">
-											{house.houseSymbol} · {house.name}
-										</Text>
-										<Text
-											numberOfLines={1}
-											className="mt-0.5 font-mono text-3xs tracking-wider text-muted-foreground uppercase">
-											{house.tagline}
-										</Text>
-									</View>
-								</View>
-							);
-						})}
-					</View>
+					{/* Three Houses Banner Preview Strip (non-interactive) */}
+					<View className="flex-col gap-3 sm:flex-row">
+						{GUILD_LIST.map((house) => (
+							<View
+								key={house.id}
+								className="relative h-32 flex-1 overflow-hidden border-2 border-border bg-primary shadow-neo-xs sm:h-44">
+								{house.banner ? (
+									<ExpoImage
+										source={house.banner}
+										style={StyleSheet.absoluteFill}
+										contentFit="cover"
+									/>
+								) : null}
+								<LinearGradient
+									colors={[
+										"rgba(0,0,0,0.28)",
+										"rgba(0,0,0,0.08)",
+										"rgba(0,0,0,0.78)",
+										"rgba(0,0,0,0.94)",
+									]}
+									locations={[0, 0.35, 0.72, 1]}
+									style={StyleSheet.absoluteFill}
+									pointerEvents="none"
+								/>
 
-					{/* Spec Strip */}
-					<View className="flex-row border-2 border-border bg-surface">
-						<View className="flex-1 border-r-2 border-border px-3 py-2.5">
-							<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
-								FORMAT
-							</Text>
-							<Text className="mt-0.5 font-bold text-xs tracking-wider text-foreground uppercase">
-								06 QUESTIONS
-							</Text>
-						</View>
-						<View className="flex-1 border-r-2 border-border px-3 py-2.5">
-							<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
-								SELECTION
-							</Text>
-							<Text className="mt-0.5 font-bold text-xs tracking-wider text-foreground uppercase">
-								AUTO-ASSIGNED
-							</Text>
-						</View>
-						<View className="flex-1 px-3 py-2.5">
-							<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
-								POLICY
-							</Text>
-							<Text className="mt-0.5 font-bold text-xs tracking-wider text-foreground uppercase">
-								RETAKABLE
-							</Text>
-						</View>
+								<View className="absolute right-3 bottom-3 left-3">
+									<Text
+										numberOfLines={1}
+										className="font-ndot-caps text-xl leading-none tracking-wide text-white uppercase">
+										{house.name}
+									</Text>
+									<Text
+										numberOfLines={1}
+										className="mt-1 font-mono text-3xs tracking-wider text-white/80 uppercase">
+										{house.tagline}
+									</Text>
+								</View>
+							</View>
+						))}
 					</View>
 				</View>
 

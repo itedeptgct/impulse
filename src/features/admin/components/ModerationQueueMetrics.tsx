@@ -9,6 +9,7 @@ import type {
 	ReportReason,
 } from "@/features/moderation/types";
 import { useResponsiveLayout } from "@/lib/responsive";
+import { useThemeColors } from "@/theme";
 
 export interface ModerationQueueMetricsProps {
 	metrics: ModerationQueueMetricsData;
@@ -43,6 +44,7 @@ export function ModerationQueueMetrics({
 	metrics,
 	isHouseScoped = false,
 }: ModerationQueueMetricsProps) {
+	const colors = useThemeColors();
 	const { showDesktopNav } = useResponsiveLayout();
 	const [expanded, setExpanded] = useState(false);
 
@@ -111,13 +113,13 @@ export function ModerationQueueMetrics({
 						{expanded ? (
 							<ChevronUp
 								size={14}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						) : (
 							<ChevronDown
 								size={14}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						)}

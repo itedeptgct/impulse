@@ -12,6 +12,8 @@ import {
 	useSafeAreaInsets,
 } from "react-native-safe-area-context";
 
+import { useThemeColors } from "@/theme";
+
 import { NeoButton } from "./NeoButton";
 
 function WipNoticeBackdrop({ children }: { children: React.ReactNode }) {
@@ -47,6 +49,7 @@ const triggerHaptic = () => {
 export function WipNoticeDialog({ suppressed = false }: WipNoticeDialogProps) {
 	const [visible, setVisible] = useState(false);
 	const [dontShowAgain, setDontShowAgain] = useState(false);
+	const colors = useThemeColors();
 
 	const appVersion = Constants.expoConfig?.version ?? "1.0.0";
 
@@ -138,10 +141,10 @@ export function WipNoticeDialog({ suppressed = false }: WipNoticeDialogProps) {
 							<View className="flex-row items-center gap-2">
 								<Wrench
 									size={15}
-									color="#000000"
+									color={colors.inkOnAccent}
 									strokeWidth={2.5}
 								/>
-								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								<Text className="font-bold text-xs tracking-wider text-neo-ink uppercase">
 									WORK IN PROGRESS
 								</Text>
 							</View>
@@ -161,7 +164,7 @@ export function WipNoticeDialog({ suppressed = false }: WipNoticeDialogProps) {
 									className="size-7 items-center justify-center border-2 border-border bg-surface active:translate-x-px active:translate-y-px">
 									<X
 										size={14}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.6}
 									/>
 								</Pressable>
@@ -191,7 +194,7 @@ export function WipNoticeDialog({ suppressed = false }: WipNoticeDialogProps) {
 									<View className="size-10 shrink-0 items-center justify-center border-2 border-border bg-primary">
 										<Bug
 											size={18}
-											color="#faf9f5"
+											color={colors.primaryForeground}
 											strokeWidth={2.4}
 										/>
 									</View>
@@ -208,7 +211,7 @@ export function WipNoticeDialog({ suppressed = false }: WipNoticeDialogProps) {
 								</View>
 								<ExternalLink
 									size={16}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.4}
 								/>
 							</Pressable>
@@ -232,7 +235,7 @@ export function WipNoticeDialog({ suppressed = false }: WipNoticeDialogProps) {
 									{dontShowAgain ? (
 										<Check
 											size={13}
-											color="#faf9f5"
+											color={colors.primaryForeground}
 											strokeWidth={3}
 										/>
 									) : null}

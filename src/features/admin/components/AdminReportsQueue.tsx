@@ -11,7 +11,7 @@ import {
 	Users,
 	XCircle,
 } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
 	ActivityIndicator,
 	Platform,
@@ -45,7 +45,9 @@ import {
 	sortReportGroups,
 } from "@/features/moderation/utils/queue";
 import { toast } from "@/lib/toast";
+import { useThemeColors } from "@/theme";
 
+import { useAdminViewMode } from "../hooks/useAdminViewMode";
 import {
 	pruneSelectionIds,
 	selectAllIds,
@@ -131,7 +133,8 @@ function scopeReportsForRole(
 	return list;
 }
 
-export function AdminReportsQueue() {
+export const AdminReportsQueue = memo(function AdminReportsQueue() {
+	const colors = useThemeColors();
 	const profile = useAuthStore((state) => state.profile);
 	const currentUserId = profile?.id ?? null;
 	const userRole = profile?.role;
@@ -139,6 +142,7 @@ export function AdminReportsQueue() {
 
 	const isHouseMod = userRole === "house_mod";
 	const canAssignOthers = userRole === "admin" || userRole === "mod";
+	const { viewMode } = useAdminViewMode();
 
 	const [filters, setFilters] =
 		useState<ModerationQueueFilters>(DEFAULT_FILTERS);
@@ -419,7 +423,11 @@ export function AdminReportsQueue() {
 			{isHouseMod && userGuild ? (
 				<View className="bg-card shadow-neo-xs">
 					<View className="flex-row items-center gap-2 overflow-hidden border-2 border-border bg-neo-yellow/20 p-3">
-						<Shield size={16} color="#000000" strokeWidth={2.4} />
+						<Shield
+							size={16}
+							color={colors.foreground}
+							strokeWidth={2.4}
+						/>
 						<Text className="flex-1 font-bold text-xs text-foreground uppercase">
 							SCOPED TO HOUSE {userGuild.toUpperCase()} DISPATCHES
 							&amp; POSTS
@@ -470,7 +478,7 @@ export function AdminReportsQueue() {
 							startContent={
 								<XCircle
 									size={14}
-									color="#faf9f5"
+									color={colors.primaryForeground}
 									strokeWidth={2.4}
 								/>
 							}
@@ -487,7 +495,7 @@ export function AdminReportsQueue() {
 			{/* Queue List Content */}
 			{reportsQuery.isLoading ? (
 				<View className="items-center justify-center py-12">
-					<ActivityIndicator size="large" color="#000000" />
+					<ActivityIndicator size="large" color={colors.foreground} />
 					<Text className="mt-3 font-mono text-xs text-muted-foreground uppercase">
 						Scanning incident reports...
 					</Text>
@@ -497,7 +505,7 @@ export function AdminReportsQueue() {
 					<View className="items-center gap-3 overflow-hidden border-2 border-destructive bg-card p-6">
 						<AlertTriangle
 							size={30}
-							color="#ff2a00"
+							color={colors.destructive}
 							strokeWidth={2.4}
 						/>
 						<Text className="font-display text-base text-foreground uppercase">
@@ -515,7 +523,7 @@ export function AdminReportsQueue() {
 							startContent={
 								<RefreshCw
 									size={13}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.5}
 								/>
 							}
@@ -528,7 +536,11 @@ export function AdminReportsQueue() {
 				<NeoCard
 					variant="default"
 					className="items-center justify-center p-8 text-center shadow-neo">
-					<ShieldCheck size={36} color="#000000" strokeWidth={2.2} />
+					<ShieldCheck
+						size={36}
+						color={colors.foreground}
+						strokeWidth={2.2}
+					/>
 					<Text className="mt-2 font-display text-base text-foreground uppercase">
 						{hasActiveTriageFilters
 							? "NO MATCHING REPORTS"
@@ -560,7 +572,7 @@ export function AdminReportsQueue() {
 				</NeoCard>
 			) : (
 				<AdminResponsiveGrid>
-					{sortedGroups.map((group) => {
+					{sortedGroups.map((group, idx) => {
 						const isGroupBusy =
 							busyGroupKey === group.key &&
 							(assignMutation.isPending ||
@@ -574,6 +586,8 @@ export function AdminReportsQueue() {
 								isBusy={isGroupBusy}
 								bulkMode={bulkMode && statusFilter === "open"}
 								isSelected={selectedKeySet.has(group.key)}
+								compact={viewMode === "list"}
+								isLast={idx === sortedGroups.length - 1}
 								onToggleSelect={handleToggleSelectGroup}
 								onInspectContext={(target) =>
 									setInspectGroup(target)
@@ -659,7 +673,7 @@ export function AdminReportsQueue() {
 								<View className="flex-row items-center gap-2">
 									<UserMinus
 										size={15}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.4}
 									/>
 									<View>
@@ -686,7 +700,7 @@ export function AdminReportsQueue() {
 							<View className="flex-row items-center gap-1.5">
 								<Users
 									size={13}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.4}
 								/>
 								<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
@@ -698,7 +712,7 @@ export function AdminReportsQueue() {
 								<View className="items-center justify-center py-8">
 									<ActivityIndicator
 										size="small"
-										color="#000000"
+										color={colors.foreground}
 									/>
 									<Text className="mt-2 font-mono text-xs text-muted-foreground uppercase">
 										Loading staff roster...
@@ -818,7 +832,9 @@ export function AdminReportsQueue() {
 														<View className="size-6 items-center justify-center border-2 border-border bg-primary">
 															<Check
 																size={13}
-																color="#faf9f5"
+																color={
+																	colors.primaryForeground
+																}
 																strokeWidth={3}
 															/>
 														</View>
@@ -879,7 +895,7 @@ export function AdminReportsQueue() {
 									<View className="flex-1 flex-row items-center gap-1.5">
 										<Lock
 											size={14}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.5}
 										/>
 										<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -887,7 +903,7 @@ export function AdminReportsQueue() {
 										</Text>
 									</View>
 									<View className="border border-border bg-neo-yellow px-1.5 py-0.5">
-										<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+										<Text className="font-bold text-3xs tracking-wider text-neo-ink uppercase">
 											PRIVATE
 										</Text>
 									</View>
@@ -897,7 +913,7 @@ export function AdminReportsQueue() {
 									value={bulkNote}
 									onChangeText={setBulkNote}
 									placeholder="Add internal audit context for this bulk dismissal (optional)..."
-									placeholderTextColor="rgba(0, 0, 0, 0.45)"
+									placeholderTextColor={colors.placeholder}
 									multiline
 									maxLength={1000}
 									editable={!bulkDismissMutation.isPending}
@@ -937,7 +953,7 @@ export function AdminReportsQueue() {
 							startContent={
 								<XCircle
 									size={15}
-									color="#faf9f5"
+									color={colors.primaryForeground}
 									strokeWidth={2.5}
 								/>
 							}
@@ -950,4 +966,4 @@ export function AdminReportsQueue() {
 			</MobileSheet>
 		</View>
 	);
-}
+});

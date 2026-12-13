@@ -1,15 +1,45 @@
-import type { AccountType, IdVerification, Profile } from "@auth/types";
+import type {
+	AccountType,
+	IdVerification,
+	Profile,
+	VerificationStatus,
+} from "@auth/types";
 
-export type VerificationFilter = "all" | "pending" | "approved" | "rejected";
+import type { GuildId } from "@/features/guilds/types";
+
+export type VerificationFilter =
+	| "all"
+	| "pending"
+	| "approved"
+	| "rejected"
+	| "none";
 export type VerificationAccountTypeFilter = "all" | AccountType;
+export type VerificationHouseFilter = "all" | "none" | GuildId;
+export type VerificationSortBy = "newest" | "oldest";
 export type VerificationIntakeMode = "manual" | "auto_approve" | "auto_reject";
+
 export type AdminPostVisibilityFilter = "all" | "public" | "house";
+export type AdminPostTypeFilter = "all" | "post" | "dispatch" | "event";
+export type AdminPostContentFilter = "all" | "image" | "code" | "edited";
+export type AdminPostDateRangeFilter = "all" | "24h" | "7d" | "30d";
 export type AdminPostSortBy =
 	| "newest"
 	| "oldest"
 	| "most_upvoted"
 	| "most_discussed";
-export type AdminUserStatusFilter = "all" | "restricted";
+
+export type AdminUserStatusFilter = "all" | "active" | "restricted";
+export type AdminUserVerificationFilter =
+	| "all"
+	| "approved"
+	| "pending"
+	| "rejected"
+	| "none";
+export type AdminUserGuildFilter = "all" | "none" | GuildId;
+export type AdminUserAccountTypeFilter = "all" | AccountType;
+export type AdminUserSortBy = "newest" | "oldest" | "karma" | "name";
+
+export type AdminAppealsSortBy = "newest" | "oldest";
 
 export interface PlatformSettings {
 	id: number;
@@ -19,7 +49,8 @@ export interface PlatformSettings {
 	updated_at: string;
 }
 
-export interface AdminVerificationItem extends IdVerification {
+export interface AdminVerificationItem extends Omit<IdVerification, "status"> {
+	status: VerificationStatus | "none";
 	profile?: Profile | null;
 	documentSignedUrl?: string | null;
 }
@@ -38,6 +69,11 @@ export interface AdminStats {
 export interface AdminUserItem extends Profile {
 	restricted_until?: string | null;
 	verification?: IdVerification | null;
+}
+
+export interface AdminUsersPage {
+	items: AdminUserItem[];
+	totalCount: number;
 }
 
 export interface BulkDeleteUsersResult {

@@ -1,5 +1,6 @@
 import type { AccountType, UserRole } from "@auth/types";
 import {
+	keepPreviousData,
 	useInfiniteQuery,
 	useMutation,
 	useQuery,
@@ -36,26 +37,40 @@ import {
 	restrictUserAccount,
 	reviewModerationAppeal,
 	updateUserAccountType,
+	updateUserGuild,
 	updateUserRole,
 	updateVerificationIntakeMode,
 } from "../api";
 import type {
+	AdminAppealsSortBy,
+	AdminPostContentFilter,
+	AdminPostDateRangeFilter,
 	AdminPostSortBy,
+	AdminPostTypeFilter,
 	AdminPostVisibilityFilter,
 	AdminUpdateUserPayload,
+	AdminUserAccountTypeFilter,
+	AdminUserGuildFilter,
+	AdminUserSortBy,
 	AdminUserStatusFilter,
+	AdminUserVerificationFilter,
 	VerificationAccountTypeFilter,
 	VerificationFilter,
+	VerificationHouseFilter,
 	VerificationIntakeMode,
+	VerificationSortBy,
 } from "../types";
 
-const ADMIN_PAGE_SIZE = 25;
+const ADMIN_PAGE_SIZE = 24;
+const ADMIN_USERS_PAGE_SIZE = 24;
 
-export function useAdminStats() {
+export function useAdminStats(enabled = true) {
 	return useQuery({
 		queryKey: ["admin", "stats"],
 		queryFn: fetchAdminStats,
-		refetchInterval: 15000,
+		enabled,
+		refetchInterval: 60_000,
+		refetchIntervalInBackground: false,
 	});
 }
 
@@ -92,6 +107,8 @@ export function useAdminVerifications(
 	limit = 50,
 	offset = 0,
 	accountTypeFilter: VerificationAccountTypeFilter = "all",
+	houseFilter: VerificationHouseFilter = "all",
+	sortBy: VerificationSortBy = "newest",
 ) {
 	return useQuery({
 		queryKey: [
@@ -102,6 +119,8 @@ export function useAdminVerifications(
 			limit,
 			offset,
 			accountTypeFilter,
+			houseFilter,
+			sortBy,
 		],
 		queryFn: () =>
 			fetchAdminVerifications(
@@ -110,8 +129,11 @@ export function useAdminVerifications(
 				limit,
 				offset,
 				accountTypeFilter,
+				houseFilter,
+				sortBy,
 			),
-		refetchInterval: 10000,
+		refetchInterval: 60_000,
+		refetchIntervalInBackground: false,
 	});
 }
 
@@ -119,6 +141,8 @@ export function useInfiniteAdminVerifications(
 	filter: VerificationFilter = "all",
 	search = "",
 	accountTypeFilter: VerificationAccountTypeFilter = "all",
+	houseFilter: VerificationHouseFilter = "all",
+	sortBy: VerificationSortBy = "newest",
 	pageSize = ADMIN_PAGE_SIZE,
 ) {
 	return useInfiniteQuery({
@@ -129,6 +153,8 @@ export function useInfiniteAdminVerifications(
 			filter,
 			search,
 			accountTypeFilter,
+			houseFilter,
+			sortBy,
 			pageSize,
 		],
 		initialPageParam: 0,
@@ -139,19 +165,27 @@ export function useInfiniteAdminVerifications(
 				pageSize,
 				pageParam,
 				accountTypeFilter,
+				houseFilter,
+				sortBy,
 			),
 		getNextPageParam: (lastPage, allPages) =>
 			lastPage.length < pageSize ? undefined : allPages.length * pageSize,
-		refetchInterval: 10000,
+		placeholderData: keepPreviousData,
+		refetchInterval: 60_000,
+		refetchIntervalInBackground: false,
 	});
 }
 
 export function useAdminUsers(
 	search = "",
-	roleFilter?: string,
+	roleFilter = "all",
 	limit = 50,
 	offset = 0,
 	statusFilter: AdminUserStatusFilter = "all",
+	verificationFilter: AdminUserVerificationFilter = "all",
+	guildFilter: AdminUserGuildFilter = "all",
+	accountTypeFilter: AdminUserAccountTypeFilter = "all",
+	sortBy: AdminUserSortBy = "newest",
 ) {
 	return useQuery({
 		queryKey: [
@@ -162,18 +196,49 @@ export function useAdminUsers(
 			limit,
 			offset,
 			statusFilter,
+			verificationFilter,
+			guildFilter,
+			accountTypeFilter,
+			sortBy,
 		],
 		queryFn: () =>
-			fetchAdminUsers(search, roleFilter, limit, offset, statusFilter),
+			fetchAdminUsers({
+				search,
+				roleFilter,
+				limit,
+				offset,
+				statusFilter,
+				verificationFilter,
+				guildFilter,
+				accountTypeFilter,
+				sortBy,
+			}),
 	});
 }
 
 export function useInfiniteAdminUsers(
-	search = "",
-	roleFilter?: string,
-	statusFilter: AdminUserStatusFilter = "all",
-	pageSize = ADMIN_PAGE_SIZE,
+	params: {
+		search?: string;
+		roleFilter?: string;
+		statusFilter?: AdminUserStatusFilter;
+		verificationFilter?: AdminUserVerificationFilter;
+		guildFilter?: AdminUserGuildFilter;
+		accountTypeFilter?: AdminUserAccountTypeFilter;
+		sortBy?: AdminUserSortBy;
+		pageSize?: number;
+	} = {},
 ) {
+	const {
+		search = "",
+		roleFilter = "all",
+		statusFilter = "all",
+		verificationFilter = "all",
+		guildFilter = "all",
+		accountTypeFilter = "all",
+		sortBy = "newest",
+		pageSize = ADMIN_USERS_PAGE_SIZE,
+	} = params;
+
 	return useInfiniteQuery({
 		queryKey: [
 			"admin",
@@ -182,19 +247,39 @@ export function useInfiniteAdminUsers(
 			search,
 			roleFilter ?? "all",
 			statusFilter,
+			verificationFilter,
+			guildFilter,
+			accountTypeFilter,
+			sortBy,
 			pageSize,
 		],
 		initialPageParam: 0,
 		queryFn: ({ pageParam }) =>
-			fetchAdminUsers(
+			fetchAdminUsers({
 				search,
 				roleFilter,
-				pageSize,
-				pageParam,
+				limit: pageSize,
+				offset: pageParam,
 				statusFilter,
-			),
-		getNextPageParam: (lastPage, allPages) =>
-			lastPage.length < pageSize ? undefined : allPages.length * pageSize,
+				verificationFilter,
+				guildFilter,
+				accountTypeFilter,
+				sortBy,
+			}),
+		getNextPageParam: (lastPage, allPages) => {
+			const loadedCount = allPages.reduce(
+				(sum, page) => sum + page.items.length,
+				0,
+			);
+			if (
+				lastPage.items.length === 0 ||
+				loadedCount >= lastPage.totalCount
+			) {
+				return undefined;
+			}
+			return loadedCount;
+		},
+		placeholderData: keepPreviousData,
 	});
 }
 
@@ -312,6 +397,33 @@ export function useUpdateUserRole() {
 	});
 }
 
+export function useUpdateUserGuild() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			userId,
+			guild,
+		}: {
+			userId: string;
+			guild: GuildId | null;
+		}) => updateUserGuild(userId, guild),
+		onSuccess: () => {
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "users"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "verifications"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "posts"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["posts"],
+			});
+		},
+	});
+}
+
 export function useUpdateUserAccountType() {
 	const queryClient = useQueryClient();
 	return useMutation({
@@ -402,6 +514,9 @@ export function useInfiniteAdminPosts(
 		search?: string;
 		visibilityFilter?: AdminPostVisibilityFilter;
 		houseFilter?: GuildId | "all";
+		postTypeFilter?: AdminPostTypeFilter;
+		contentFilter?: AdminPostContentFilter;
+		dateRangeFilter?: AdminPostDateRangeFilter;
 		sortBy?: AdminPostSortBy;
 		callerRole?: string | null;
 		callerGuild?: GuildId | null;
@@ -412,6 +527,9 @@ export function useInfiniteAdminPosts(
 		search = "",
 		visibilityFilter = "all",
 		houseFilter = "all",
+		postTypeFilter = "all",
+		contentFilter = "all",
+		dateRangeFilter = "all",
 		sortBy = "newest",
 		callerRole = null,
 		callerGuild = null,
@@ -426,6 +544,9 @@ export function useInfiniteAdminPosts(
 			search,
 			visibilityFilter,
 			houseFilter,
+			postTypeFilter,
+			contentFilter,
+			dateRangeFilter,
 			sortBy,
 			callerRole,
 			callerGuild,
@@ -437,6 +558,9 @@ export function useInfiniteAdminPosts(
 				search,
 				visibilityFilter,
 				houseFilter,
+				postTypeFilter,
+				contentFilter,
+				dateRangeFilter,
 				sortBy,
 				limit: pageSize,
 				offset: pageParam,
@@ -445,6 +569,7 @@ export function useInfiniteAdminPosts(
 			}),
 		getNextPageParam: (lastPage, allPages) =>
 			lastPage.length < pageSize ? undefined : allPages.length * pageSize,
+		placeholderData: keepPreviousData,
 	});
 }
 
@@ -500,25 +625,46 @@ export function useBulkDeleteAdminPosts() {
 export function useInfiniteAdminAppeals(
 	params: {
 		status?: ModerationAppealStatus | "all";
+		actionFilter?: ModerationAuditActionType | "all";
+		sortBy?: AdminAppealsSortBy;
 		search?: string;
 		pageSize?: number;
 	} = {},
 ) {
-	const { status = "all", search = "", pageSize = ADMIN_PAGE_SIZE } = params;
+	const {
+		status = "all",
+		actionFilter = "all",
+		sortBy = "newest",
+		search = "",
+		pageSize = ADMIN_PAGE_SIZE,
+	} = params;
 
 	return useInfiniteQuery({
-		queryKey: ["admin", "appeals", "infinite", status, search, pageSize],
+		queryKey: [
+			"admin",
+			"appeals",
+			"infinite",
+			status,
+			actionFilter,
+			sortBy,
+			search,
+			pageSize,
+		],
 		initialPageParam: 0,
 		queryFn: ({ pageParam }) =>
 			fetchAdminAppeals({
 				status,
+				actionFilter,
+				sortBy,
 				search,
 				limit: pageSize,
 				offset: pageParam,
 			}),
 		getNextPageParam: (lastPage, allPages) =>
 			lastPage.length < pageSize ? undefined : allPages.length * pageSize,
-		refetchInterval: 15000,
+		placeholderData: keepPreviousData,
+		refetchInterval: 60_000,
+		refetchIntervalInBackground: false,
 	});
 }
 
@@ -527,7 +673,8 @@ export function usePendingAppealsCount(enabled = true) {
 		queryKey: ["admin", "appeals", "pending-count"],
 		queryFn: fetchPendingAppealsCount,
 		enabled,
-		refetchInterval: 15000,
+		refetchInterval: 60_000,
+		refetchIntervalInBackground: false,
 	});
 }
 
@@ -598,6 +745,7 @@ export function useInfiniteAdminAuditLog(
 			}),
 		getNextPageParam: (lastPage, allPages) =>
 			lastPage.length < pageSize ? undefined : allPages.length * pageSize,
+		placeholderData: keepPreviousData,
 	});
 }
 

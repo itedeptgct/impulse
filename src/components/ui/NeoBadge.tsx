@@ -65,10 +65,10 @@ const variantTextClasses: Record<NeoBadgeVariant, string> = {
 	accent: "text-accent-foreground",
 	outline: "text-foreground",
 	destructive: "text-destructive-solid-foreground",
-	warning: "text-foreground",
-	green: "text-foreground",
-	magenta: "text-primary-foreground",
-	cyan: "text-foreground",
+	warning: "text-neo-ink",
+	green: "text-neo-ink",
+	magenta: "text-white",
+	cyan: "text-neo-ink",
 };
 
 const sizeContainerClasses: Record<NeoBadgeSize, string> = {

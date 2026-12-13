@@ -38,11 +38,13 @@ export interface WebhookPayload {
 export interface ExpoPushMessage {
 	to: string;
 	title: string;
+	subtitle?: string;
 	body: string;
 	sound: "default";
 	priority: "high";
 	ttl: number;
 	channelId: string;
+	categoryId?: string;
 	data: {
 		notificationId: string;
 		type: string;
@@ -51,6 +53,249 @@ export interface ExpoPushMessage {
 		conversationId: string | null;
 		username: string | null;
 	};
+}
+
+function getDataString(
+	data: Record<string, unknown> | null | undefined,
+	key: string,
+): string | null {
+	if (!data || typeof data !== "object") return null;
+	const value = data[key];
+	if (typeof value !== "string") return null;
+	const trimmed = value.trim();
+	return trimmed.length > 0 ? trimmed : null;
+}
+
+function getDataNumber(
+	data: Record<string, unknown> | null | undefined,
+	key: string,
+): number {
+	if (!data || typeof data !== "object") return 0;
+	const value = data[key];
+	return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+export function cleanPushText(raw: unknown): string {
+	if (typeof raw !== "string") return "";
+	return raw
+		.replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+		.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+		.replace(/`{1,3}([^`]+)`{1,3}/g, "$1")
+		.replace(/[*_~]{1,2}([^*_~]+)[*_~]{1,2}/g, "$1")
+		.replace(/^#{1,6}\s+/gm, "")
+		.replace(/^>\s+/gm, "")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+export function truncateWords(text: string, maxLength: number): string {
+	if (text.length <= maxLength) return text;
+	const slice = text.slice(0, Math.max(1, maxLength - 1));
+	const lastSpace = slice.lastIndexOf(" ");
+	const cut =
+		lastSpace >= Math.floor(maxLength * 0.55)
+			? slice.slice(0, lastSpace)
+			: slice;
+	return `${cut.trimEnd()}\u2026`;
+}
+
+function formatGuildLabel(guild: string | null): string {
+	switch (guild) {
+		case "octagram":
+			return "OCTAGRAM";
+		case "chameleon":
+			return "CHAMELEON";
+		case "blue_jays":
+			return "BLUE JAYS";
+		default:
+			return "IMPULSE";
+	}
+}
+
+export interface FormattedPushContent {
+	title: string;
+	subtitle?: string;
+	body: string;
+	channelId: string;
+	categoryId: string;
+}
+
+export function formatPushNotificationContent(
+	record: NotificationRow,
+): FormattedPushContent {
+	const data = record.data ?? null;
+	const actorUsername = getDataString(data, "actor_username");
+	const actorName =
+		getDataString(data, "actor_name") ??
+		(actorUsername ? `@${actorUsername}` : null) ??
+		"Someone";
+	const postTitle = cleanPushText(getDataString(data, "post_title"));
+	const rawTitle = cleanPushText(record.title);
+	const rawBody = cleanPushText(record.body);
+	const usernameSubtitle =
+		actorUsername && actorName !== `@${actorUsername}`
+			? `@${actorUsername}`
+			: undefined;
+
+	switch (record.type) {
+		case "comment": {
+			const title = postTitle
+				? `${actorName} commented on "${truncateWords(postTitle, 42)}"`
+				: rawTitle || `${actorName} commented on your post`;
+			return {
+				title,
+				subtitle: usernameSubtitle,
+				body: rawBody
+					? truncateWords(rawBody, 160)
+					: "Tap to view the comment.",
+				channelId: "default",
+				categoryId: "comment",
+			};
+		}
+
+		case "reply": {
+			return {
+				title: `${actorName} replied to your comment`,
+				subtitle: postTitle
+					? truncateWords(postTitle, 48)
+					: usernameSubtitle,
+				body: rawBody
+					? truncateWords(rawBody, 160)
+					: "Tap to view the reply.",
+				channelId: "default",
+				categoryId: "reply",
+			};
+		}
+
+		case "mention": {
+			const mentionSource = getDataString(data, "mention_source");
+			const inPost =
+				mentionSource === "post" ||
+				(!mentionSource &&
+					rawTitle.toLowerCase().includes("in a post"));
+			const title = inPost
+				? `${actorName} mentioned you in a post`
+				: `${actorName} mentioned you in a comment`;
+			return {
+				title,
+				subtitle: postTitle
+					? truncateWords(postTitle, 48)
+					: usernameSubtitle,
+				body: rawBody
+					? truncateWords(rawBody, 160)
+					: "Tap to view where you were mentioned.",
+				channelId: "default",
+				categoryId: "mention",
+			};
+		}
+
+		case "message": {
+			const convType = getDataString(data, "conversation_type");
+			const convTitle = cleanPushText(
+				getDataString(data, "conversation_title"),
+			);
+			const mediaCount = getDataNumber(data, "media_count");
+			const attachmentCount = getDataNumber(data, "attachment_count");
+			const hasSharedPost = data?.has_shared_post === true;
+
+			let messagePreview = rawBody;
+			if (!messagePreview) {
+				if (hasSharedPost) {
+					messagePreview = "Shared a post";
+				} else if (mediaCount > 0) {
+					messagePreview =
+						mediaCount === 1
+							? "Sent a photo"
+							: `Sent ${mediaCount} photos`;
+				} else if (attachmentCount > 0) {
+					messagePreview = "Sent an attachment";
+				} else {
+					messagePreview = "Sent a message";
+				}
+			}
+
+			if (convType === "group") {
+				const fallbackTitle = convTitle || rawTitle || "Group Chat";
+				const bodyText =
+					actorName !== "Someone" &&
+					!messagePreview.startsWith(`${actorName}:`)
+						? `${actorName}: ${messagePreview}`
+						: messagePreview;
+				return {
+					title: truncateWords(fallbackTitle, 56),
+					subtitle: actorName !== "Someone" ? actorName : undefined,
+					body: truncateWords(bodyText, 160),
+					channelId: "messages",
+					categoryId: "message",
+				};
+			}
+
+			return {
+				title: truncateWords(
+					actorName !== "Someone"
+						? actorName
+						: rawTitle || "New Message",
+					56,
+				),
+				subtitle: usernameSubtitle,
+				body: truncateWords(messagePreview, 160),
+				channelId: "messages",
+				categoryId: "message",
+			};
+		}
+
+		case "dispatch": {
+			const guildLabel = formatGuildLabel(getDataString(data, "guild"));
+			const strippedRawTitle = rawTitle.replace(
+				/^(?:\[?(?:OCTAGRAM|CHAMELEON|BLUE JAYS|GLOBAL)\s*(?:DISPATCH)?\]?\s*:?\s*)/i,
+				"",
+			);
+			const headline =
+				postTitle || strippedRawTitle || "Official Dispatch";
+			const eventLocation = cleanPushText(
+				getDataString(data, "event_location"),
+			);
+			const baseBody =
+				rawBody ||
+				(headline !== "Official Dispatch"
+					? headline
+					: "New official dispatch posted.");
+			const fullBody =
+				eventLocation && !baseBody.includes(eventLocation)
+					? `${baseBody} · ${eventLocation}`
+					: baseBody;
+
+			return {
+				title: `[${guildLabel}] ${truncateWords(headline, 54)}`,
+				subtitle: "Official Dispatch",
+				body: truncateWords(fullBody, 160),
+				channelId: "dispatches",
+				categoryId: "dispatch",
+			};
+		}
+
+		case "moderation": {
+			return {
+				title: truncateWords(rawTitle || "Moderation Update", 64),
+				subtitle: "Impulse Safety",
+				body: truncateWords(
+					rawBody || "Open the app to review this moderation update.",
+					180,
+				),
+				channelId: "moderation",
+				categoryId: "moderation",
+			};
+		}
+
+		default: {
+			return {
+				title: truncateWords(rawTitle || "Impulse", 64),
+				body: truncateWords(rawBody, 180),
+				channelId: "default",
+				categoryId: record.type,
+			};
+		}
+	}
 }
 
 export interface ExpoPushTicket {
@@ -185,6 +430,24 @@ export async function handleSendPush(
 		return jsonResponse({ skipped: "push_disabled" }, 200);
 	}
 
+	if (record.type === "message" && record.conversation_id) {
+		const { data: participantRow, error: participantError } = await client
+			.from("conversation_participants")
+			.select("is_muted")
+			.eq("conversation_id", record.conversation_id)
+			.eq("user_id", record.recipient_id)
+			.maybeSingle();
+
+		if (participantError) {
+			console.error(
+				"[send-push] Error checking conversation mute state:",
+				participantError,
+			);
+		} else if (participantRow?.is_muted === true) {
+			return jsonResponse({ skipped: "conversation_muted" }, 200);
+		}
+	}
+
 	// 4. Query user_push_tokens for all expo_push_token rows belonging to record.recipient_id
 	const { data: tokenRows, error: tokenError } = await client
 		.from("user_push_tokens")
@@ -209,20 +472,8 @@ export async function handleSendPush(
 	}
 
 	// 5. Build Expo Push messages
-	let actorUsername: string | null = null;
-	if (record.data && typeof record.data === "object") {
-		const rawUsername = record.data.actor_username;
-		if (typeof rawUsername === "string" && rawUsername.length > 0) {
-			actorUsername = rawUsername;
-		}
-	}
-
-	const channelId =
-		record.type === "message"
-			? "messages"
-			: record.type === "dispatch"
-				? "dispatches"
-				: "default";
+	const actorUsername = getDataString(record.data ?? null, "actor_username");
+	const formatted = formatPushNotificationContent(record);
 
 	const pushData = {
 		notificationId: record.id,
@@ -235,12 +486,14 @@ export async function handleSendPush(
 
 	const messages: ExpoPushMessage[] = validTokens.map((token) => ({
 		to: token,
-		title: record.title ?? "Impulse",
-		body: record.body ?? "",
+		title: formatted.title,
+		...(formatted.subtitle ? { subtitle: formatted.subtitle } : {}),
+		body: formatted.body,
 		sound: "default",
 		priority: "high",
 		ttl: 86400,
-		channelId,
+		channelId: formatted.channelId,
+		categoryId: formatted.categoryId,
 		data: pushData,
 	}));
 

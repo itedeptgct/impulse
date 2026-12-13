@@ -1,8 +1,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const BASE_VERSION = "1.0.1";
-const RUNTIME_VERSION = process.env.IMPULSE_RUNTIME_VERSION?.trim() || "1.0";
+const BASE_VERSION = "1.1.0";
+const RUNTIME_VERSION = process.env.IMPULSE_RUNTIME_VERSION?.trim() || "1.1";
 const IS_DEV = process.env.APP_VARIANT === "development";
 const APP_VERSION = process.env.IMPULSE_APP_VERSION?.trim() || BASE_VERSION;
 const ANDROID_PACKAGE = IS_DEV
@@ -113,6 +113,10 @@ module.exports = {
 					image: "./assets/icon.png",
 					imageWidth: 220,
 					resizeMode: "contain",
+					dark: {
+						backgroundColor: "#0A0A0A",
+						image: "./assets/icon.png",
+					},
 				},
 			],
 			[
@@ -124,7 +128,14 @@ module.exports = {
 				},
 			],
 			"expo-sharing",
-			"expo-notifications",
+			[
+				"expo-notifications",
+				{
+					icon: "./assets/notification-icon.png",
+					color: "#FF2A00",
+					defaultChannel: "default",
+				},
+			],
 			"@react-native-community/datetimepicker",
 		],
 		extra: {

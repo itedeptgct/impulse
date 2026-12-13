@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { computeKeyboardOverlap, useKeyboardState } from "@/lib/keyboard";
 import { useResponsiveLayout } from "@/lib/responsive";
+import { useThemeColors } from "@/theme";
 
 import { NeoButton } from "./NeoButton";
 import { useDialogEscapeDismiss } from "./useDialogEscapeDismiss";
@@ -50,6 +51,7 @@ export function MobileAlertSheet({
 	const insets = useSafeAreaInsets();
 	const { isWideViewport, height: windowHeight } = useResponsiveLayout();
 	const keyboard = useKeyboardState(open);
+	const colors = useThemeColors();
 	const isDialog = isWideViewport;
 
 	const defaultActions: AlertAction[] =
@@ -90,20 +92,34 @@ export function MobileAlertSheet({
 				return (
 					<AlertTriangle
 						size={20}
-						color="#000000"
+						color={colors.inkOnAccent}
 						strokeWidth={2.5}
 					/>
 				);
 			case "success":
 				return (
-					<CheckCircle size={20} color="#000000" strokeWidth={2.5} />
+					<CheckCircle
+						size={20}
+						color={colors.inkOnAccent}
+						strokeWidth={2.5}
+					/>
 				);
 			case "info":
-				return <Info size={20} color="#000000" strokeWidth={2.5} />;
+				return (
+					<Info
+						size={20}
+						color={colors.foreground}
+						strokeWidth={2.5}
+					/>
+				);
 			case "error":
 			default:
 				return (
-					<AlertCircle size={20} color="#ff2a00" strokeWidth={2.5} />
+					<AlertCircle
+						size={20}
+						color={colors.destructive}
+						strokeWidth={2.5}
+					/>
 				);
 		}
 	};
@@ -192,7 +208,11 @@ export function MobileAlertSheet({
 									? "opacity-40"
 									: "cursor-pointer hover:bg-secondary active:translate-x-px active:translate-y-px active:shadow-none",
 							)}>
-							<X size={15} color="#000000" strokeWidth={2.6} />
+							<X
+								size={15}
+								color={colors.foreground}
+								strokeWidth={2.6}
+							/>
 						</Pressable>
 					</View>
 

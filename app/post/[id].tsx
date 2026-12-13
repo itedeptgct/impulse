@@ -3,7 +3,6 @@ import { formatRelativeTime } from "@lib/date";
 import * as Haptics from "expo-haptics";
 import { Image as ExpoImage } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
 	ArrowDown,
 	ArrowLeft,
@@ -61,6 +60,7 @@ import {
 import { UserRoleBadge } from "@/features/auth/components/UserRoleBadge";
 import { canManagePost } from "@/features/auth/permissions";
 import { DispatchBannerHeader } from "@/features/dispatch/components/DispatchBannerHeader";
+import { DispatchComposerModal } from "@/features/dispatch/components/DispatchComposerModal";
 import { GuildBadge } from "@/features/guilds/components/GuildBadge";
 import { SharePostModal } from "@/features/messages/components/SharePostModal";
 import { ReportModal } from "@/features/moderation/components/ReportModal";
@@ -100,6 +100,7 @@ import { parseMentionSegments } from "@/features/posts/utils/mentions";
 import { formatHashtag } from "@/features/posts/utils/search-filter";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 const GUILD_META: Record<
 	string,
@@ -115,13 +116,13 @@ const GUILD_META: Record<
 		tag: "CHAMELEON",
 		badge: "RGB",
 		bg: "bg-neo-green",
-		textClass: "text-foreground",
+		textClass: "text-neo-ink",
 	},
 	blue_jays: {
 		tag: "BLUE JAYS",
 		badge: "PRESS",
 		bg: "bg-neo-cyan",
-		textClass: "text-foreground",
+		textClass: "text-neo-ink",
 	},
 };
 
@@ -132,6 +133,7 @@ const triggerHaptic = () => {
 };
 
 export default function PostDetailScreen() {
+	const colors = useThemeColors();
 	const insets = useSafeAreaInsets();
 	const { isWideViewport } = useResponsiveLayout();
 	const params = useLocalSearchParams<{
@@ -538,9 +540,9 @@ export default function PostDetailScreen() {
 		if (accessStatus === "unauthenticated") {
 			return (
 				<View
-					style={{ flex: 1, backgroundColor: "#faf9f5" }}
+					style={{ flex: 1, backgroundColor: colors.background }}
 					className="flex-1 bg-background">
-					<StatusBar style="dark" />
+					<ThemedStatusBar />
 					<View
 						style={{ paddingTop: Math.max(insets.top, 16) + 4 }}
 						className="flex-row items-center justify-between border-b-2 border-border bg-card px-4 pb-3 shadow-neo-sm">
@@ -552,7 +554,7 @@ export default function PostDetailScreen() {
 							className="size-10 items-center justify-center border-2 border-border bg-secondary shadow-neo-sm active:translate-x-px active:translate-y-px">
 							<ArrowLeft
 								size={18}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						</Pressable>
@@ -580,7 +582,7 @@ export default function PostDetailScreen() {
 							<View className="size-14 items-center justify-center border-2 border-border bg-muted">
 								<Lock
 									size={28}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.5}
 								/>
 							</View>
@@ -618,9 +620,9 @@ export default function PostDetailScreen() {
 		if (accessStatus === "restricted") {
 			return (
 				<View
-					style={{ flex: 1, backgroundColor: "#faf9f5" }}
+					style={{ flex: 1, backgroundColor: colors.background }}
 					className="flex-1 bg-background">
-					<StatusBar style="dark" />
+					<ThemedStatusBar />
 					<View
 						style={{ paddingTop: Math.max(insets.top, 16) + 4 }}
 						className="flex-row items-center justify-between border-b-2 border-border bg-card px-4 pb-3 shadow-neo-sm">
@@ -632,7 +634,7 @@ export default function PostDetailScreen() {
 							className="size-10 items-center justify-center border-2 border-border bg-secondary shadow-neo-sm active:translate-x-px active:translate-y-px">
 							<ArrowLeft
 								size={18}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						</Pressable>
@@ -660,7 +662,7 @@ export default function PostDetailScreen() {
 							<View className="size-14 items-center justify-center border-2 border-border bg-muted">
 								<Shield
 									size={28}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.5}
 								/>
 							</View>
@@ -689,9 +691,9 @@ export default function PostDetailScreen() {
 		// accessStatus === "not_found" or other fallback
 		return (
 			<View
-				style={{ flex: 1, backgroundColor: "#faf9f5" }}
+				style={{ flex: 1, backgroundColor: colors.background }}
 				className="flex-1 bg-background">
-				<StatusBar style="dark" />
+				<ThemedStatusBar />
 				<View
 					style={{ paddingTop: Math.max(insets.top, 16) + 4 }}
 					className="flex-row items-center justify-between border-b-2 border-border bg-card px-4 pb-3 shadow-neo-sm">
@@ -703,7 +705,7 @@ export default function PostDetailScreen() {
 						className="size-10 items-center justify-center border-2 border-border bg-secondary shadow-neo-sm active:translate-x-px active:translate-y-px">
 						<ArrowLeft
 							size={18}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.5}
 						/>
 					</Pressable>
@@ -731,7 +733,7 @@ export default function PostDetailScreen() {
 						<View className="size-14 items-center justify-center border-2 border-border bg-muted">
 							<FileQuestion
 								size={28}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						</View>
@@ -791,9 +793,9 @@ export default function PostDetailScreen() {
 
 	return (
 		<KeyboardAvoidingContainer
-			style={{ flex: 1, backgroundColor: "#faf9f5" }}
+			style={{ flex: 1, backgroundColor: colors.background }}
 			className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 
 			{/* Top App Bar */}
 			<View
@@ -808,7 +810,7 @@ export default function PostDetailScreen() {
 						className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
 						<ArrowLeft
 							size={16}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.5}
 						/>
 					</Pressable>
@@ -831,7 +833,7 @@ export default function PostDetailScreen() {
 							className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
 							<MoreHorizontal
 								size={16}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						</Pressable>
@@ -844,7 +846,7 @@ export default function PostDetailScreen() {
 							className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
 							<Share2
 								size={15}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.3}
 							/>
 						</Pressable>
@@ -856,7 +858,7 @@ export default function PostDetailScreen() {
 				<View
 					style={{ flex: 1 }}
 					className="flex-1 items-center justify-center">
-					<ActivityIndicator size="large" color="#000000" />
+					<ActivityIndicator size="large" color={colors.foreground} />
 				</View>
 			) : post ? (
 				<View style={{ flex: 1 }} className="flex-1">
@@ -873,7 +875,7 @@ export default function PostDetailScreen() {
 							<RefreshControl
 								refreshing={isRefreshing}
 								onRefresh={() => void handlePullRefresh()}
-								tintColor="#000000"
+								tintColor={colors.foreground}
 							/>
 						}
 						showsVerticalScrollIndicator={false}
@@ -1077,7 +1079,11 @@ export default function PostDetailScreen() {
 									}`}>
 									<ArrowUp
 										size={16}
-										color="#000000"
+										color={
+											isUpvoted
+												? colors.inkOnAccent
+												: colors.foreground
+										}
 										strokeWidth={isUpvoted ? 3 : 2.3}
 									/>
 								</Pressable>
@@ -1100,7 +1106,9 @@ export default function PostDetailScreen() {
 									<ArrowDown
 										size={16}
 										color={
-											isDownvoted ? "#faf9f5" : "#000000"
+											isDownvoted
+												? colors.primaryForeground
+												: colors.foreground
 										}
 										strokeWidth={isDownvoted ? 3 : 2.3}
 									/>
@@ -1111,7 +1119,7 @@ export default function PostDetailScreen() {
 								<View className="h-11 flex-row items-center gap-1.5 border-l-2 border-border px-3.5">
 									<MessageSquare
 										size={15}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.2}
 									/>
 									<Text className="font-bold text-xs text-foreground tabular-nums">
@@ -1150,8 +1158,16 @@ export default function PostDetailScreen() {
 									}`}>
 									<Bookmark
 										size={15}
-										color="#000000"
-										fill={isBookmarked ? "#000000" : "none"}
+										color={
+											isBookmarked
+												? colors.inkOnAccent
+												: colors.foreground
+										}
+										fill={
+											isBookmarked
+												? colors.inkOnAccent
+												: "none"
+										}
 										strokeWidth={2.2}
 									/>
 								</Pressable>
@@ -1163,7 +1179,7 @@ export default function PostDetailScreen() {
 									className="h-11 w-11 items-center justify-center border-l-2 border-border active:bg-secondary">
 									<Share2
 										size={15}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.2}
 									/>
 								</Pressable>
@@ -1514,7 +1530,9 @@ export default function PostDetailScreen() {
 																		size={
 																			11
 																		}
-																		color="#000000"
+																		color={
+																			colors.foreground
+																		}
 																	/>
 																	<Text className="font-bold text-2xs text-foreground">
 																		@
@@ -1540,7 +1558,9 @@ export default function PostDetailScreen() {
 																		2000
 																	}
 																	placeholder="Edit your comment..."
-																	placeholderTextColor="#71717A"
+																	placeholderTextColor={
+																		colors.placeholder
+																	}
 																	className="min-h-16 font-mono text-xs text-foreground"
 																	textAlignVertical="top"
 																/>
@@ -1580,7 +1600,9 @@ export default function PostDetailScreen() {
 																		{isSavingCommentEdit ? (
 																			<ActivityIndicator
 																				size="small"
-																				color="#FFFFFF"
+																				color={
+																					colors.primaryForeground
+																				}
 																			/>
 																		) : (
 																			<Text className="font-bold text-xs text-primary-foreground uppercase">
@@ -1657,7 +1679,9 @@ export default function PostDetailScreen() {
 																			size={
 																				10
 																			}
-																			color="#000000"
+																			color={
+																				colors.foreground
+																			}
 																		/>
 																		<Text className="font-bold text-3xs text-foreground uppercase">
 																			REPLY
@@ -1681,7 +1705,9 @@ export default function PostDetailScreen() {
 																					size={
 																						10
 																					}
-																					color="#000000"
+																					color={
+																						colors.foreground
+																					}
 																				/>
 																				<Text className="font-bold text-3xs text-foreground uppercase">
 																					EDIT
@@ -1796,7 +1822,7 @@ export default function PostDetailScreen() {
 								<View className="flex-row items-center gap-1.5">
 									<CornerDownRight
 										size={12}
-										color="#000000"
+										color={colors.foreground}
 									/>
 									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
 										Replying to @{replyingTo.username}
@@ -1813,7 +1839,7 @@ export default function PostDetailScreen() {
 									className="p-0.5">
 									<X
 										size={13}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.5}
 									/>
 								</Pressable>
@@ -1859,7 +1885,7 @@ export default function PostDetailScreen() {
 										? "Write a response... (@ to mention)"
 										: "Sign in to write a response..."
 								}
-								placeholderTextColor="rgba(0, 0, 0, 0.4)"
+								placeholderTextColor={colors.placeholder}
 								multiline
 								numberOfLines={1}
 								editable={Boolean(user)}
@@ -1898,12 +1924,16 @@ export default function PostDetailScreen() {
 								{isSubmittingReply ? (
 									<ActivityIndicator
 										size="small"
-										color="#000000"
+										color={colors.foreground}
 									/>
 								) : (
 									<Send
 										size={15}
-										color="#000000"
+										color={
+											!replyText.trim() || !user
+												? colors.foreground
+												: colors.inkOnAccent
+										}
 										strokeWidth={2.5}
 									/>
 								)}
@@ -1930,7 +1960,7 @@ export default function PostDetailScreen() {
 						<View className="size-14 items-center justify-center border-2 border-border bg-muted">
 							<FileQuestion
 								size={28}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						</View>
@@ -1987,7 +2017,7 @@ export default function PostDetailScreen() {
 									startContent={
 										<PenSquare
 											size={15}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.3}
 										/>
 									}
@@ -2006,7 +2036,7 @@ export default function PostDetailScreen() {
 									startContent={
 										<Trash2
 											size={15}
-											color="#faf9f5"
+											color={colors.destructiveForeground}
 											strokeWidth={2.3}
 										/>
 									}
@@ -2026,7 +2056,7 @@ export default function PostDetailScreen() {
 								startContent={
 									<Share2
 										size={15}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.3}
 									/>
 								}
@@ -2060,15 +2090,27 @@ export default function PostDetailScreen() {
 
 					{canManage && (
 						<>
-							<PostComposerModal
-								open={isEditOpen}
-								onOpenChange={setIsEditOpen}
-								editingPost={post}
-								onPostUpdated={(updated) => {
-									setPost(updated);
-									replacePostInFeedCaches(updated);
-								}}
-							/>
+							{post.post_type === "dispatch" ? (
+								<DispatchComposerModal
+									open={isEditOpen}
+									onOpenChange={setIsEditOpen}
+									editingPost={post}
+									onPostUpdated={(updated) => {
+										setPost(updated);
+										replacePostInFeedCaches(updated);
+									}}
+								/>
+							) : (
+								<PostComposerModal
+									open={isEditOpen}
+									onOpenChange={setIsEditOpen}
+									editingPost={post}
+									onPostUpdated={(updated) => {
+										setPost(updated);
+										replacePostInFeedCaches(updated);
+									}}
+								/>
+							)}
 
 							<MobileAlertSheet
 								open={isDeleteOpen}

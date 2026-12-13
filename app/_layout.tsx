@@ -27,7 +27,6 @@ import { useFonts } from "expo-font";
 import * as Linking from "expo-linking";
 import * as Notifications from "expo-notifications";
 import { router, Stack, usePathname } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { AlertTriangle } from "lucide-react-native";
 import { PanelUIProvider } from "panelui-native";
 import { useEffect, useRef } from "react";
@@ -40,7 +39,6 @@ import {
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { Uniwind } from "uniwind";
 
 import { WebAppShell } from "@/components/layout";
 import { MobileAlertSheet, NeoCard } from "@/components/ui";
@@ -59,10 +57,11 @@ import { PostComposerModal } from "@/features/posts/components/PostComposerModal
 import { invalidateFeedCaches } from "@/features/posts/queries";
 import { useComposerStore } from "@/features/posts/store";
 import { useGlobalPresence } from "@/features/presence";
+import { queryClient } from "@/lib/queryClient";
 
 import "@theme/global.css";
 
-import { queryClient } from "@/lib/queryClient";
+import { ThemedStatusBar, useThemeColors, useThemeStore } from "@/theme";
 
 // oxlint-disable-next-line react/only-export-components
 export const unstable_settings = {
@@ -117,6 +116,7 @@ export default function RootLayout() {
 		(state) => state.dismissSessionExpired,
 	);
 	const lastHandledResponseIdRef = useRef<string | null>(null);
+	const themeColors = useThemeColors();
 
 	useGlobalPresence(isApproved);
 
@@ -222,11 +222,7 @@ export default function RootLayout() {
 	});
 
 	useEffect(() => {
-		try {
-			Uniwind.setTheme("light");
-		} catch (error) {
-			console.error("Failed to set theme to light", error);
-		}
+		void useThemeStore.getState().hydrate();
 
 		if (!isSupabaseConfigured) {
 			return;
@@ -260,7 +256,7 @@ export default function RootLayout() {
 	if (!fontsLoaded) {
 		return (
 			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator color="#000000" />
+				<ActivityIndicator color={themeColors.foreground} />
 			</View>
 		);
 	}
@@ -268,7 +264,7 @@ export default function RootLayout() {
 	if (!isSupabaseConfigured) {
 		return (
 			<View className="flex-1 items-center justify-center bg-background px-6">
-				<StatusBar style="dark" />
+				<ThemedStatusBar />
 				<NeoCard className="w-full max-w-md items-center p-6 text-center shadow-neo">
 					<View className="mb-4 border-2 border-border bg-destructive p-3 shadow-neo-sm">
 						<AlertTriangle
@@ -301,8 +297,9 @@ export default function RootLayout() {
 		!isApproved;
 
 	return (
-		<GestureHandlerRootView style={{ flex: 1, backgroundColor: "#faf9f5" }}>
-			<StatusBar style="dark" />
+		<GestureHandlerRootView
+			style={{ flex: 1, backgroundColor: themeColors.background }}>
+			<ThemedStatusBar />
 			<SafeAreaProvider>
 				<QueryClientProvider client={queryClient}>
 					<PanelUIProvider>
@@ -315,7 +312,8 @@ export default function RootLayout() {
 									screenOptions={{
 										headerShown: false,
 										contentStyle: {
-											backgroundColor: "#faf9f5",
+											backgroundColor:
+												themeColors.background,
 										},
 									}}>
 									<Stack.Screen
@@ -369,7 +367,7 @@ export default function RootLayout() {
 								) : (
 									<View className="flex-1 items-center justify-center bg-background">
 										<ActivityIndicator
-											color="#000000"
+											color={themeColors.foreground}
 											size="large"
 										/>
 									</View>

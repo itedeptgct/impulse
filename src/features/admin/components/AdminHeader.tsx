@@ -1,24 +1,32 @@
 import { signOut } from "@auth/api";
 import { useAuthStore } from "@auth/store";
+import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { ArrowLeft, RefreshCw } from "lucide-react-native";
+import { ArrowLeft, LayoutGrid, List, RefreshCw } from "lucide-react-native";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 
 import { MobileAlertSheet, NeoButton } from "@/components/ui";
 import { useResponsiveLayout } from "@/lib/responsive";
+import { useThemeColors } from "@/theme";
+
+import { useAdminViewMode } from "../hooks/useAdminViewMode";
 
 interface AdminHeaderProps {
 	onRefresh?: () => void;
 	isRefreshing?: boolean;
+	showViewToggle?: boolean;
 }
 
 export function AdminHeader({
 	onRefresh,
 	isRefreshing = false,
+	showViewToggle = false,
 }: AdminHeaderProps) {
 	const clearSession = useAuthStore((state) => state.clearSession);
 	const { showDesktopNav } = useResponsiveLayout();
+	const { viewMode, setViewMode } = useAdminViewMode();
+	const colors = useThemeColors();
 
 	const [isSignOutOpen, setIsSignOutOpen] = useState(false);
 	const [isSigningOut, setIsSigningOut] = useState(false);
@@ -51,7 +59,7 @@ export function AdminHeader({
 							accessibilityLabel="Return to Campus Feed">
 							<ArrowLeft
 								size={16}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						</NeoButton>
@@ -72,6 +80,71 @@ export function AdminHeader({
 				</View>
 
 				<View className="flex-row items-center gap-2">
+					{showViewToggle ? (
+						<View
+							accessibilityRole="tablist"
+							className="flex-row border-2 border-border bg-surface shadow-neo-xs">
+							<Pressable
+								accessibilityRole="tab"
+								accessibilityLabel="Grid view"
+								accessibilityState={{
+									selected: viewMode === "grid",
+								}}
+								onPress={() => {
+									if (Platform.OS !== "web") {
+										void Haptics.impactAsync(
+											Haptics.ImpactFeedbackStyle.Light,
+										).catch(() => {});
+									}
+									setViewMode("grid");
+								}}
+								className={`size-8 cursor-pointer items-center justify-center border-r-2 border-border ${
+									viewMode === "grid"
+										? "bg-primary"
+										: "bg-surface active:bg-secondary"
+								}`}>
+								<LayoutGrid
+									size={14}
+									color={
+										viewMode === "grid"
+											? colors.primaryForeground
+											: colors.foreground
+									}
+									strokeWidth={2.4}
+								/>
+							</Pressable>
+							<Pressable
+								accessibilityRole="tab"
+								accessibilityLabel="List view"
+								accessibilityState={{
+									selected: viewMode === "list",
+								}}
+								onPress={() => {
+									if (Platform.OS !== "web") {
+										void Haptics.impactAsync(
+											Haptics.ImpactFeedbackStyle.Light,
+										).catch(() => {});
+									}
+									setViewMode("list");
+								}}
+								className={`size-8 cursor-pointer items-center justify-center ${
+									viewMode === "list"
+										? "bg-primary"
+										: "bg-surface active:bg-secondary"
+								}`}>
+								<List
+									size={14}
+									color={
+										viewMode === "list"
+											? colors.primaryForeground
+											: colors.foreground
+									}
+									strokeWidth={2.4}
+								/>
+							</Pressable>
+						</View>
+					) : null}
+
 					{onRefresh ? (
 						<NeoButton
 							size="sm"
@@ -85,7 +158,9 @@ export function AdminHeader({
 									<RefreshCw
 										size={14}
 										color={
-											isRefreshing ? "#ff2a00" : "#000000"
+											isRefreshing
+												? colors.destructive
+												: colors.foreground
 										}
 										className={
 											isRefreshing ? "animate-spin" : ""
@@ -98,7 +173,11 @@ export function AdminHeader({
 							) : (
 								<RefreshCw
 									size={14}
-									color={isRefreshing ? "#ff2a00" : "#000000"}
+									color={
+										isRefreshing
+											? colors.destructive
+											: colors.foreground
+									}
 									className={
 										isRefreshing ? "animate-spin" : ""
 									}

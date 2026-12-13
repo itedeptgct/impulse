@@ -1,7 +1,6 @@
 import { useAuthStore } from "@auth/store";
 import * as Haptics from "expo-haptics";
 import { router, useFocusEffect } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { useCallback, useRef, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
 
@@ -24,6 +23,7 @@ import type { HouseQuizResult } from "@/features/guilds/quiz";
 import type { GuildId } from "@/features/guilds/types";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
+import { ThemedStatusBar } from "@/theme";
 
 type HouseScreenPhase = "overview" | "quiz" | "reveal";
 
@@ -286,7 +286,7 @@ export default function GuildsScreen() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<MobileTopBar sector="HOUSE" dotColor="#00FF66" />
 
 			<ScrollView

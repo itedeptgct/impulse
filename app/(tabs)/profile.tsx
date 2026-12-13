@@ -12,11 +12,11 @@ import { resubmitVerificationSchema } from "@auth/schemas";
 import { useAuthStore } from "@auth/store";
 import type { AccountType } from "@auth/types";
 import { formatAcademicLabel } from "@auth/utils/academic";
+import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
 	AlertCircle,
 	Bookmark,
@@ -34,7 +34,6 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import {
 	ActivityIndicator,
-	FlatList,
 	Pressable,
 	RefreshControl,
 	Text,
@@ -64,11 +63,13 @@ import type { Post } from "@/features/posts/types";
 import { ActiveDot } from "@/features/presence";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 export default function ProfileScreen() {
 	const params = useLocalSearchParams<{ resubmit?: string }>();
 	const insets = useSafeAreaInsets();
 	const { showDesktopNav } = useResponsiveLayout();
+	const colors = useThemeColors();
 	const queryClient = useQueryClient();
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
@@ -134,7 +135,9 @@ export default function ProfileScreen() {
 				20,
 				0,
 			);
-			setMyPosts(userPostsResult.items);
+			setMyPosts(
+				userPostsResult.items.filter((p) => p.post_type !== "dispatch"),
+			);
 			setHasMorePosts(userPostsResult.hasMore);
 			setNextPostOffset(userPostsResult.nextOffset);
 		} finally {
@@ -167,7 +170,7 @@ export default function ProfileScreen() {
 			setMyPosts((prev) => {
 				const existingIds = new Set(prev.map((p) => p.id));
 				const newUnique = userPostsResult.items.filter(
-					(p) => !existingIds.has(p.id),
+					(p) => p.post_type !== "dispatch" && !existingIds.has(p.id),
 				);
 				return [...prev, ...newUnique];
 			});
@@ -450,14 +453,14 @@ export default function ProfileScreen() {
 	if (!profile) {
 		return (
 			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator color="#000000" size="large" />
+				<ActivityIndicator color={colors.foreground} size="large" />
 			</View>
 		);
 	}
 
 	return (
 		<View className="flex-1 bg-background text-foreground">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 
 			<MobileTopBar
 				sector="PROFILE"
@@ -465,7 +468,7 @@ export default function ProfileScreen() {
 				showBackButton={true}
 			/>
 
-			<FlatList
+			<FlashList
 				data={profileTab === "saved" ? savedPosts : myPosts}
 				keyExtractor={(item) => item.id}
 				renderItem={renderItem}
@@ -530,10 +533,12 @@ export default function ProfileScreen() {
 												<View className="flex-row items-center gap-1 border-2 border-border bg-neo-green px-2 py-0.5">
 													<CheckCircle2
 														size={11}
-														color="#000000"
+														color={
+															colors.inkOnAccent
+														}
 														strokeWidth={2.6}
 													/>
-													<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
+													<Text className="font-bold text-2xs tracking-widest text-neo-ink uppercase">
 														VERIFIED
 													</Text>
 												</View>
@@ -544,10 +549,12 @@ export default function ProfileScreen() {
 												<View className="flex-row items-center gap-1 border-2 border-border bg-neo-yellow px-2 py-0.5">
 													<Clock
 														size={11}
-														color="#000000"
+														color={
+															colors.inkOnAccent
+														}
 														strokeWidth={2.6}
 													/>
-													<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
+													<Text className="font-bold text-2xs tracking-widest text-neo-ink uppercase">
 														PENDING
 													</Text>
 												</View>
@@ -558,10 +565,12 @@ export default function ProfileScreen() {
 												<View className="flex-row items-center gap-1 border-2 border-border bg-destructive px-2 py-0.5">
 													<ShieldAlert
 														size={11}
-														color="#faf9f5"
+														color={
+															colors.destructiveForeground
+														}
 														strokeWidth={2.6}
 													/>
-													<Text className="font-bold text-2xs tracking-widest text-primary-foreground uppercase">
+													<Text className="font-bold text-2xs tracking-widest text-destructive-solid-foreground uppercase">
 														UNVERIFIED
 													</Text>
 												</View>
@@ -596,9 +605,9 @@ export default function ProfileScreen() {
 															height: 72,
 															borderWidth: 2,
 															borderColor:
-																"#000000",
+																colors.border,
 															backgroundColor:
-																"#f4f4f0",
+																colors.card,
 														}}
 														contentFit="cover"
 													/>
@@ -630,7 +639,7 @@ export default function ProfileScreen() {
 												className="mt-2.5 flex-row items-center gap-1.5 border-2 border-border bg-surface px-3 py-1.5 active:bg-secondary">
 												<Settings
 													size={13}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.3}
 												/>
 												<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
@@ -689,7 +698,7 @@ export default function ProfileScreen() {
 											<View className="flex-row items-center gap-1.5">
 												<BookOpen
 													size={12}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.2}
 												/>
 												<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
@@ -700,7 +709,7 @@ export default function ProfileScreen() {
 										<View className="flex-row items-center gap-1.5">
 											<Calendar
 												size={12}
-												color="#4c4546"
+												color={colors.mutedForeground}
 												strokeWidth={2.2}
 											/>
 											<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase">
@@ -751,7 +760,7 @@ export default function ProfileScreen() {
 										className="h-11 flex-1 flex-row items-center justify-center gap-1.5 border-r-2 border-border active:bg-secondary">
 										<PenSquare
 											size={13}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.3}
 										/>
 										<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
@@ -768,7 +777,7 @@ export default function ProfileScreen() {
 										className="h-11 flex-1 flex-row items-center justify-center gap-1.5 active:bg-secondary">
 										<Settings
 											size={13}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.3}
 										/>
 										<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
@@ -785,7 +794,7 @@ export default function ProfileScreen() {
 									<View className="flex-row items-start gap-3">
 										<AlertCircle
 											size={18}
-											color="#ff2a00"
+											color={colors.destructive}
 											strokeWidth={2.4}
 											className="mt-0.5"
 										/>
@@ -858,15 +867,24 @@ export default function ProfileScreen() {
 									}`}>
 									<Bookmark
 										size={12}
-										color="#000000"
+										color={
+											profileTab === "saved"
+												? colors.inkOnAccent
+												: colors.foreground
+										}
 										fill={
 											profileTab === "saved"
-												? "#000000"
+												? colors.inkOnAccent
 												: "none"
 										}
 										strokeWidth={2.4}
 									/>
-									<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
+									<Text
+										className={`font-bold text-2xs tracking-widest uppercase ${
+											profileTab === "saved"
+												? "text-neo-ink"
+												: "text-foreground"
+										}`}>
 										SAVED ({savedPosts.length})
 									</Text>
 								</Pressable>
@@ -878,10 +896,10 @@ export default function ProfileScreen() {
 									className="h-11 flex-row items-center justify-center gap-1.5 bg-neo-green px-3.5 active:opacity-85">
 									<Plus
 										size={14}
-										color="#000000"
+										color={colors.inkOnAccent}
 										strokeWidth={3}
 									/>
-									<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
+									<Text className="font-bold text-2xs tracking-widest text-neo-ink uppercase">
 										POST
 									</Text>
 								</Pressable>
@@ -897,7 +915,7 @@ export default function ProfileScreen() {
 									<>
 										<Bookmark
 											size={26}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.2}
 											className="mb-2.5"
 										/>
@@ -913,7 +931,7 @@ export default function ProfileScreen() {
 									<>
 										<PenSquare
 											size={26}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.2}
 											className="mb-2.5"
 										/>
@@ -944,7 +962,7 @@ export default function ProfileScreen() {
 					<View className="items-center py-4">
 						{isLoadingMorePosts && (
 							<View className="pb-3">
-								<ActivityIndicator color="#000000" />
+								<ActivityIndicator color={colors.foreground} />
 							</View>
 						)}
 						<View className="flex-row items-center justify-center gap-3 pt-2">
@@ -995,7 +1013,7 @@ export default function ProfileScreen() {
 					<RefreshControl
 						refreshing={isRefreshing}
 						onRefresh={onRefresh}
-						tintColor="#000000"
+						tintColor={colors.foreground}
 					/>
 				}
 				showsVerticalScrollIndicator={false}
@@ -1085,8 +1103,8 @@ export default function ProfileScreen() {
 										size={14}
 										color={
 											resubmitAccountType === "student"
-												? "#faf9f5"
-												: "#000000"
+												? colors.primaryForeground
+												: colors.foreground
 										}
 										strokeWidth={2.4}
 									/>
@@ -1118,10 +1136,19 @@ export default function ProfileScreen() {
 									}`}>
 									<GraduationCap
 										size={14}
-										color="#000000"
+										color={
+											resubmitAccountType === "instructor"
+												? colors.inkOnAccent
+												: colors.foreground
+										}
 										strokeWidth={2.4}
 									/>
-									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									<Text
+										className={`font-bold text-xs tracking-wider uppercase ${
+											resubmitAccountType === "instructor"
+												? "text-neo-ink"
+												: "text-foreground"
+										}`}>
 										INSTRUCTOR
 									</Text>
 								</Pressable>
@@ -1208,7 +1235,7 @@ export default function ProfileScreen() {
 									startContent={
 										<UploadCloud
 											size={14}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.2}
 										/>
 									}

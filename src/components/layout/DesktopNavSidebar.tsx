@@ -23,6 +23,7 @@ import { useUnreadNotificationCount } from "@/features/notifications";
 import { useComposerStore } from "@/features/posts/store";
 import { LAYOUT_WIDTHS } from "@/lib/responsive";
 import { emitTabReselect, type TabReselectKey } from "@/lib/tab-events";
+import { useThemeColors } from "@/theme";
 
 interface DesktopNavSidebarProps {
 	compact?: boolean;
@@ -42,6 +43,7 @@ interface NavItem {
 
 export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 	const pathname = usePathname();
+	const colors = useThemeColors();
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
 	const openComposer = useComposerStore((state) => state.openComposer);
@@ -263,7 +265,9 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 									<Icon
 										size={18}
 										color={
-											item.active ? "#FAF9F5" : "#000000"
+											item.active
+												? colors.primaryForeground
+												: colors.foreground
 										}
 										strokeWidth={2.4}
 									/>
@@ -347,9 +351,13 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 							className={`cursor-pointer flex-row items-center justify-center gap-2 border-2 border-border bg-neo-green shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${
 								compact ? "h-12" : "h-11 px-4"
 							}`}>
-							<Plus size={17} color="#000000" strokeWidth={3} />
+							<Plus
+								size={17}
+								color={colors.inkOnAccent}
+								strokeWidth={3}
+							/>
 							{!compact ? (
-								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								<Text className="font-bold text-xs tracking-wider text-neo-ink uppercase">
 									NEW POST
 								</Text>
 							) : null}
@@ -367,17 +375,17 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 							{compact ? (
 								<Radio
 									size={17}
-									color="#000000"
+									color={colors.inkOnAccent}
 									strokeWidth={2.6}
 								/>
 							) : (
 								<>
 									<Plus
 										size={17}
-										color="#000000"
+										color={colors.inkOnAccent}
 										strokeWidth={3}
 									/>
-									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									<Text className="font-bold text-xs tracking-wider text-neo-ink uppercase">
 										NEW DISPATCH
 									</Text>
 								</>
@@ -426,7 +434,7 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 									<Text
 										className={`font-bold text-xs ${
 											isProfileActive
-												? "text-foreground"
+												? "text-neo-ink"
 												: "text-primary-foreground"
 										}`}>
 										{initials}
@@ -448,7 +456,9 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 								<Settings
 									size={16}
 									color={
-										isSettingsActive ? "#FAF9F5" : "#000000"
+										isSettingsActive
+											? colors.primaryForeground
+											: colors.foreground
 									}
 									strokeWidth={2.4}
 								/>
@@ -492,7 +502,7 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 										<Text
 											className={`font-bold text-xs ${
 												isProfileActive
-													? "text-foreground"
+													? "text-neo-ink"
 													: "text-primary-foreground"
 											}`}>
 											{initials}
@@ -539,7 +549,9 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 								<Settings
 									size={15}
 									color={
-										isSettingsActive ? "#FAF9F5" : "#000000"
+										isSettingsActive
+											? colors.primaryForeground
+											: colors.foreground
 									}
 									strokeWidth={2.4}
 								/>

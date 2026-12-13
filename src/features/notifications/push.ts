@@ -104,6 +104,12 @@ export async function registerForPushNotificationsAsync(
 				vibrationPattern: [0, 250, 150, 250],
 				lightColor: "#FFE600",
 			});
+			await Notifications.setNotificationChannelAsync("moderation", {
+				name: "Moderation & Safety",
+				importance: Notifications.AndroidImportance.MAX,
+				vibrationPattern: [0, 300, 150, 300],
+				lightColor: "#FF2A00",
+			});
 		}
 
 		const { status: existingStatus } =

@@ -3,6 +3,8 @@ import { Alert, cn, EmptyState } from "panelui-native";
 import React from "react";
 import { View } from "react-native";
 
+import { useThemeColors } from "@/theme";
+
 import { NeoButton } from "./NeoButton";
 
 export interface NetworkErrorCardProps {
@@ -26,6 +28,7 @@ export function NetworkErrorCard({
 	className = "",
 	compact = false,
 }: NetworkErrorCardProps) {
+	const colors = useThemeColors();
 	const normalizedTitle = title.toUpperCase();
 
 	if (compact) {
@@ -36,7 +39,11 @@ export function NetworkErrorCard({
 					className,
 				)}>
 				<View className="size-8 shrink-0 items-center justify-center border-2 border-border bg-secondary shadow-neo-xs">
-					<WifiOff size={16} color="#000000" strokeWidth={2.5} />
+					<WifiOff
+						size={16}
+						color={colors.foreground}
+						strokeWidth={2.5}
+					/>
 				</View>
 				<Alert.Content className="mr-1 min-w-0 flex-1 gap-0">
 					<Alert.Title
@@ -75,7 +82,11 @@ export function NetworkErrorCard({
 			<EmptyState.Header className="gap-0">
 				<EmptyState.Media className="mb-3.5">
 					<View className="size-12 items-center justify-center border-2 border-border bg-secondary shadow-neo-xs">
-						<WifiOff size={22} color="#000000" strokeWidth={2.5} />
+						<WifiOff
+							size={22}
+							color={colors.foreground}
+							strokeWidth={2.5}
+						/>
 					</View>
 				</EmptyState.Media>
 				<EmptyState.Title className="mb-2 text-center font-display text-base tracking-tight text-foreground uppercase">

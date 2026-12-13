@@ -22,12 +22,13 @@ import { useMemo, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
 import { GuildBadge } from "@/features/guilds/components/GuildBadge";
-import type {
+import {
 	GroupedModerationReport,
 	ModerationActionType,
 	ReportReason,
 	ReportStatus,
 } from "@/features/moderation/types";
+import { useThemeColors } from "@/theme";
 
 export interface GroupedReportCardProps {
 	group: GroupedModerationReport;
@@ -36,6 +37,8 @@ export interface GroupedReportCardProps {
 	isBusy?: boolean;
 	bulkMode?: boolean;
 	isSelected?: boolean;
+	compact?: boolean;
+	isLast?: boolean;
 	onToggleSelect?: (group: GroupedModerationReport) => void;
 	onInspectContext: (group: GroupedModerationReport) => void;
 	onOpenDecision: (group: GroupedModerationReport) => void;
@@ -56,22 +59,22 @@ const REASON_META: Record<
 	spam: {
 		label: "SPAM",
 		containerClass: "bg-neo-yellow",
-		textClass: "text-foreground",
+		textClass: "text-neo-ink",
 	},
 	harassment: {
 		label: "HARASSMENT",
 		containerClass: "bg-destructive",
-		textClass: "text-primary-foreground",
+		textClass: "text-destructive-solid-foreground",
 	},
 	misinformation: {
 		label: "MISINFO",
 		containerClass: "bg-neo-magenta",
-		textClass: "text-primary-foreground",
+		textClass: "text-white",
 	},
 	inappropriate: {
 		label: "INAPPROPRIATE",
 		containerClass: "bg-destructive",
-		textClass: "text-primary-foreground",
+		textClass: "text-destructive-solid-foreground",
 	},
 	other: {
 		label: "OTHER",
@@ -87,12 +90,12 @@ const STATUS_META: Record<
 	open: {
 		label: "OPEN",
 		containerClass: "bg-neo-yellow",
-		textClass: "text-foreground",
+		textClass: "text-neo-ink",
 	},
 	resolved: {
 		label: "RESOLVED",
 		containerClass: "bg-neo-green",
-		textClass: "text-foreground",
+		textClass: "text-neo-ink",
 	},
 	dismissed: {
 		label: "DISMISSED",
@@ -113,22 +116,22 @@ const ACTION_META: Record<
 	warn: {
 		label: "WARNED",
 		containerClass: "bg-neo-yellow",
-		textClass: "text-foreground",
+		textClass: "text-neo-ink",
 	},
 	restrict_24h: {
 		label: "RESTRICTED 24H",
 		containerClass: "bg-neo-magenta",
-		textClass: "text-primary-foreground",
+		textClass: "text-white",
 	},
 	restrict_7d: {
 		label: "RESTRICTED 7D",
 		containerClass: "bg-destructive",
-		textClass: "text-primary-foreground",
+		textClass: "text-destructive-solid-foreground",
 	},
 	remove_content: {
 		label: "PURGED",
 		containerClass: "bg-destructive",
-		textClass: "text-primary-foreground",
+		textClass: "text-destructive-solid-foreground",
 	},
 };
 
@@ -143,12 +146,15 @@ export function GroupedReportCard({
 	isBusy = false,
 	bulkMode = false,
 	isSelected = false,
+	compact = false,
+	isLast = false,
 	onToggleSelect,
 	onInspectContext,
 	onOpenDecision,
 	onClaimToggle,
 	onAssignOther,
 }: GroupedReportCardProps) {
+	const colors = useThemeColors();
 	const [showAllReports, setShowAllReports] = useState(false);
 	const [nowMs] = useState(() => Date.now());
 
@@ -194,10 +200,134 @@ export function GroupedReportCard({
 			: {
 					label: "RESOLVED",
 					containerClass: "bg-neo-green",
-					textClass: "text-foreground",
+					textClass: "text-neo-ink",
 				};
 
 	const handlerUsername = group.resolver?.username || "moderator";
+
+	if (compact) {
+		const primaryReasonMeta = REASON_META[uniqueReasons[0] ?? "other"];
+		return (
+			<View
+				className={`gap-2 px-4 py-3 ${
+					bulkMode && isOpen && isSelected
+						? "bg-neo-yellow/25"
+						: "bg-card"
+				} ${isLast ? "" : "border-b-2 border-border"}`}>
+				<View className="flex-row items-center justify-between gap-2">
+					<View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
+						{bulkMode && isOpen ? (
+							<Pressable
+								onPress={() => {
+									triggerHaptic();
+									onToggleSelect?.(group);
+								}}
+								disabled={!onToggleSelect || isBusy}
+								hitSlop={8}
+								accessibilityRole="checkbox"
+								accessibilityState={{ checked: isSelected }}
+								className="mr-0.5 items-center justify-center active:opacity-75">
+								{isSelected ? (
+									<CheckSquare
+										size={18}
+										color={colors.foreground}
+										strokeWidth={2.5}
+									/>
+								) : (
+									<Square
+										size={18}
+										color={colors.foreground}
+										strokeWidth={2.5}
+									/>
+								)}
+							</Pressable>
+						) : null}
+
+						<View
+							className={`border border-border px-1.5 py-0.5 ${
+								isPost ? "bg-primary" : "bg-neo-magenta"
+							}`}>
+							<Text
+								className={`font-bold text-3xs tracking-wider uppercase ${
+									isPost
+										? "text-primary-foreground"
+										: "text-white"
+								}`}>
+								{isPost ? "POST" : "COMMENT"}
+							</Text>
+						</View>
+
+						<View
+							className={`border border-border px-1.5 py-0.5 ${primaryReasonMeta.containerClass}`}>
+							<Text
+								className={`font-bold text-3xs tracking-wider uppercase ${primaryReasonMeta.textClass}`}>
+								{primaryReasonMeta.label}
+							</Text>
+						</View>
+
+						<View
+							className={`border border-border px-1.5 py-0.5 ${statusMeta.containerClass}`}>
+							<Text
+								className={`font-bold text-3xs tracking-wider uppercase ${statusMeta.textClass}`}>
+								{statusMeta.label}
+							</Text>
+						</View>
+
+						{group.guild ? (
+							<GuildBadge guildId={group.guild} size="sm" />
+						) : null}
+
+						<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
+							{group.count}{" "}
+							{group.count === 1 ? "report" : "reports"} · @
+							{authorUsername}
+						</Text>
+					</View>
+
+					<Text className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
+						{formatRelativeTime(group.latest_created_at)}
+					</Text>
+				</View>
+
+				<View className="flex-row items-center justify-between gap-3">
+					<Text
+						numberOfLines={1}
+						className="min-w-0 flex-1 font-mono text-xs text-foreground">
+						{group.target_snippet?.trim() ||
+							primaryReport?.details?.trim() ||
+							`Target ID ${group.target_id.slice(0, 8)}`}
+					</Text>
+
+					{isOpen && !bulkMode ? (
+						<View className="flex-row items-center gap-1.5">
+							<Pressable
+								onPress={() => {
+									triggerHaptic();
+									onInspectContext(group);
+								}}
+								disabled={isBusy}
+								className="border-2 border-border bg-surface px-2.5 py-1 active:bg-secondary">
+								<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+									INSPECT
+								</Text>
+							</Pressable>
+							<Pressable
+								onPress={() => {
+									triggerHaptic();
+									onOpenDecision(group);
+								}}
+								disabled={isBusy}
+								className="border-2 border-border bg-neo-yellow px-2.5 py-1 active:opacity-80">
+								<Text className="font-bold text-2xs tracking-wider text-neo-ink uppercase">
+									ACTION
+								</Text>
+							</Pressable>
+						</View>
+					) : null}
+				</View>
+			</View>
+		);
+	}
 
 	return (
 		<View className="bg-card shadow-neo">
@@ -229,13 +359,13 @@ export function GroupedReportCard({
 								{isSelected ? (
 									<CheckSquare
 										size={18}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.5}
 									/>
 								) : (
 									<Square
 										size={18}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.5}
 									/>
 								)}
@@ -250,17 +380,22 @@ export function GroupedReportCard({
 							{isPost ? (
 								<FileText
 									size={10}
-									color="#faf9f5"
+									color={colors.primaryForeground}
 									strokeWidth={2.5}
 								/>
 							) : (
 								<MessageSquare
 									size={10}
-									color="#faf9f5"
+									color="#ffffff"
 									strokeWidth={2.5}
 								/>
 							)}
-							<Text className="font-bold text-3xs tracking-wider text-primary-foreground uppercase">
+							<Text
+								className={`font-bold text-3xs tracking-wider uppercase ${
+									isPost
+										? "text-primary-foreground"
+										: "text-white"
+								}`}>
 								{isPost ? "POST" : "COMMENT"}
 							</Text>
 						</View>
@@ -268,7 +403,7 @@ export function GroupedReportCard({
 						{/* Duplicate Count Badge */}
 						{group.count > 1 ? (
 							<View className="border border-border bg-neo-cyan px-1.5 py-0.5">
-								<Text className="font-bold text-3xs tracking-wider text-foreground uppercase tabular-nums">
+								<Text className="font-bold text-3xs tracking-wider text-neo-ink uppercase tabular-nums">
 									{group.count} REPORTS
 								</Text>
 							</View>
@@ -318,14 +453,16 @@ export function GroupedReportCard({
 								<UserCheck
 									size={14}
 									color={
-										isClaimedByMe ? "#008033" : "#000000"
+										isClaimedByMe
+											? colors.greenDark
+											: colors.foreground
 									}
 									strokeWidth={2.4}
 								/>
 							) : (
 								<User
 									size={14}
-									color="#4c4546"
+									color={colors.mutedForeground}
 									strokeWidth={2.2}
 								/>
 							)}
@@ -363,7 +500,12 @@ export function GroupedReportCard({
 								className={`border-2 border-border px-2.5 py-1 shadow-neo-xs ${
 									isClaimedByMe ? "bg-card" : "bg-neo-green"
 								} ${isBusy ? "opacity-50" : "active:opacity-75"}`}>
-								<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+								<Text
+									className={`font-bold text-3xs tracking-wider uppercase ${
+										isClaimedByMe
+											? "text-foreground"
+											: "text-neo-ink"
+									}`}>
 									{isClaimedByMe ? "UNCLAIM" : "CLAIM"}
 								</Text>
 							</Pressable>
@@ -384,7 +526,7 @@ export function GroupedReportCard({
 									}`}>
 									<UserPlus
 										size={11}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.5}
 									/>
 									<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
@@ -409,7 +551,7 @@ export function GroupedReportCard({
 								</Text>
 								{isAuthorRestricted ? (
 									<View className="border border-border bg-destructive px-1.5 py-0.5">
-										<Text className="font-bold text-3xs tracking-wider text-primary-foreground uppercase">
+										<Text className="font-bold text-3xs tracking-wider text-destructive-solid-foreground uppercase">
 											RESTRICTED
 										</Text>
 									</View>
@@ -444,7 +586,7 @@ export function GroupedReportCard({
 								}`}>
 								<Eye
 									size={12}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.5}
 								/>
 								<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
@@ -470,7 +612,7 @@ export function GroupedReportCard({
 									</Text>
 									<ArrowUpRight
 										size={12}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.5}
 									/>
 								</Pressable>
@@ -486,7 +628,7 @@ export function GroupedReportCard({
 									<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
 										<Flag
 											size={12}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.2}
 										/>
 										<Text
@@ -545,13 +687,13 @@ export function GroupedReportCard({
 									{showAllReports ? (
 										<ChevronUp
 											size={14}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.5}
 										/>
 									) : (
 										<ChevronDown
 											size={14}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.5}
 										/>
 									)}
@@ -570,7 +712,9 @@ export function GroupedReportCard({
 														<View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
 															<Flag
 																size={11}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.2
 																}
@@ -636,7 +780,7 @@ export function GroupedReportCard({
 								<View className="flex-row items-center gap-1">
 									<CheckCircle
 										size={12}
-										color="#008033"
+										color={colors.greenDark}
 										strokeWidth={2.4}
 									/>
 									<Text className="font-mono text-2xs text-muted-foreground">
@@ -660,7 +804,7 @@ export function GroupedReportCard({
 								<View className="flex-row items-center gap-1">
 									<Shield
 										size={11}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.4}
 									/>
 									<Text className="font-bold text-3xs tracking-wider text-muted-foreground uppercase">
@@ -689,7 +833,11 @@ export function GroupedReportCard({
 							className={`flex-1 flex-row items-center justify-center gap-1.5 border-r-2 border-border px-3 py-3 ${
 								isBusy ? "opacity-50" : "active:bg-secondary"
 							}`}>
-							<Eye size={14} color="#000000" strokeWidth={2.4} />
+							<Eye
+								size={14}
+								color={colors.foreground}
+								strokeWidth={2.4}
+							/>
 							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
 								INSPECT
 							</Text>
@@ -708,10 +856,10 @@ export function GroupedReportCard({
 							}`}>
 							<ShieldAlert
 								size={14}
-								color="#000000"
+								color={colors.inkOnAccent}
 								strokeWidth={2.4}
 							/>
-							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+							<Text className="font-bold text-xs tracking-wider text-neo-ink uppercase">
 								TAKE ACTION
 							</Text>
 						</Pressable>

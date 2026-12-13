@@ -9,14 +9,15 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { Redirect, router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
 	ArrowUpRight,
 	CheckCircle2,
 	Code2,
 	Compass,
+	Download,
 	FileText,
 	LogOut,
+	Monitor,
 	Moon,
 	Settings,
 	ShieldCheck,
@@ -36,7 +37,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MobileAlertSheet, MobileTopBar, NeoButton } from "@/components/ui";
 import { useOnboardingStore } from "@/features/onboarding/store";
+import {
+	GitHubReleaseBanner,
+	useGitHubReleaseUpdate,
+} from "@/features/updates";
 import { toast } from "@/lib/toast";
+import {
+	ThemedStatusBar,
+	type ThemePreference,
+	useThemeColors,
+	useThemeStore,
+} from "@/theme";
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -68,6 +79,10 @@ export default function SettingsScreen() {
 
 	const [isAccountSettingsOpen, setIsAccountSettingsOpen] = useState(false);
 	const [isUpdatingPresence, setIsUpdatingPresence] = useState(false);
+	const releaseUpdate = useGitHubReleaseUpdate(false);
+	const colors = useThemeColors();
+	const themePreference = useThemeStore((state) => state.preference);
+	const setThemePreference = useThemeStore((state) => state.setPreference);
 
 	const [isSignOutDialogOpen, setIsSignOutDialogOpen] = useState(false);
 	const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -83,7 +98,7 @@ export default function SettingsScreen() {
 	if (accessState === "loading") {
 		return (
 			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator color="#000000" size="large" />
+				<ActivityIndicator color={colors.foreground} size="large" />
 			</View>
 		);
 	}
@@ -103,7 +118,7 @@ export default function SettingsScreen() {
 	if (!profile) {
 		return (
 			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator color="#000000" size="large" />
+				<ActivityIndicator color={colors.foreground} size="large" />
 			</View>
 		);
 	}
@@ -160,7 +175,7 @@ export default function SettingsScreen() {
 
 	return (
 		<View className="flex-1 bg-background text-foreground">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<MobileTopBar
 				sector="SETTINGS"
 				dotColor="#00FF66"
@@ -205,7 +220,7 @@ export default function SettingsScreen() {
 							<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-card">
 								<Settings
 									size={16}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.3}
 								/>
 							</View>
@@ -220,7 +235,7 @@ export default function SettingsScreen() {
 						</View>
 						<ArrowUpRight
 							size={16}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.4}
 						/>
 					</Pressable>
@@ -257,7 +272,7 @@ export default function SettingsScreen() {
 							</View>
 							<ArrowUpRight
 								size={16}
-								color="#faf9f5"
+								color={colors.primaryForeground}
 								strokeWidth={2.4}
 							/>
 						</Pressable>
@@ -268,7 +283,7 @@ export default function SettingsScreen() {
 							<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-card">
 								<CheckCircle2
 									size={16}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.3}
 								/>
 							</View>
@@ -304,7 +319,7 @@ export default function SettingsScreen() {
 										? "bg-neo-green"
 										: "bg-neo-yellow"
 								}`}>
-								<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+								<Text className="font-bold text-3xs tracking-wider text-neo-ink uppercase">
 									{verificationStatus.toUpperCase()}
 								</Text>
 							</View>
@@ -339,7 +354,7 @@ export default function SettingsScreen() {
 						</View>
 						<ArrowUpRight
 							size={16}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.4}
 						/>
 					</Pressable>
@@ -364,10 +379,10 @@ export default function SettingsScreen() {
 							value={profile.show_active_status ?? true}
 							disabled={isUpdatingPresence}
 							trackColor={{
-								false: "#d4d4d8",
-								true: "#00ff66",
+								false: colors.switchTrackOff,
+								true: colors.green,
 							}}
-							thumbColor="#000000"
+							thumbColor={colors.switchThumb}
 							accessibilityLabel="Show Active Status"
 							onValueChange={async (nextValue) => {
 								if (!user?.id || isUpdatingPresence) return;
@@ -394,45 +409,72 @@ export default function SettingsScreen() {
 				<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
 					APPEARANCE
 				</Text>
-				{/* shortcut: dark mode option is a non-interactive stub, wire to theme store once dark palette tokens are implemented */}
 				<View className="mb-6 border-2 border-border bg-surface p-3.5 shadow-neo-xs">
 					<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
 						THEME
 					</Text>
 					<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
-						Dark mode is in the works and coming soon.
+						Switch between light paper, Nexus dark, or match your
+						device appearance.
 					</Text>
 
 					<View className="mt-3 flex-row items-stretch border-2 border-border bg-surface">
-						<View
-							accessibilityRole="radio"
-							accessibilityState={{ checked: true }}
-							accessibilityLabel="Light theme, currently active"
-							className="min-h-12 flex-1 flex-row items-center justify-center gap-2 border-r-2 border-border bg-primary px-3 py-2.5">
-							<Sun size={15} color="#faf9f5" strokeWidth={2.4} />
-							<Text className="font-bold text-xs tracking-wider text-primary-foreground uppercase">
-								LIGHT
-							</Text>
-						</View>
-
-						<View
-							accessibilityRole="radio"
-							accessibilityState={{
-								checked: false,
-								disabled: true,
-							}}
-							accessibilityLabel="Dark theme, coming soon"
-							className="min-h-12 flex-1 flex-row items-center justify-center gap-2 bg-secondary px-3 py-2.5 opacity-80">
-							<Moon size={15} color="#4c4546" strokeWidth={2.4} />
-							<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
-								DARK
-							</Text>
-							<View className="border border-border bg-neo-yellow px-1.5 py-0.5">
-								<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
-									SOON
-								</Text>
-							</View>
-						</View>
+						{(
+							[
+								{ key: "light", label: "LIGHT", Icon: Sun },
+								{ key: "dark", label: "DARK", Icon: Moon },
+								{
+									key: "system",
+									label: "SYSTEM",
+									Icon: Monitor,
+								},
+							] as const satisfies readonly {
+								key: ThemePreference;
+								label: string;
+								Icon: typeof Sun;
+							}[]
+						).map((option, idx, arr) => {
+							const isActive = themePreference === option.key;
+							const Icon = option.Icon;
+							return (
+								<Pressable
+									key={option.key}
+									accessibilityRole="radio"
+									accessibilityState={{ checked: isActive }}
+									accessibilityLabel={`${option.label} theme`}
+									onPress={() => {
+										triggerHaptic();
+										setThemePreference(option.key);
+									}}
+									className={`min-h-12 flex-1 cursor-pointer flex-row items-center justify-center gap-2 px-3 py-2.5 ${
+										idx < arr.length - 1
+											? "border-r-2 border-border"
+											: ""
+									} ${
+										isActive
+											? "bg-primary"
+											: "bg-surface hover:bg-secondary/60 active:bg-secondary"
+									}`}>
+									<Icon
+										size={15}
+										color={
+											isActive
+												? colors.primaryForeground
+												: colors.foreground
+										}
+										strokeWidth={2.4}
+									/>
+									<Text
+										className={`font-bold text-xs tracking-wider uppercase ${
+											isActive
+												? "text-primary-foreground"
+												: "text-foreground"
+										}`}>
+										{option.label}
+									</Text>
+								</Pressable>
+							);
+						})}
 					</View>
 				</View>
 
@@ -440,6 +482,10 @@ export default function SettingsScreen() {
 					ABOUT &amp; LEGAL
 				</Text>
 				<View className="mb-6 border-2 border-border bg-surface shadow-neo-xs">
+					<GitHubReleaseBanner
+						releaseState={releaseUpdate}
+						className="border-b-2 border-border bg-background p-2.5"
+					/>
 					<Pressable
 						accessibilityRole="button"
 						accessibilityLabel="Terms of Service"
@@ -451,7 +497,7 @@ export default function SettingsScreen() {
 						<View className="flex-row items-center gap-3">
 							<FileText
 								size={16}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.3}
 							/>
 							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -460,7 +506,7 @@ export default function SettingsScreen() {
 						</View>
 						<ArrowUpRight
 							size={15}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.4}
 						/>
 					</Pressable>
@@ -476,7 +522,7 @@ export default function SettingsScreen() {
 						<View className="flex-row items-center gap-3">
 							<ShieldCheck
 								size={16}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.3}
 							/>
 							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -485,9 +531,81 @@ export default function SettingsScreen() {
 						</View>
 						<ArrowUpRight
 							size={15}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.4}
 						/>
+					</Pressable>
+
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Check for app updates"
+						disabled={releaseUpdate.isChecking}
+						onPress={() => {
+							triggerHaptic();
+							void (async () => {
+								const status =
+									await releaseUpdate.checkNow(true);
+								if (status === "up_to_date") {
+									toast.success(
+										releaseUpdate.buildInfo.channel ===
+											"nightly"
+											? "You are on the latest Nightly build."
+											: "You are on the latest Impulse release.",
+										"Up to date",
+									);
+								} else if (status === "development") {
+									toast.info(
+										"Development builds do not track GitHub release updates.",
+										"Development build",
+									);
+								} else if (status === "error") {
+									toast.error(
+										"Could not reach GitHub Releases right now.",
+										"Check failed",
+									);
+								} else if (status === "update_available") {
+									toast.success(
+										"A newer build is ready to download below.",
+										"Update available",
+									);
+								}
+							})();
+						}}
+						className="min-h-13 cursor-pointer flex-row items-center justify-between border-b-2 border-border px-4 py-3 hover:bg-secondary/60 active:bg-secondary">
+						<View className="min-w-0 flex-1 flex-row items-center gap-3">
+							<Download
+								size={16}
+								color={colors.foreground}
+								strokeWidth={2.3}
+							/>
+							<View className="min-w-0 flex-1">
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									APP UPDATES
+								</Text>
+								<Text
+									numberOfLines={1}
+									className="mt-0.5 font-mono text-2xs text-muted-foreground">
+									v{releaseUpdate.buildInfo.version}
+									{releaseUpdate.buildInfo.channel ===
+									"nightly"
+										? " · NIGHTLY"
+										: releaseUpdate.buildInfo.channel ===
+											  "development"
+											? " · DEV"
+											: " · STABLE"}
+								</Text>
+							</View>
+						</View>
+						{releaseUpdate.isChecking ? (
+							<ActivityIndicator
+								size="small"
+								color={colors.foreground}
+							/>
+						) : (
+							<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+								CHECK
+							</Text>
+						)}
 					</Pressable>
 
 					<Pressable
@@ -501,7 +619,7 @@ export default function SettingsScreen() {
 						<View className="flex-row items-center gap-3">
 							<Code2
 								size={16}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.3}
 							/>
 							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -510,7 +628,7 @@ export default function SettingsScreen() {
 						</View>
 						<ArrowUpRight
 							size={15}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.4}
 						/>
 					</Pressable>

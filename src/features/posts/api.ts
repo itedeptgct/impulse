@@ -750,6 +750,12 @@ export async function updatePost(
 	if (input.guild !== undefined) {
 		updatePayload.guild = input.guild;
 	}
+	if (input.event_date !== undefined) {
+		updatePayload.event_date = input.event_date?.trim() || null;
+	}
+	if (input.event_location !== undefined) {
+		updatePayload.event_location = input.event_location?.trim() || null;
+	}
 	if (input.code_snippet !== undefined) {
 		updatePayload.code_snippet = input.code_snippet?.trim() || null;
 	}
@@ -1449,7 +1455,8 @@ export async function fetchUserPosts(
 		let query = supabase
 			.from("posts")
 			.select(POST_PROJECTION)
-			.eq("author_id", authorId);
+			.eq("author_id", authorId)
+			.or("post_type.is.null,post_type.neq.dispatch");
 
 		if (isViewingSelf || isAdmin) {
 		} else if (activeViewerGuild) {
@@ -1517,7 +1524,8 @@ export async function fetchUserPosts(
 			if (offset === 0) {
 				const cached = await getCachedPosts();
 				const cachedUserPosts = cached.filter(
-					(p) => p.author_id === authorId,
+					(p) =>
+						p.author_id === authorId && p.post_type !== "dispatch",
 				);
 				const seenIds = new Set(remotePosts.map((p: Post) => p.id));
 				const missingLocals = cachedUserPosts.filter(
@@ -1536,7 +1544,9 @@ export async function fetchUserPosts(
 
 	if (isCachedFallback) {
 		const cached = await getCachedPosts();
-		let cachedPosts = cached.filter((p) => p.author_id === authorId);
+		let cachedPosts = cached.filter(
+			(p) => p.author_id === authorId && p.post_type !== "dispatch",
+		);
 		if (isViewingSelf || isAdmin) {
 		} else {
 			cachedPosts = cachedPosts.filter(
@@ -1553,7 +1563,7 @@ export async function fetchUserPosts(
 		rawPosts = cachedPosts.slice(offset, offset + limit);
 	}
 
-	let posts = rawPosts;
+	let posts = rawPosts.filter((p) => p.post_type !== "dispatch");
 	if (isViewingSelf || isAdmin) {
 		posts = posts.filter((p) => p.author_id === authorId);
 	} else {

@@ -20,6 +20,7 @@ import {
 	validateUploadFileSize,
 } from "@/lib/media-validation";
 import { toast } from "@/lib/toast";
+import { useThemeColors } from "@/theme";
 
 import { useMessagesStore } from "../store";
 
@@ -62,6 +63,7 @@ export function ChatComposer({
 	disabled = false,
 }: ChatComposerProps) {
 	const insets = useSafeAreaInsets();
+	const colors = useThemeColors();
 	const { isVisible: isKeyboardVisible } = useKeyboardState();
 	const [localText, setLocalText] = useState("");
 	const [textCursor, setTextCursor] = useState<number | undefined>(undefined);
@@ -246,7 +248,7 @@ export function ChatComposer({
 						<View className="size-6 shrink-0 items-center justify-center border border-border bg-neo-green">
 							<Reply
 								size={12}
-								color="#000000"
+								color={colors.inkOnAccent}
 								strokeWidth={2.5}
 							/>
 						</View>
@@ -269,7 +271,11 @@ export function ChatComposer({
 						hitSlop={10}
 						onPress={onCancelReply}
 						className="size-7 items-center justify-center border border-border bg-card active:bg-secondary">
-						<X size={13} color="#000000" strokeWidth={2.5} />
+						<X
+							size={13}
+							color={colors.foreground}
+							strokeWidth={2.5}
+						/>
 					</Pressable>
 				</View>
 			) : null}
@@ -355,7 +361,11 @@ export function ChatComposer({
 						disabled={disabled || isSubmitting}
 						hitSlop={4}
 						className="size-11 shrink-0 cursor-pointer items-center justify-center active:bg-secondary">
-						<Camera size={18} color="#000000" strokeWidth={2.2} />
+						<Camera
+							size={18}
+							color={colors.foreground}
+							strokeWidth={2.2}
+						/>
 					</Pressable>
 
 					<Pressable
@@ -367,7 +377,7 @@ export function ChatComposer({
 						className="size-11 shrink-0 cursor-pointer items-center justify-center border-r border-border/20 active:bg-secondary">
 						<ImagePlus
 							size={18}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.2}
 						/>
 					</Pressable>
@@ -393,7 +403,7 @@ export function ChatComposer({
 							setTextCursor(pos < text.length ? pos : undefined);
 						}}
 						placeholder="Write a message..."
-						placeholderTextColor="rgba(0, 0, 0, 0.45)"
+						placeholderTextColor={colors.placeholder}
 						multiline
 						numberOfLines={1}
 						maxLength={2000}
@@ -424,9 +434,20 @@ export function ChatComposer({
 						canSend ? "bg-neo-green" : "bg-secondary opacity-50"
 					}`}>
 					{isSubmitting ? (
-						<ActivityIndicator size="small" color="#000000" />
+						<ActivityIndicator
+							size="small"
+							color={
+								canSend ? colors.inkOnAccent : colors.foreground
+							}
+						/>
 					) : (
-						<Send size={17} color="#000000" strokeWidth={2.5} />
+						<Send
+							size={17}
+							color={
+								canSend ? colors.inkOnAccent : colors.foreground
+							}
+							strokeWidth={2.5}
+						/>
 					)}
 				</Pressable>
 			</View>

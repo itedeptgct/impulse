@@ -21,7 +21,7 @@ import {
 	Trash2,
 	X,
 } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
 	Platform,
 	Pressable,
@@ -40,46 +40,79 @@ import {
 	NeoInput,
 } from "@/components/ui";
 import { canManagePost } from "@/features/auth/permissions";
+import { DispatchComposerModal } from "@/features/dispatch/components/DispatchComposerModal";
 import { GuildBadge } from "@/features/guilds/components/GuildBadge";
 import type { GuildId } from "@/features/guilds/types";
 import { isPostEdited, normalizePostTags } from "@/features/posts/api";
 import { PostComposerModal } from "@/features/posts/components/PostComposerModal";
 import type { Post } from "@/features/posts/types";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
+import { useThemeColors } from "@/theme";
 
 import {
 	useBulkDeleteAdminPosts,
 	useDeleteAdminPost,
 	useInfiniteAdminPosts,
 } from "../hooks/useAdmin";
-import type { AdminPostSortBy, AdminPostVisibilityFilter } from "../types";
+import { useAdminViewMode } from "../hooks/useAdminViewMode";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import type {
+	AdminPostContentFilter,
+	AdminPostDateRangeFilter,
+	AdminPostSortBy,
+	AdminPostTypeFilter,
+	AdminPostVisibilityFilter,
+} from "../types";
 import {
 	pruneSelectionIds,
 	selectAllIds,
 	toggleSelectionId,
 } from "../utils/bulk-selection";
 import { AdminBulkBar } from "./AdminBulkBar";
+import {
+	AdminFilterChipRow,
+	type AdminFilterOption,
+} from "./AdminFilterChipRow";
 import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
 
-interface FilterOption<T extends string> {
-	key: T;
-	label: string;
-}
+const VISIBILITY_TABS: readonly AdminFilterOption<AdminPostVisibilityFilter>[] =
+	[
+		{ key: "all", label: "All Posts" },
+		{ key: "public", label: "Public" },
+		{ key: "house", label: "House-Only" },
+	];
 
-const VISIBILITY_TABS: readonly FilterOption<AdminPostVisibilityFilter>[] = [
-	{ key: "all", label: "All Posts" },
-	{ key: "public", label: "Public" },
-	{ key: "house", label: "House-Only" },
-];
-
-const HOUSE_OPTIONS: readonly FilterOption<GuildId | "all">[] = [
+const HOUSE_OPTIONS: readonly AdminFilterOption<GuildId | "all">[] = [
 	{ key: "all", label: "All" },
 	{ key: "octagram", label: "Octagram" },
 	{ key: "chameleon", label: "Chameleon" },
 	{ key: "blue_jays", label: "Blue Jays" },
 ];
 
-const SORT_OPTIONS: readonly FilterOption<AdminPostSortBy>[] = [
+const POST_TYPE_OPTIONS: readonly AdminFilterOption<AdminPostTypeFilter>[] = [
+	{ key: "all", label: "All" },
+	{ key: "post", label: "Post" },
+	{ key: "dispatch", label: "Dispatch" },
+	{ key: "event", label: "Event" },
+];
+
+const CONTENT_OPTIONS: readonly AdminFilterOption<AdminPostContentFilter>[] = [
+	{ key: "all", label: "All" },
+	{ key: "image", label: "Has Image" },
+	{ key: "code", label: "Has Code" },
+	{ key: "edited", label: "Edited" },
+];
+
+const DATE_RANGE_OPTIONS: readonly AdminFilterOption<AdminPostDateRangeFilter>[] =
+	[
+		{ key: "all", label: "All Time" },
+		{ key: "24h", label: "24h" },
+		{ key: "7d", label: "7d" },
+		{ key: "30d", label: "30d" },
+	];
+
+const SORT_OPTIONS: readonly AdminFilterOption<AdminPostSortBy>[] = [
 	{ key: "newest", label: "Newest" },
 	{ key: "oldest", label: "Oldest" },
 	{ key: "most_upvoted", label: "Most Upvoted" },
@@ -99,68 +132,11 @@ function getErrorMessage(error: unknown, fallback: string): string {
 	return fallback;
 }
 
-interface FilterChipRowProps<T extends string> {
-	label: string;
-	options: readonly FilterOption<T>[];
-	value: T;
-	onSelect: (value: T) => void;
-	isFirst?: boolean;
-}
-
-function FilterChipRow<T extends string>({
-	label,
-	options,
-	value,
-	onSelect,
-	isFirst = false,
-}: FilterChipRowProps<T>) {
-	return (
-		<View
-			className={`flex-row items-center gap-2 px-3 py-2 ${
-				isFirst ? "" : "border-t-2 border-border"
-			}`}>
-			<Text className="w-16 shrink-0 font-bold text-3xs tracking-wider text-muted-foreground uppercase">
-				{label}
-			</Text>
-			<ScrollView
-				horizontal
-				showsHorizontalScrollIndicator={false}
-				contentContainerStyle={{ gap: 6 }}
-				className="flex-1">
-				{options.map((opt) => {
-					const isActive = value === opt.key;
-					return (
-						<Pressable
-							key={opt.key}
-							onPress={() => {
-								triggerHaptic();
-								onSelect(opt.key);
-							}}
-							accessibilityRole="button"
-							accessibilityState={{ selected: isActive }}
-							className={`border-2 border-border px-2.5 py-1 ${
-								isActive
-									? "bg-primary"
-									: "bg-card active:bg-secondary"
-							}`}>
-							<Text
-								className={`font-bold text-2xs tracking-wider uppercase ${
-									isActive
-										? "text-primary-foreground"
-										: "text-foreground"
-								}`}>
-								{opt.label}
-							</Text>
-						</Pressable>
-					);
-				})}
-			</ScrollView>
-		</View>
-	);
-}
-
-export function AdminPostDirectory() {
+export const AdminPostDirectory = memo(function AdminPostDirectory() {
+	const colors = useThemeColors();
 	const queryClient = useQueryClient();
+	const { isDesktopWeb } = useResponsiveLayout();
+	const { viewMode } = useAdminViewMode();
 	const profile = useAuthStore((state) => state.profile);
 	const userId = profile?.id ?? null;
 	const userRole = profile?.role ?? null;
@@ -168,9 +144,16 @@ export function AdminPostDirectory() {
 	const isHouseMod = userRole === "house_mod";
 
 	const [search, setSearch] = useState("");
+	const debouncedSearch = useDebouncedValue(search, 250);
 	const [visibilityFilter, setVisibilityFilter] =
 		useState<AdminPostVisibilityFilter>("all");
 	const [houseFilter, setHouseFilter] = useState<GuildId | "all">("all");
+	const [postTypeFilter, setPostTypeFilter] =
+		useState<AdminPostTypeFilter>("all");
+	const [contentFilter, setContentFilter] =
+		useState<AdminPostContentFilter>("all");
+	const [dateRangeFilter, setDateRangeFilter] =
+		useState<AdminPostDateRangeFilter>("all");
 	const [sortBy, setSortBy] = useState<AdminPostSortBy>("newest");
 
 	const [bulkMode, setBulkMode] = useState(false);
@@ -189,9 +172,12 @@ export function AdminPostDirectory() {
 		fetchNextPage,
 		isFetchingNextPage,
 	} = useInfiniteAdminPosts({
-		search,
+		search: debouncedSearch,
 		visibilityFilter,
 		houseFilter: isHouseMod ? (userGuild ?? "all") : houseFilter,
+		postTypeFilter,
+		contentFilter,
+		dateRangeFilter,
 		sortBy,
 		callerRole: userRole,
 		callerGuild: userGuild,
@@ -321,6 +307,27 @@ export function AdminPostDirectory() {
 		}
 	};
 
+	const hasActiveFilters = Boolean(
+		search.trim() ||
+		visibilityFilter !== "all" ||
+		(!isHouseMod && houseFilter !== "all") ||
+		postTypeFilter !== "all" ||
+		contentFilter !== "all" ||
+		dateRangeFilter !== "all" ||
+		sortBy !== "newest",
+	);
+
+	const handleResetFilters = () => {
+		triggerHaptic();
+		setSearch("");
+		setVisibilityFilter("all");
+		setHouseFilter("all");
+		setPostTypeFilter("all");
+		setContentFilter("all");
+		setDateRangeFilter("all");
+		setSortBy("newest");
+	};
+
 	const isRefreshing = isFetching && !isFetchingNextPage;
 
 	return (
@@ -329,7 +336,11 @@ export function AdminPostDirectory() {
 			{isHouseMod && userGuild ? (
 				<View className="bg-card shadow-neo-xs">
 					<View className="flex-row items-center gap-2 overflow-hidden border-2 border-border bg-neo-yellow/20 p-3">
-						<Shield size={16} color="#000000" strokeWidth={2.4} />
+						<Shield
+							size={16}
+							color={colors.foreground}
+							strokeWidth={2.4}
+						/>
 						<Text className="flex-1 font-bold text-xs text-foreground uppercase">
 							SCOPED TO HOUSE{" "}
 							{userGuild.replace(/_/g, " ").toUpperCase()}{" "}
@@ -347,7 +358,11 @@ export function AdminPostDirectory() {
 				autoCapitalize="none"
 				autoCorrect={false}
 				startContent={
-					<Search size={15} color="#000000" strokeWidth={2.5} />
+					<Search
+						size={15}
+						color={colors.foreground}
+						strokeWidth={2.5}
+					/>
 				}
 				endContent={
 					search.length > 0 ? (
@@ -359,7 +374,11 @@ export function AdminPostDirectory() {
 							hitSlop={8}
 							accessibilityRole="button"
 							accessibilityLabel="Clear search query">
-							<X size={15} color="#000000" strokeWidth={2.5} />
+							<X
+								size={15}
+								color={colors.foreground}
+								strokeWidth={2.5}
+							/>
 						</Pressable>
 					) : undefined
 				}
@@ -402,7 +421,11 @@ export function AdminPostDirectory() {
 						startContent={
 							<CheckSquare
 								size={14}
-								color={bulkMode ? "#faf9f5" : "#000000"}
+								color={
+									bulkMode
+										? colors.primaryForeground
+										: colors.foreground
+								}
 								strokeWidth={2.5}
 							/>
 						}>
@@ -422,7 +445,7 @@ export function AdminPostDirectory() {
 						startContent={
 							<RefreshCw
 								size={14}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						}
@@ -430,11 +453,11 @@ export function AdminPostDirectory() {
 				</View>
 			</View>
 
-			{/* House & Sort Filter Chips */}
+			{/* Post Filter & Sort Matrix */}
 			<View className="bg-card shadow-neo">
 				<View className="overflow-hidden border-2 border-border bg-card">
 					{!isHouseMod ? (
-						<FilterChipRow
+						<AdminFilterChipRow
 							label="House"
 							options={HOUSE_OPTIONS}
 							value={houseFilter}
@@ -442,15 +465,51 @@ export function AdminPostDirectory() {
 							isFirst
 						/>
 					) : null}
-					<FilterChipRow
+					<AdminFilterChipRow
+						label="Type"
+						options={POST_TYPE_OPTIONS}
+						value={postTypeFilter}
+						onSelect={setPostTypeFilter}
+						isFirst={isHouseMod}
+					/>
+					<AdminFilterChipRow
+						label="Content"
+						options={CONTENT_OPTIONS}
+						value={contentFilter}
+						onSelect={setContentFilter}
+					/>
+					<AdminFilterChipRow
+						label="Window"
+						options={DATE_RANGE_OPTIONS}
+						value={dateRangeFilter}
+						onSelect={setDateRangeFilter}
+					/>
+					<AdminFilterChipRow
 						label="Sort"
 						options={SORT_OPTIONS}
 						value={sortBy}
 						onSelect={setSortBy}
-						isFirst={isHouseMod}
 					/>
 				</View>
 			</View>
+
+			{hasActiveFilters ? (
+				<View className="flex-row items-center justify-between border-2 border-border bg-surface px-3 py-2">
+					<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase">
+						{posts.length} MATCHING POST
+						{posts.length === 1 ? "" : "S"}
+					</Text>
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Reset post filters"
+						onPress={handleResetFilters}
+						className="border border-border bg-card px-2.5 py-1 active:bg-secondary">
+						<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+							RESET FILTERS
+						</Text>
+					</Pressable>
+				</View>
+			) : null}
 
 			{/* Bulk Action Bar */}
 			{bulkMode ? (
@@ -471,11 +530,11 @@ export function AdminPostDirectory() {
 								effectiveSelectedIds.length === 0 ||
 								bulkDeletePostsMutation.isPending
 							}
-							textClassName="text-primary-foreground font-bold"
+							textClassName="font-bold"
 							startContent={
 								<Trash2
 									size={14}
-									color="#ffffff"
+									color={colors.destructiveForeground}
 									strokeWidth={2.4}
 								/>
 							}
@@ -503,7 +562,7 @@ export function AdminPostDirectory() {
 					<View className="items-center gap-3 overflow-hidden border-2 border-destructive bg-card p-6">
 						<AlertTriangle
 							size={30}
-							color="#ff2a00"
+							color={colors.destructive}
 							strokeWidth={2.4}
 						/>
 						<Text className="font-display text-base text-foreground uppercase">
@@ -521,7 +580,7 @@ export function AdminPostDirectory() {
 							startContent={
 								<RefreshCw
 									size={13}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.5}
 								/>
 							}
@@ -535,7 +594,11 @@ export function AdminPostDirectory() {
 				</View>
 			) : posts.length === 0 ? (
 				<NeoCard className="items-center justify-center border-dashed border-border bg-card py-12 text-center">
-					<FileText size={32} color="#000000" strokeWidth={2.5} />
+					<FileText
+						size={32}
+						color={colors.foreground}
+						strokeWidth={2.5}
+					/>
 					<Text className="mt-3 font-display text-base tracking-tight text-foreground uppercase">
 						No Posts Found
 					</Text>
@@ -547,7 +610,7 @@ export function AdminPostDirectory() {
 			) : (
 				<View className="gap-3">
 					<AdminResponsiveGrid>
-						{posts.map((post) => {
+						{posts.map((post, idx) => {
 							const score =
 								(post.upvotes_count || 0) -
 								(post.downvotes_count || 0);
@@ -567,6 +630,171 @@ export function AdminPostDirectory() {
 							const isSelected =
 								isSelectableInBulk &&
 								selectedIdSet.has(post.id);
+
+							if (viewMode === "list") {
+								return (
+									<View
+										key={post.id}
+										className={`gap-2.5 px-4 py-3 ${
+											isSelected
+												? "bg-neo-yellow/25"
+												: "bg-card"
+										} ${
+											idx < posts.length - 1
+												? "border-b-2 border-border"
+												: ""
+										} ${
+											isDesktopWeb
+												? "flex-row items-center justify-between gap-4"
+												: ""
+										}`}>
+										<View className="min-w-0 flex-1 flex-row items-center gap-3">
+											{isSelectableInBulk ? (
+												<Pressable
+													onPress={() =>
+														handleToggleSelectPost(
+															post,
+														)
+													}
+													disabled={
+														bulkDeletePostsMutation.isPending
+													}
+													hitSlop={8}
+													accessibilityRole="checkbox"
+													accessibilityState={{
+														checked: isSelected,
+													}}
+													className="items-center justify-center active:opacity-75">
+													{isSelected ? (
+														<CheckSquare
+															size={18}
+															color={
+																colors.foreground
+															}
+															strokeWidth={2.5}
+														/>
+													) : (
+														<Square
+															size={18}
+															color={
+																colors.foreground
+															}
+															strokeWidth={2.5}
+														/>
+													)}
+												</Pressable>
+											) : null}
+
+											<View className="min-w-0 flex-1">
+												<View className="flex-row flex-wrap items-center gap-1.5">
+													{post.visibility ===
+													"house" ? (
+														<NeoBadge
+															variant="default"
+															size="sm">
+															HOUSE
+														</NeoBadge>
+													) : (
+														<NeoBadge
+															variant="outline"
+															size="sm">
+															PUBLIC
+														</NeoBadge>
+													)}
+													{post.guild ? (
+														<GuildBadge
+															guildId={post.guild}
+															size="sm"
+														/>
+													) : null}
+													<Text
+														numberOfLines={1}
+														className="min-w-0 flex-1 font-display text-sm tracking-tight text-foreground uppercase">
+														{post.title}
+													</Text>
+												</View>
+												<View className="mt-1 flex-row flex-wrap items-center gap-3">
+													<Text className="font-mono text-xs text-muted-foreground">
+														@
+														{post.author
+															?.username ||
+															"member"}{" "}
+														·{" "}
+														{formatRelativeTime(
+															post.created_at,
+														)}
+														{edited
+															? " · EDITED"
+															: ""}
+													</Text>
+													<View className="flex-row items-center gap-1">
+														<Flame
+															size={11}
+															color={
+																colors.destructive
+															}
+															strokeWidth={2.3}
+														/>
+														<Text className="font-bold text-2xs text-foreground tabular-nums">
+															{score}
+														</Text>
+													</View>
+													<View className="flex-row items-center gap-1">
+														<MessageSquare
+															size={11}
+															color={
+																colors.foreground
+															}
+															strokeWidth={2.2}
+														/>
+														<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
+															{
+																post.comments_count
+															}
+														</Text>
+													</View>
+												</View>
+											</View>
+										</View>
+
+										<View className="flex-row flex-wrap items-center gap-1.5">
+											<NeoButton
+												size="sm"
+												variant="outline"
+												onPress={() =>
+													router.push(
+														`/post/${post.id}` as any,
+													)
+												}>
+												Open
+											</NeoButton>
+											{canManage ? (
+												<>
+													<NeoButton
+														size="sm"
+														variant="outline"
+														onPress={() =>
+															setEditingPost(post)
+														}>
+														Edit
+													</NeoButton>
+													<NeoButton
+														size="sm"
+														variant="destructive"
+														textClassName="font-bold"
+														onPress={() =>
+															setDeletingPost(
+																post,
+															)
+														}>
+														Delete
+													</NeoButton>
+												</>
+											) : null}
+										</View>
+									</View>
+								);
+							}
 
 							return (
 								<View
@@ -609,7 +837,9 @@ export function AdminPostDirectory() {
 														{isSelected ? (
 															<CheckSquare
 																size={18}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.5
 																}
@@ -617,7 +847,9 @@ export function AdminPostDirectory() {
 														) : (
 															<Square
 																size={18}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.5
 																}
@@ -635,7 +867,9 @@ export function AdminPostDirectory() {
 														startContent={
 															<Shield
 																size={10}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.5
 																}
@@ -650,7 +884,9 @@ export function AdminPostDirectory() {
 														startContent={
 															<Globe
 																size={10}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.5
 																}
@@ -796,7 +1032,7 @@ export function AdminPostDirectory() {
 											<View className="flex-row items-center gap-1">
 												<Flame
 													size={13}
-													color="#ff2a00"
+													color={colors.destructive}
 													strokeWidth={2.3}
 												/>
 												<Text className="font-bold text-xs text-foreground tabular-nums">
@@ -806,7 +1042,7 @@ export function AdminPostDirectory() {
 											<View className="flex-row items-center gap-1">
 												<MessageSquare
 													size={13}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.2}
 												/>
 												<Text className="font-mono text-xs text-muted-foreground tabular-nums">
@@ -823,7 +1059,9 @@ export function AdminPostDirectory() {
 												startContent={
 													<ArrowUpRight
 														size={12}
-														color="#000000"
+														color={
+															colors.foreground
+														}
 														strokeWidth={2.4}
 													/>
 												}
@@ -843,7 +1081,9 @@ export function AdminPostDirectory() {
 														startContent={
 															<PenSquare
 																size={12}
-																color="#000000"
+																color={
+																	colors.foreground
+																}
 																strokeWidth={
 																	2.4
 																}
@@ -861,13 +1101,15 @@ export function AdminPostDirectory() {
 														startContent={
 															<Trash2
 																size={12}
-																color="#ffffff"
+																color={
+																	colors.destructiveForeground
+																}
 																strokeWidth={
 																	2.4
 																}
 															/>
 														}
-														textClassName="font-bold text-primary-foreground"
+														textClassName="font-bold"
 														onPress={() =>
 															setDeletingPost(
 																post,
@@ -901,19 +1143,35 @@ export function AdminPostDirectory() {
 				</View>
 			)}
 
-			<PostComposerModal
-				open={Boolean(editingPost)}
-				onOpenChange={(open) => {
-					if (!open) setEditingPost(null);
-				}}
-				editingPost={editingPost}
-				onPostUpdated={() => {
-					setEditingPost(null);
-					void queryClient.invalidateQueries({
-						queryKey: ["admin"],
-					});
-				}}
-			/>
+			{editingPost?.post_type === "dispatch" ? (
+				<DispatchComposerModal
+					open={Boolean(editingPost)}
+					onOpenChange={(open) => {
+						if (!open) setEditingPost(null);
+					}}
+					editingPost={editingPost}
+					onPostUpdated={() => {
+						setEditingPost(null);
+						void queryClient.invalidateQueries({
+							queryKey: ["admin"],
+						});
+					}}
+				/>
+			) : (
+				<PostComposerModal
+					open={Boolean(editingPost)}
+					onOpenChange={(open) => {
+						if (!open) setEditingPost(null);
+					}}
+					editingPost={editingPost}
+					onPostUpdated={() => {
+						setEditingPost(null);
+						void queryClient.invalidateQueries({
+							queryKey: ["admin"],
+						});
+					}}
+				/>
+			)}
 
 			<MobileAlertSheet
 				open={Boolean(deletingPost)}
@@ -979,7 +1237,7 @@ export function AdminPostDirectory() {
 									<View className="flex-1 flex-row items-center gap-1.5">
 										<Lock
 											size={14}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.5}
 										/>
 										<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -987,7 +1245,7 @@ export function AdminPostDirectory() {
 										</Text>
 									</View>
 									<View className="border border-border bg-neo-yellow px-1.5 py-0.5">
-										<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+										<Text className="font-bold text-3xs tracking-wider text-neo-ink uppercase">
 											PRIVATE
 										</Text>
 									</View>
@@ -997,7 +1255,7 @@ export function AdminPostDirectory() {
 									value={bulkNote}
 									onChangeText={setBulkNote}
 									placeholder="Add internal audit context for this bulk deletion (optional)..."
-									placeholderTextColor="rgba(0, 0, 0, 0.45)"
+									placeholderTextColor={colors.placeholder}
 									multiline
 									maxLength={1000}
 									editable={
@@ -1036,11 +1294,11 @@ export function AdminPostDirectory() {
 								bulkDeletePostsMutation.isPending ||
 								selectedPosts.length === 0
 							}
-							textClassName="text-primary-foreground font-bold"
+							textClassName="font-bold"
 							startContent={
 								<Trash2
 									size={15}
-									color="#ffffff"
+									color={colors.destructiveForeground}
 									strokeWidth={2.5}
 								/>
 							}
@@ -1054,4 +1312,4 @@ export function AdminPostDirectory() {
 			</MobileSheet>
 		</View>
 	);
-}
+});

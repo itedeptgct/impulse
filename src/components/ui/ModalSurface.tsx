@@ -6,6 +6,7 @@ import {
 } from "react-native-safe-area-context";
 
 import { useKeyboardState } from "@/lib/keyboard";
+import { useThemeColors } from "@/theme";
 
 export interface ModalSurfaceProps {
 	children: React.ReactNode;
@@ -19,14 +20,16 @@ export interface ModalSurfaceProps {
 function ModalSafeAreaFrame({
 	children,
 	edges = ["top", "bottom"],
-	backgroundColor = "#faf9f5",
+	backgroundColor,
 	collapseBottomInsetWhenKeyboardOpen = true,
 	className = "flex-1 bg-background",
 }: Omit<ModalSurfaceProps, "overlay">) {
+	const colors = useThemeColors();
 	const insets = useSafeAreaInsets();
 	const { isVisible: isKeyboardVisible } = useKeyboardState(
 		collapseBottomInsetWhenKeyboardOpen,
 	);
+	const resolvedBackgroundColor = backgroundColor ?? colors.background;
 
 	const paddingTop = edges.includes("top") ? insets.top : 0;
 	const paddingBottom = edges.includes("bottom")
@@ -39,7 +42,7 @@ function ModalSafeAreaFrame({
 		<View
 			style={{
 				flex: 1,
-				backgroundColor,
+				backgroundColor: resolvedBackgroundColor,
 				paddingTop,
 				paddingBottom,
 			}}

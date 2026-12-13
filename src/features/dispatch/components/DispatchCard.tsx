@@ -7,6 +7,7 @@ import {
 	ArrowDown,
 	ArrowUp,
 	Calendar,
+	Edit3,
 	MapPin,
 	MessageSquare,
 	MoreHorizontal,
@@ -29,6 +30,7 @@ import {
 import { UserRoleBadge } from "@/features/auth/components/UserRoleBadge";
 import { canManagePost } from "@/features/auth/permissions";
 import { DispatchBannerHeader } from "@/features/dispatch/components/DispatchBannerHeader";
+import { DispatchComposerModal } from "@/features/dispatch/components/DispatchComposerModal";
 import { SharePostModal } from "@/features/messages/components/SharePostModal";
 import {
 	deletePost,
@@ -42,6 +44,7 @@ import { formatHashtag } from "@/features/posts/utils/search-filter";
 import { isLongPostContent } from "@/features/posts/utils/truncation";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
+import { useThemeColors } from "@/theme";
 
 export interface DispatchCardProps {
 	post: Post;
@@ -88,13 +91,16 @@ function DispatchCardComponent({
 	onVote,
 	onOpenComments,
 	onPress,
+	onPostUpdated,
 	onPostDeleted,
 }: DispatchCardProps) {
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
 	const { isWideViewport } = useResponsiveLayout();
+	const themeColors = useThemeColors();
 
 	const [isMenuOpen, setIsMenuOpen] = useState(false);
+	const [isEditOpen, setIsEditOpen] = useState(false);
 	const [isShareOpen, setIsShareOpen] = useState(false);
 	const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
@@ -258,7 +264,7 @@ function DispatchCardComponent({
 									className="size-9 cursor-pointer items-center justify-center hover:bg-secondary active:bg-secondary">
 									<MoreHorizontal
 										size={16}
-										color="#000000"
+										color={themeColors.foreground}
 										strokeWidth={2.4}
 									/>
 								</Pressable>
@@ -386,7 +392,7 @@ function DispatchCardComponent({
 								<View className="flex-row items-center gap-1.5">
 									<Calendar
 										size={13}
-										color="#000000"
+										color={themeColors.foreground}
 										strokeWidth={2.4}
 									/>
 									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -398,7 +404,7 @@ function DispatchCardComponent({
 								<View className="flex-row items-center gap-1.5">
 									<MapPin
 										size={13}
-										color="#000000"
+										color={themeColors.foreground}
 										strokeWidth={2.4}
 									/>
 									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -426,7 +432,11 @@ function DispatchCardComponent({
 								}`}>
 								<ArrowUp
 									size={16}
-									color="#000000"
+									color={
+										isUpvoted
+											? themeColors.inkOnAccent
+											: themeColors.foreground
+									}
 									strokeWidth={isUpvoted ? 3 : 2.3}
 								/>
 							</Pressable>
@@ -451,7 +461,11 @@ function DispatchCardComponent({
 								}`}>
 								<ArrowDown
 									size={16}
-									color={isDownvoted ? "#FAF9F5" : "#000000"}
+									color={
+										isDownvoted
+											? themeColors.primaryForeground
+											: themeColors.foreground
+									}
 									strokeWidth={isDownvoted ? 3 : 2.3}
 								/>
 							</Pressable>
@@ -472,7 +486,7 @@ function DispatchCardComponent({
 								className="h-11 cursor-pointer flex-row items-center gap-1.5 border-l-2 border-border px-3.5 hover:bg-secondary active:bg-secondary">
 								<MessageSquare
 									size={15}
-									color="#000000"
+									color={themeColors.foreground}
 									strokeWidth={2.2}
 								/>
 								<Text className="font-bold text-xs text-foreground tabular-nums">
@@ -499,7 +513,7 @@ function DispatchCardComponent({
 								}`}>
 								<Share2
 									size={15}
-									color="#000000"
+									color={themeColors.foreground}
 									strokeWidth={2.2}
 								/>
 								{isWideViewport && (
@@ -534,11 +548,27 @@ function DispatchCardComponent({
 				title="DISPATCH ACTIONS // TERMINAL">
 				<View className="gap-2.5 p-4">
 					<NeoButton
+						variant="outline"
+						startContent={
+							<Edit3
+								size={16}
+								color={themeColors.foreground}
+								strokeWidth={2.2}
+							/>
+						}
+						onPress={() => {
+							setIsMenuOpen(false);
+							setIsEditOpen(true);
+						}}>
+						EDIT DISPATCH
+					</NeoButton>
+
+					<NeoButton
 						variant="destructive"
 						startContent={
 							<Trash2
 								size={16}
-								color="#FFFFFF"
+								color={themeColors.destructiveForeground}
 								strokeWidth={2.2}
 							/>
 						}
@@ -552,6 +582,18 @@ function DispatchCardComponent({
 					</NeoButton>
 				</View>
 			</MobileSheet>
+
+			{canManage && (
+				<DispatchComposerModal
+					open={isEditOpen}
+					onOpenChange={setIsEditOpen}
+					editingPost={post}
+					onPostUpdated={(updated) => {
+						setIsEditOpen(false);
+						onPostUpdated?.(updated);
+					}}
+				/>
+			)}
 
 			<MobileAlertSheet
 				open={isDeleteOpen}

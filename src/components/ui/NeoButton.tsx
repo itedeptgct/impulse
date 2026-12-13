@@ -9,6 +9,8 @@ import {
 	type TextStyle,
 } from "react-native";
 
+import { useThemeColors } from "@/theme";
+
 export type NeoButtonVariant =
 	| "primary"
 	| "secondary"
@@ -39,7 +41,7 @@ const panelVariantMap: Record<NeoButtonVariant, ButtonVariant> = {
 };
 
 const variantContainerClasses: Record<NeoButtonVariant, string> = {
-	primary: "bg-primary border-border",
+	primary: "bg-primary border-border dark:border-input",
 	secondary: "bg-secondary border-border",
 	outline: "bg-transparent border-border",
 	destructive: "bg-destructive border-border",
@@ -51,23 +53,7 @@ const variantTextClasses: Record<NeoButtonVariant, string> = {
 	secondary: "text-foreground",
 	outline: "text-foreground",
 	destructive: "text-destructive-solid-foreground",
-	green: "text-foreground",
-};
-
-const variantIndicatorColor: Record<NeoButtonVariant, string> = {
-	primary: "#faf9f5",
-	secondary: "#000000",
-	outline: "#000000",
-	destructive: "#faf9f5",
-	green: "#000000",
-};
-
-const variantIndicatorTrackColor: Record<NeoButtonVariant, string> = {
-	primary: "rgba(250, 249, 245, 0.3)",
-	secondary: "rgba(0, 0, 0, 0.2)",
-	outline: "rgba(0, 0, 0, 0.2)",
-	destructive: "rgba(250, 249, 245, 0.3)",
-	green: "rgba(0, 0, 0, 0.2)",
+	green: "text-neo-ink",
 };
 
 const sizeContainerClasses: Record<NeoButtonSize, string> = {
@@ -100,7 +86,30 @@ export const NeoButton = React.forwardRef(function NeoButton(
 	}: NeoButtonProps,
 	ref: React.ForwardedRef<ViewRef>,
 ) {
+	const colors = useThemeColors();
 	const isDisabled = disabled || loading;
+
+	const indicatorColors: Record<NeoButtonVariant, string> = {
+		primary: colors.primaryForeground,
+		secondary: colors.foreground,
+		outline: colors.foreground,
+		destructive: "#faf9f5",
+		green: colors.inkOnAccent,
+	};
+
+	const indicatorTrackColors: Record<NeoButtonVariant, string> = {
+		primary: colors.isDark
+			? "rgba(244, 244, 246, 0.28)"
+			: "rgba(250, 249, 245, 0.3)",
+		secondary: colors.isDark
+			? "rgba(231, 231, 236, 0.25)"
+			: "rgba(0, 0, 0, 0.2)",
+		outline: colors.isDark
+			? "rgba(231, 231, 236, 0.25)"
+			: "rgba(0, 0, 0, 0.2)",
+		destructive: "rgba(250, 250, 250, 0.3)",
+		green: "rgba(0, 0, 0, 0.2)",
+	};
 
 	const handlePress = (e: GestureResponderEvent) => {
 		if (isDisabled) return;
@@ -158,8 +167,8 @@ export const NeoButton = React.forwardRef(function NeoButton(
 			startContent={startContent}
 			endContent={endContent}
 			spinnerProps={{
-				color: variantIndicatorColor[variant],
-				trackColor: variantIndicatorTrackColor[variant],
+				color: indicatorColors[variant],
+				trackColor: indicatorTrackColors[variant],
 			}}
 			onPress={handlePress}
 			accessibilityLabel={resolvedAccessibilityLabel}

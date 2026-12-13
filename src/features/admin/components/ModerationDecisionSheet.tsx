@@ -21,6 +21,7 @@ import type {
 	ModerationActionType,
 	ReportReason,
 } from "@/features/moderation/types";
+import { useThemeColors } from "@/theme";
 
 export interface ModerationDecisionPayload {
 	action: ModerationActionType;
@@ -85,7 +86,7 @@ const ACTION_OPTIONS: ActionOptionConfig[] = [
 		description:
 			"Keeps content live, sends official warning notification to author, resolves open reports.",
 		badgeClass: "bg-neo-yellow",
-		badgeTextClass: "text-foreground",
+		badgeTextClass: "text-neo-ink",
 		selectedBgClass: "bg-neo-yellow/20",
 		renderIcon: (color) => (
 			<AlertTriangle size={16} color={color} strokeWidth={2.4} />
@@ -98,7 +99,7 @@ const ACTION_OPTIONS: ActionOptionConfig[] = [
 		description:
 			"Temporarily restricts author from posting/commenting for 24 hours + notifies author.",
 		badgeClass: "bg-neo-magenta",
-		badgeTextClass: "text-primary-foreground",
+		badgeTextClass: "text-white",
 		selectedBgClass: "bg-neo-magenta/10",
 		renderIcon: (color) => (
 			<Clock size={16} color={color} strokeWidth={2.4} />
@@ -158,6 +159,7 @@ function ModerationDecisionForm({
 	onClose: () => void;
 	onSubmit: (payload: ModerationDecisionPayload) => Promise<void> | void;
 }) {
+	const colors = useThemeColors();
 	const defaultExplanation = getDefaultExplanation(group.primary_reason);
 
 	const [selectedAction, setSelectedAction] =
@@ -254,7 +256,7 @@ function ModerationDecisionForm({
 										</Text>
 									</View>
 									<View className="border border-border bg-neo-yellow px-1.5 py-0.5">
-										<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+										<Text className="font-bold text-3xs tracking-wider text-neo-ink uppercase">
 											{group.primary_reason}
 										</Text>
 									</View>
@@ -295,7 +297,7 @@ function ModerationDecisionForm({
 								<View className="flex-row items-center gap-2 border-b-2 border-destructive bg-destructive px-3.5 py-2.5">
 									<AlertTriangle
 										size={16}
-										color="#faf9f5"
+										color={colors.destructiveForeground}
 										strokeWidth={2.5}
 									/>
 									<Text className="flex-1 font-bold text-xs tracking-wider text-destructive-solid-foreground uppercase">
@@ -344,7 +346,7 @@ function ModerationDecisionForm({
 											<View className="flex-row items-center gap-1.5">
 												<Lock
 													size={12}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.5}
 												/>
 												<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
@@ -381,11 +383,11 @@ function ModerationDecisionForm({
 										isSubmitting || isAuthorUnavailable;
 									const iconColor = isDestructive
 										? isSelected
-											? "#faf9f5"
-											: "#ff2a00"
+											? colors.destructiveForeground
+											: colors.destructive
 										: isSelected
-											? "#faf9f5"
-											: "#000000";
+											? colors.primaryForeground
+											: colors.foreground;
 
 									return (
 										<View
@@ -474,7 +476,11 @@ function ModerationDecisionForm({
 																			size={
 																				12
 																			}
-																			color="#faf9f5"
+																			color={
+																				isDestructive
+																					? colors.destructiveForeground
+																					: colors.primaryForeground
+																			}
 																			strokeWidth={
 																				3
 																			}
@@ -510,7 +516,7 @@ function ModerationDecisionForm({
 											<View className="flex-1 flex-row items-center gap-1.5">
 												<Megaphone
 													size={14}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.5}
 												/>
 												<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -533,7 +539,9 @@ function ModerationDecisionForm({
 													className="flex-row items-center gap-1 border border-border bg-secondary px-2 py-0.5 active:opacity-80">
 													<RotateCcw
 														size={10}
-														color="#000000"
+														color={
+															colors.foreground
+														}
 														strokeWidth={2.5}
 													/>
 													<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
@@ -547,7 +555,9 @@ function ModerationDecisionForm({
 											value={publicExplanation}
 											onChangeText={setPublicExplanation}
 											placeholder="Explain the policy decision shown to the content author..."
-											placeholderTextColor="rgba(0, 0, 0, 0.45)"
+											placeholderTextColor={
+												colors.placeholder
+											}
 											multiline
 											maxLength={500}
 											editable={!isSubmitting}
@@ -574,7 +584,7 @@ function ModerationDecisionForm({
 										<View className="flex-1 flex-row items-center gap-1.5">
 											<Lock
 												size={14}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.5}
 											/>
 											<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -582,7 +592,7 @@ function ModerationDecisionForm({
 											</Text>
 										</View>
 										<View className="border border-border bg-neo-yellow px-1.5 py-0.5">
-											<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+											<Text className="font-bold text-3xs tracking-wider text-neo-ink uppercase">
 												PRIVATE
 											</Text>
 										</View>
@@ -592,7 +602,9 @@ function ModerationDecisionForm({
 										value={moderatorNote}
 										onChangeText={setModeratorNote}
 										placeholder="Add internal audit context or escalation notes for staff (optional)..."
-										placeholderTextColor="rgba(0, 0, 0, 0.45)"
+										placeholderTextColor={
+											colors.placeholder
+										}
 										multiline
 										maxLength={1000}
 										editable={!isSubmitting}
@@ -619,7 +631,7 @@ function ModerationDecisionForm({
 							<View className="flex-row items-start gap-2 border-2 border-destructive bg-destructive/10 p-3">
 								<AlertTriangle
 									size={15}
-									color="#ff2a00"
+									color={colors.destructive}
 									strokeWidth={2.5}
 									className="mt-0.5 shrink-0"
 								/>
@@ -658,13 +670,13 @@ function ModerationDecisionForm({
 							isPurgeSelected ? (
 								<Trash2
 									size={15}
-									color="#faf9f5"
+									color={colors.destructiveForeground}
 									strokeWidth={2.5}
 								/>
 							) : (
 								<ShieldCheck
 									size={15}
-									color="#faf9f5"
+									color={colors.primaryForeground}
 									strokeWidth={2.5}
 								/>
 							)

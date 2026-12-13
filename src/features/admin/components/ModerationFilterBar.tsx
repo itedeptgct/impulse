@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { CheckSquare, RefreshCw, Search, X } from "lucide-react-native";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 
 import { NeoButton, NeoInput } from "@/components/ui";
 import type {
@@ -11,6 +11,12 @@ import type {
 	ReportStatus,
 	ReportTargetType,
 } from "@/features/moderation/types";
+import { useThemeColors } from "@/theme";
+
+import {
+	AdminFilterChipRow,
+	type AdminFilterOption,
+} from "./AdminFilterChipRow";
 
 export interface ModerationFilterBarProps {
 	filters: ModerationQueueFilters;
@@ -21,25 +27,22 @@ export interface ModerationFilterBarProps {
 	onToggleBulkMode: () => void;
 }
 
-interface FilterOption<T extends string> {
-	key: T;
-	label: string;
-}
-
-const STATUS_TABS: readonly FilterOption<ReportStatus | "all">[] = [
+const STATUS_TABS: readonly AdminFilterOption<ReportStatus | "all">[] = [
 	{ key: "open", label: "Open" },
 	{ key: "resolved", label: "Resolved" },
 	{ key: "dismissed", label: "Dismissed" },
 	{ key: "all", label: "All" },
 ];
 
-const TARGET_TYPE_OPTIONS: readonly FilterOption<ReportTargetType | "all">[] = [
+const TARGET_TYPE_OPTIONS: readonly AdminFilterOption<
+	ReportTargetType | "all"
+>[] = [
 	{ key: "all", label: "All" },
 	{ key: "post", label: "Posts" },
 	{ key: "comment", label: "Comments" },
 ];
 
-const REASON_OPTIONS: readonly FilterOption<ReportReason | "all">[] = [
+const REASON_OPTIONS: readonly AdminFilterOption<ReportReason | "all">[] = [
 	{ key: "all", label: "All" },
 	{ key: "spam", label: "Spam" },
 	{ key: "harassment", label: "Harassment" },
@@ -48,13 +51,13 @@ const REASON_OPTIONS: readonly FilterOption<ReportReason | "all">[] = [
 	{ key: "other", label: "Other" },
 ];
 
-const ASSIGNEE_OPTIONS: readonly FilterOption<ReportAssigneeFilter>[] = [
+const ASSIGNEE_OPTIONS: readonly AdminFilterOption<ReportAssigneeFilter>[] = [
 	{ key: "all", label: "All" },
 	{ key: "unassigned", label: "Unassigned" },
 	{ key: "mine", label: "Mine" },
 ];
 
-const SORT_OPTIONS: readonly FilterOption<ReportSortBy>[] = [
+const SORT_OPTIONS: readonly AdminFilterOption<ReportSortBy>[] = [
 	{ key: "newest", label: "Newest" },
 	{ key: "oldest", label: "Oldest" },
 	{ key: "most_reported", label: "Most Reported" },
@@ -65,66 +68,6 @@ const triggerHaptic = () => {
 		Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 	}
 };
-
-interface FilterChipRowProps<T extends string> {
-	label: string;
-	options: readonly FilterOption<T>[];
-	value: T;
-	onSelect: (value: T) => void;
-	isFirst?: boolean;
-}
-
-function FilterChipRow<T extends string>({
-	label,
-	options,
-	value,
-	onSelect,
-	isFirst = false,
-}: FilterChipRowProps<T>) {
-	return (
-		<View
-			className={`flex-row items-center gap-2 px-3 py-2 ${
-				isFirst ? "" : "border-t-2 border-border"
-			}`}>
-			<Text className="w-16 shrink-0 font-bold text-3xs tracking-wider text-muted-foreground uppercase">
-				{label}
-			</Text>
-			<ScrollView
-				horizontal
-				showsHorizontalScrollIndicator={false}
-				contentContainerStyle={{ gap: 6 }}
-				className="flex-1">
-				{options.map((opt) => {
-					const isActive = value === opt.key;
-					return (
-						<Pressable
-							key={opt.key}
-							onPress={() => {
-								triggerHaptic();
-								onSelect(opt.key);
-							}}
-							accessibilityRole="button"
-							accessibilityState={{ selected: isActive }}
-							className={`border-2 border-border px-2.5 py-1 ${
-								isActive
-									? "bg-primary"
-									: "bg-card active:bg-secondary"
-							}`}>
-							<Text
-								className={`font-bold text-2xs tracking-wider uppercase ${
-									isActive
-										? "text-primary-foreground"
-										: "text-foreground"
-								}`}>
-								{opt.label}
-							</Text>
-						</Pressable>
-					);
-				})}
-			</ScrollView>
-		</View>
-	);
-}
 
 /**
  * Search, status tabs, bulk triage toggle, and triage filter/sort bar for the moderation queue.
@@ -137,6 +80,7 @@ export function ModerationFilterBar({
 	bulkMode,
 	onToggleBulkMode,
 }: ModerationFilterBarProps) {
+	const colors = useThemeColors();
 	const statusValue: ReportStatus | "all" = filters.status ?? "open";
 	const searchValue = filters.search ?? "";
 	const targetTypeValue: ReportTargetType | "all" =
@@ -184,7 +128,11 @@ export function ModerationFilterBar({
 						startContent={
 							<CheckSquare
 								size={14}
-								color={bulkMode ? "#faf9f5" : "#000000"}
+								color={
+									bulkMode
+										? colors.primaryForeground
+										: colors.foreground
+								}
 								strokeWidth={2.5}
 							/>
 						}>
@@ -201,7 +149,7 @@ export function ModerationFilterBar({
 						startContent={
 							<RefreshCw
 								size={14}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						}
@@ -218,7 +166,11 @@ export function ModerationFilterBar({
 				autoCapitalize="none"
 				autoCorrect={false}
 				startContent={
-					<Search size={15} color="#000000" strokeWidth={2.5} />
+					<Search
+						size={15}
+						color={colors.foreground}
+						strokeWidth={2.5}
+					/>
 				}
 				endContent={
 					searchValue.length > 0 ? (
@@ -230,7 +182,11 @@ export function ModerationFilterBar({
 							hitSlop={8}
 							accessibilityRole="button"
 							accessibilityLabel="Clear search query">
-							<X size={15} color="#000000" strokeWidth={2.5} />
+							<X
+								size={15}
+								color={colors.foreground}
+								strokeWidth={2.5}
+							/>
 						</Pressable>
 					) : undefined
 				}
@@ -239,7 +195,7 @@ export function ModerationFilterBar({
 			{/* Triage Filter & Sort Chips */}
 			<View className="bg-card shadow-neo">
 				<View className="overflow-hidden border-2 border-border bg-card">
-					<FilterChipRow
+					<AdminFilterChipRow
 						label="Target"
 						options={TARGET_TYPE_OPTIONS}
 						value={targetTypeValue}
@@ -248,13 +204,13 @@ export function ModerationFilterBar({
 						}
 						isFirst
 					/>
-					<FilterChipRow
+					<AdminFilterChipRow
 						label="Reason"
 						options={REASON_OPTIONS}
 						value={reasonValue}
 						onSelect={(reason) => onChange({ ...filters, reason })}
 					/>
-					<FilterChipRow
+					<AdminFilterChipRow
 						label="Owner"
 						options={ASSIGNEE_OPTIONS}
 						value={assigneeValue}
@@ -262,7 +218,7 @@ export function ModerationFilterBar({
 							onChange({ ...filters, assignee })
 						}
 					/>
-					<FilterChipRow
+					<AdminFilterChipRow
 						label="Sort"
 						options={SORT_OPTIONS}
 						value={sortByValue}

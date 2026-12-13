@@ -8,7 +8,6 @@ import {
 } from "@auth/utils/verification-gate";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
 	AlertCircle,
 	ArrowLeft,
@@ -32,6 +31,7 @@ import {
 	NeoInput,
 } from "@/components/ui";
 import { LAYOUT_WIDTHS } from "@/lib/responsive";
+import { ThemedStatusBar } from "@/theme";
 
 const RESEND_COOLDOWN_SECONDS = 30;
 
@@ -168,7 +168,7 @@ export default function SignInScreen() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<KeyboardAwareScrollView
 				contentContainerStyle={{
 					flexGrow: 1,

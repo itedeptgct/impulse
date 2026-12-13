@@ -1,9 +1,9 @@
 import { searchUsers } from "@auth/api";
 import { useAuthStore } from "@auth/store";
 import type { Profile } from "@auth/types";
+import { FlashList } from "@shopify/flash-list";
 import { Image as ExpoImage } from "expo-image";
 import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
 	Check,
 	ChevronRight,
@@ -15,7 +15,6 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import {
 	ActivityIndicator,
-	FlatList,
 	Pressable,
 	ScrollView,
 	Text,
@@ -33,12 +32,14 @@ import {
 import { canCreateGroupChat } from "@/features/messages/utils";
 import { ActiveDot } from "@/features/presence";
 import { useKeyboardState } from "@/lib/keyboard";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 type ComposeMode = "direct" | "group";
 
 export default function NewConversationModal() {
 	const insets = useSafeAreaInsets();
 	const { isVisible: isKeyboardVisible } = useKeyboardState();
+	const colors = useThemeColors();
 	const currentUserId = useAuthStore((s) => s.user?.id);
 
 	const [mode, setMode] = useState<ComposeMode>("direct");
@@ -126,7 +127,7 @@ export default function NewConversationModal() {
 
 	return (
 		<KeyboardAvoidingContainer className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 
 			<View
 				style={{ paddingTop: Math.max(insets.top, 10) + 4 }}
@@ -147,7 +148,7 @@ export default function NewConversationModal() {
 					onPress={() => router.back()}
 					hitSlop={6}
 					className="size-11 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none">
-					<X size={19} color="#000000" strokeWidth={2.5} />
+					<X size={19} color={colors.foreground} strokeWidth={2.5} />
 				</Pressable>
 			</View>
 
@@ -165,7 +166,11 @@ export default function NewConversationModal() {
 						}`}>
 						<MessageSquare
 							size={14}
-							color={mode === "direct" ? "#faf9f5" : "#000000"}
+							color={
+								mode === "direct"
+									? colors.primaryForeground
+									: colors.foreground
+							}
 							strokeWidth={2.4}
 						/>
 						<Text
@@ -188,8 +193,21 @@ export default function NewConversationModal() {
 						className={`min-h-11 flex-1 flex-row items-center justify-center gap-1.5 py-2 ${
 							mode === "group" ? "bg-neo-green" : "bg-surface"
 						}`}>
-						<Users size={15} color="#000000" strokeWidth={2.4} />
-						<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+						<Users
+							size={15}
+							color={
+								mode === "group"
+									? colors.inkOnAccent
+									: colors.foreground
+							}
+							strokeWidth={2.4}
+						/>
+						<Text
+							className={`font-bold text-xs tracking-wider uppercase ${
+								mode === "group"
+									? "text-neo-ink"
+									: "text-foreground"
+							}`}>
 							GROUP CHAT
 						</Text>
 					</Pressable>
@@ -201,7 +219,7 @@ export default function NewConversationModal() {
 							value={groupTitle}
 							onChangeText={setGroupTitle}
 							placeholder="Group name (e.g. OS Project Team)"
-							placeholderTextColor="rgba(0, 0, 0, 0.45)"
+							placeholderTextColor={colors.placeholder}
 							maxLength={60}
 							className="h-11 border-2 border-border bg-surface px-3 font-mono text-xs text-foreground"
 						/>
@@ -239,12 +257,12 @@ export default function NewConversationModal() {
 												toggleGroupMember(user)
 											}
 											className="flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-2.5 py-1.5">
-											<Text className="font-bold text-2xs text-foreground">
+											<Text className="font-bold text-2xs text-neo-ink">
 												{label}
 											</Text>
 											<X
 												size={12}
-												color="#000000"
+												color={colors.inkOnAccent}
 												strokeWidth={2.8}
 											/>
 										</Pressable>
@@ -256,12 +274,16 @@ export default function NewConversationModal() {
 				) : null}
 
 				<View className="h-12 flex-row items-center border-2 border-border bg-surface px-3 shadow-neo-xs">
-					<Search size={16} color="#000000" strokeWidth={2.4} />
+					<Search
+						size={16}
+						color={colors.foreground}
+						strokeWidth={2.4}
+					/>
 					<TextInput
 						value={query}
 						onChangeText={setQuery}
 						placeholder="Search people by name or @handle..."
-						placeholderTextColor="rgba(0, 0, 0, 0.45)"
+						placeholderTextColor={colors.placeholder}
 						autoCapitalize="none"
 						autoCorrect={false}
 						className="h-full flex-1 px-2.5 font-mono text-xs text-foreground"
@@ -273,7 +295,11 @@ export default function NewConversationModal() {
 							onPress={() => setQuery("")}
 							hitSlop={10}
 							className="size-7 items-center justify-center border border-border bg-card active:bg-secondary">
-							<X size={13} color="#000000" strokeWidth={2.5} />
+							<X
+								size={13}
+								color={colors.foreground}
+								strokeWidth={2.5}
+							/>
 						</Pressable>
 					) : null}
 				</View>
@@ -287,139 +313,144 @@ export default function NewConversationModal() {
 
 			{isSearching ? (
 				<View className="flex-1 items-center justify-center">
-					<ActivityIndicator size="large" color="#000000" />
+					<ActivityIndicator size="large" color={colors.foreground} />
 				</View>
 			) : (
-				<FlatList
-					data={results}
-					keyExtractor={(item) => item.id}
-					keyboardShouldPersistTaps="handled"
-					contentContainerStyle={{
-						paddingHorizontal: 16,
-						paddingTop: 12,
-						paddingBottom: insets.bottom + 88,
-						flexGrow: 1,
-					}}
-					ListEmptyComponent={
-						<View className="flex-1 items-center justify-center px-6 py-12">
-							<View className="border-2 border-border bg-card px-5 py-4 shadow-neo-xs">
-								<Text className="text-center font-bold text-xs tracking-wider text-foreground uppercase">
-									{query.trim()
-										? `NO PEOPLE MATCHING "${query.trim()}"`
-										: "FIND PEOPLE"}
-								</Text>
-								<Text className="mt-1 text-center font-mono text-2xs text-muted-foreground">
-									{query.trim()
-										? "Check the spelling or try their @handle."
-										: "Type a display name or @handle above."}
-								</Text>
+				<View className="flex-1">
+					<FlashList
+						data={results}
+						keyExtractor={(item) => item.id}
+						keyboardShouldPersistTaps="handled"
+						contentContainerStyle={{
+							paddingHorizontal: 16,
+							paddingTop: 12,
+							paddingBottom: insets.bottom + 88,
+						}}
+						ListEmptyComponent={
+							<View className="flex-1 items-center justify-center px-6 py-12">
+								<View className="border-2 border-border bg-card px-5 py-4 shadow-neo-xs">
+									<Text className="text-center font-bold text-xs tracking-wider text-foreground uppercase">
+										{query.trim()
+											? `NO PEOPLE MATCHING "${query.trim()}"`
+											: "FIND PEOPLE"}
+									</Text>
+									<Text className="mt-1 text-center font-mono text-2xs text-muted-foreground">
+										{query.trim()
+											? "Check the spelling or try their @handle."
+											: "Type a display name or @handle above."}
+									</Text>
+								</View>
 							</View>
-						</View>
-					}
-					renderItem={({ item }) => {
-						const isSelected = selectedUserIds.includes(item.id);
-						const name =
-							item.display_name || item.username || "User";
-						return (
-							<Pressable
-								disabled={isCreating}
-								accessibilityRole="button"
-								accessibilityLabel={
-									mode === "direct"
-										? `Message ${name}`
-										: `${isSelected ? "Deselect" : "Select"} ${name}`
-								}
-								onPress={() =>
-									mode === "direct"
-										? handleSelectDirect(item.id)
-										: toggleGroupMember(item)
-								}
-								className={`mb-2.5 flex-row items-center justify-between border-2 border-border p-3 shadow-neo-xs active:bg-secondary ${
-									isSelected
-										? "bg-neo-green/25"
-										: "bg-surface"
-								}`}>
-								<View className="flex-1 flex-row items-center gap-3">
-									<View className="relative">
-										<View className="size-11 items-center justify-center overflow-hidden border-2 border-border bg-secondary">
-											{item.avatar_url?.startsWith(
-												"http",
-											) ? (
-												<ExpoImage
-													source={{
-														uri: item.avatar_url,
-													}}
-													style={{
-														width: "100%",
-														height: "100%",
-													}}
-													contentFit="cover"
-												/>
-											) : (
-												<Text className="font-bold text-xs text-foreground">
-													{name
-														.slice(0, 2)
-														.toUpperCase()}
-												</Text>
-											)}
+						}
+						renderItem={({ item }) => {
+							const isSelected = selectedUserIds.includes(
+								item.id,
+							);
+							const name =
+								item.display_name || item.username || "User";
+							return (
+								<Pressable
+									disabled={isCreating}
+									accessibilityRole="button"
+									accessibilityLabel={
+										mode === "direct"
+											? `Message ${name}`
+											: `${isSelected ? "Deselect" : "Select"} ${name}`
+									}
+									onPress={() =>
+										mode === "direct"
+											? handleSelectDirect(item.id)
+											: toggleGroupMember(item)
+									}
+									className={`mb-2.5 flex-row items-center justify-between border-2 border-border p-3 shadow-neo-xs active:bg-secondary ${
+										isSelected
+											? "bg-neo-green/25"
+											: "bg-surface"
+									}`}>
+									<View className="flex-1 flex-row items-center gap-3">
+										<View className="relative">
+											<View className="size-11 items-center justify-center overflow-hidden border-2 border-border bg-secondary">
+												{item.avatar_url?.startsWith(
+													"http",
+												) ? (
+													<ExpoImage
+														source={{
+															uri: item.avatar_url,
+														}}
+														style={{
+															width: "100%",
+															height: "100%",
+														}}
+														contentFit="cover"
+													/>
+												) : (
+													<Text className="font-bold text-xs text-foreground">
+														{name
+															.slice(0, 2)
+															.toUpperCase()}
+													</Text>
+												)}
+											</View>
+											<ActiveDot
+												userId={item.id}
+												targetShowActiveStatus={
+													item.show_active_status
+												}
+												className="absolute -right-0.5 -bottom-0.5"
+											/>
 										</View>
-										<ActiveDot
-											userId={item.id}
-											targetShowActiveStatus={
-												item.show_active_status
-											}
-											className="absolute -right-0.5 -bottom-0.5"
-										/>
+
+										<View className="min-w-0 flex-1">
+											<Text
+												numberOfLines={1}
+												className="font-display text-sm tracking-tight text-foreground uppercase">
+												{name}
+											</Text>
+											<Text
+												numberOfLines={1}
+												className="font-mono text-2xs text-muted-foreground">
+												@{item.username}
+											</Text>
+										</View>
 									</View>
 
-									<View className="min-w-0 flex-1">
-										<Text
-											numberOfLines={1}
-											className="font-display text-sm tracking-tight text-foreground uppercase">
-											{name}
-										</Text>
-										<Text
-											numberOfLines={1}
-											className="font-mono text-2xs text-muted-foreground">
-											@{item.username}
-										</Text>
+									<View className="ml-2 flex-row items-center gap-2">
+										{item.guild ? (
+											<GuildBadge
+												guildId={item.guild}
+												size="sm"
+											/>
+										) : null}
+										{mode === "group" ? (
+											<View
+												className={`size-7 items-center justify-center border-2 border-border ${
+													isSelected
+														? "bg-neo-green"
+														: "bg-card"
+												}`}>
+												{isSelected ? (
+													<Check
+														size={15}
+														color={
+															colors.inkOnAccent
+														}
+														strokeWidth={3}
+													/>
+												) : null}
+											</View>
+										) : (
+											<ChevronRight
+												size={16}
+												color={colors.foreground}
+												strokeWidth={2.4}
+											/>
+										)}
 									</View>
-								</View>
-
-								<View className="ml-2 flex-row items-center gap-2">
-									{item.guild ? (
-										<GuildBadge
-											guildId={item.guild}
-											size="sm"
-										/>
-									) : null}
-									{mode === "group" ? (
-										<View
-											className={`size-7 items-center justify-center border-2 border-border ${
-												isSelected
-													? "bg-neo-green"
-													: "bg-card"
-											}`}>
-											{isSelected ? (
-												<Check
-													size={15}
-													color="#000000"
-													strokeWidth={3}
-												/>
-											) : null}
-										</View>
-									) : (
-										<ChevronRight
-											size={16}
-											color="#000000"
-											strokeWidth={2.4}
-										/>
-									)}
-								</View>
-							</Pressable>
-						);
-					}}
-				/>
+								</Pressable>
+							);
+						}}
+					/>
+				</View>
 			)}
 
 			{mode === "group" ? (

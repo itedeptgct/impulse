@@ -110,18 +110,27 @@ export function formatRestrictionRemaining(
 	return "<1m left";
 }
 
+export const PROTECTED_ADMIN_EMAIL = "janleigh@pm.me";
+
+export function isProtectedHausmaster(target: {
+	email?: string | null;
+}): boolean {
+	return target.email?.trim().toLowerCase() === PROTECTED_ADMIN_EMAIL;
+}
+
 export function canRestrictTarget(
 	caller: { id: string; role?: string | null; guild?: GuildId | null },
 	target: {
 		id: string;
 		username?: string | null;
+		email?: string | null;
 		role?: string | null;
 		guild?: GuildId | null;
 	},
 ): boolean {
 	if (!caller.id || !target.id) return false;
 	if (caller.id === target.id) return false;
-	if (target.username?.trim().toLowerCase() === "hausmaster") return false;
+	if (isProtectedHausmaster(target)) return false;
 
 	if (caller.role === "admin") {
 		return true;

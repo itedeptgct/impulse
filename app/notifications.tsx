@@ -1,9 +1,9 @@
 import { useAuthStore } from "@auth/store";
 import { formatRelativeTime } from "@lib/date";
+import { FlashList } from "@shopify/flash-list";
 import * as Haptics from "expo-haptics";
 import { Image as ExpoImage } from "expo-image";
 import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
 	ArrowUpRight,
 	AtSign,
@@ -20,7 +20,6 @@ import {
 import React, { useCallback, useMemo, useState } from "react";
 import {
 	ActivityIndicator,
-	FlatList,
 	Platform,
 	Pressable,
 	RefreshControl,
@@ -45,6 +44,7 @@ import type {
 	NotificationType,
 } from "@/features/notifications/types";
 import { toast } from "@/lib/toast";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 type NotificationFilter = "all" | "unread" | "mentions" | "moderation";
 
@@ -55,16 +55,17 @@ const triggerHaptic = () => {
 };
 
 function NotificationTypeBadge({ type }: { type: NotificationType }) {
+	const colors = useThemeColors();
 	switch (type) {
 		case "comment":
 			return (
 				<View className="flex-row items-center gap-1 border border-border bg-neo-green px-1.5 py-0.5">
 					<MessageSquare
 						size={10}
-						color="#000000"
+						color={colors.inkOnAccent}
 						strokeWidth={2.5}
 					/>
-					<Text className="font-bold text-3xs text-foreground uppercase">
+					<Text className="font-bold text-3xs text-neo-ink uppercase">
 						COMMENT
 					</Text>
 				</View>
@@ -74,10 +75,10 @@ function NotificationTypeBadge({ type }: { type: NotificationType }) {
 				<View className="flex-row items-center gap-1 border border-border bg-neo-cyan px-1.5 py-0.5">
 					<MessageSquare
 						size={10}
-						color="#000000"
+						color={colors.inkOnAccent}
 						strokeWidth={2.5}
 					/>
-					<Text className="font-bold text-3xs text-foreground uppercase">
+					<Text className="font-bold text-3xs text-neo-ink uppercase">
 						REPLY
 					</Text>
 				</View>
@@ -96,7 +97,7 @@ function NotificationTypeBadge({ type }: { type: NotificationType }) {
 				<View className="flex-row items-center gap-1 border border-border bg-primary px-1.5 py-0.5">
 					<MessageCircle
 						size={10}
-						color="#FAF9F5"
+						color={colors.primaryForeground}
 						strokeWidth={2.5}
 					/>
 					<Text className="font-bold text-3xs text-primary-foreground uppercase">
@@ -116,8 +117,12 @@ function NotificationTypeBadge({ type }: { type: NotificationType }) {
 		case "dispatch":
 			return (
 				<View className="flex-row items-center gap-1 border border-border bg-neo-yellow px-1.5 py-0.5">
-					<Radio size={10} color="#000000" strokeWidth={2.5} />
-					<Text className="font-bold text-3xs text-foreground uppercase">
+					<Radio
+						size={10}
+						color={colors.inkOnAccent}
+						strokeWidth={2.5}
+					/>
+					<Text className="font-bold text-3xs text-neo-ink uppercase">
 						DISPATCH
 					</Text>
 				</View>
@@ -160,6 +165,7 @@ function getAppealActionId(item: NotificationItem): string | null {
 
 export default function NotificationsScreen() {
 	const insets = useSafeAreaInsets();
+	const colors = useThemeColors();
 	const user = useAuthStore((state) => state.user);
 	const userId = user?.id;
 
@@ -350,7 +356,7 @@ export default function NotificationsScreen() {
 								className="size-10 shrink-0 items-center justify-center border-2 border-border bg-destructive/15">
 								<ShieldAlert
 									size={19}
-									color="#ff2a00"
+									color={colors.destructive}
 									strokeWidth={2.4}
 								/>
 							</View>
@@ -360,7 +366,7 @@ export default function NotificationsScreen() {
 								className="size-10 shrink-0 items-center justify-center border-2 border-border bg-neo-yellow">
 								<Radio
 									size={19}
-									color="#000000"
+									color={colors.inkOnAccent}
 									strokeWidth={2.4}
 								/>
 							</View>
@@ -428,7 +434,7 @@ export default function NotificationsScreen() {
 									className="size-7 cursor-pointer items-center justify-center border border-border bg-background active:bg-destructive-soft">
 									<Trash2
 										size={12}
-										color="#ff2a00"
+										color={colors.destructive}
 										strokeWidth={2.4}
 									/>
 								</Pressable>
@@ -482,8 +488,8 @@ export default function NotificationsScreen() {
 												size={13}
 												color={
 													isAppealSubmitted
-														? "#000000"
-														: "#FAF9F5"
+														? colors.foreground
+														: colors.primaryForeground
 												}
 												strokeWidth={2.4}
 											/>
@@ -518,7 +524,7 @@ export default function NotificationsScreen() {
 									</Text>
 									<ArrowUpRight
 										size={12}
-										color="#4c4546"
+										color={colors.mutedForeground}
 										strokeWidth={2.5}
 									/>
 								</Pressable>
@@ -535,6 +541,11 @@ export default function NotificationsScreen() {
 			handlePressActor,
 			handlePressNotification,
 			submittedAppealIds,
+			colors.destructive,
+			colors.foreground,
+			colors.inkOnAccent,
+			colors.mutedForeground,
+			colors.primaryForeground,
 		],
 	);
 
@@ -550,19 +561,23 @@ export default function NotificationsScreen() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<MobileTopBar sector="NOTIFICATIONS" showBackButton />
 
 			<View className="border-b-2 border-border bg-card px-4 py-3">
 				<View className="flex-row items-center justify-between gap-2">
 					<View className="flex-row items-center gap-2">
-						<Bell size={16} color="#000000" strokeWidth={2.4} />
+						<Bell
+							size={16}
+							color={colors.foreground}
+							strokeWidth={2.4}
+						/>
 						<Text className="font-display text-base tracking-tight text-foreground uppercase">
 							ACTIVITY
 						</Text>
 						{unreadCount > 0 ? (
 							<View className="border border-border bg-destructive px-1.5 py-0.5">
-								<Text className="font-bold text-3xs text-primary-foreground uppercase tabular-nums">
+								<Text className="font-bold text-3xs text-destructive-solid-foreground uppercase tabular-nums">
 									{unreadCount} NEW
 								</Text>
 							</View>
@@ -582,10 +597,19 @@ export default function NotificationsScreen() {
 							}`}>
 							<CheckCheck
 								size={14}
-								color="#000000"
+								color={
+									hasUnread
+										? colors.inkOnAccent
+										: colors.foreground
+								}
 								strokeWidth={2.5}
 							/>
-							<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+							<Text
+								className={`font-bold text-2xs tracking-wider uppercase ${
+									hasUnread
+										? "text-neo-ink"
+										: "text-foreground"
+								}`}>
 								MARK ALL READ
 							</Text>
 						</Pressable>
@@ -601,7 +625,7 @@ export default function NotificationsScreen() {
 							className="size-10 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none">
 							<Settings
 								size={16}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.4}
 							/>
 						</Pressable>
@@ -644,8 +668,10 @@ export default function NotificationsScreen() {
 											className={`font-bold text-3xs tabular-nums ${
 												tab.id === "unread" ||
 												tab.id === "moderation"
-													? "text-primary-foreground"
-													: "text-foreground"
+													? "text-destructive-solid-foreground"
+													: isActive
+														? "text-neo-ink"
+														: "text-foreground"
 											}`}>
 											{tab.count > 99 ? "99+" : tab.count}
 										</Text>
@@ -663,7 +689,7 @@ export default function NotificationsScreen() {
 						<View className="size-12 items-center justify-center border-2 border-border bg-surface">
 							<BellOff
 								size={22}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.2}
 							/>
 						</View>
@@ -678,7 +704,7 @@ export default function NotificationsScreen() {
 				</View>
 			) : isLoading ? (
 				<View className="flex-1 items-center justify-center">
-					<ActivityIndicator size="large" color="#000000" />
+					<ActivityIndicator size="large" color={colors.foreground} />
 					<Text className="mt-3 font-mono text-xs text-muted-foreground">
 						Loading notifications...
 					</Text>
@@ -704,76 +730,77 @@ export default function NotificationsScreen() {
 					</View>
 				</View>
 			) : (
-				<FlatList
-					data={filteredNotifications}
-					keyExtractor={(item) => item.id}
-					renderItem={renderItem}
-					contentContainerStyle={
-						filteredNotifications.length === 0
-							? {
-									flexGrow: 1,
-									justifyContent: "center",
-									paddingBottom: insets.bottom + 24,
-								}
-							: {
-									paddingTop: 14,
-									paddingBottom: insets.bottom + 28,
-								}
-					}
-					refreshControl={
-						<RefreshControl
-							refreshing={isRefetching}
-							onRefresh={() => refetch()}
-							tintColor="#000000"
-						/>
-					}
-					onEndReached={handleEndReached}
-					onEndReachedThreshold={0.4}
-					ListEmptyComponent={
-						<View className="mx-6 items-center border-2 border-border bg-card p-6 shadow-neo-sm">
-							<View className="size-12 items-center justify-center border-2 border-border bg-surface">
-								<Bell
-									size={22}
-									color="#000000"
-									strokeWidth={2.2}
-								/>
+				<View className="flex-1">
+					<FlashList
+						data={filteredNotifications}
+						keyExtractor={(item) => item.id}
+						renderItem={renderItem}
+						contentContainerStyle={
+							filteredNotifications.length === 0
+								? {
+										paddingTop: 48,
+										paddingBottom: insets.bottom + 24,
+									}
+								: {
+										paddingTop: 14,
+										paddingBottom: insets.bottom + 28,
+									}
+						}
+						refreshControl={
+							<RefreshControl
+								refreshing={isRefetching}
+								onRefresh={() => refetch()}
+								tintColor={colors.foreground}
+							/>
+						}
+						onEndReached={handleEndReached}
+						onEndReachedThreshold={0.4}
+						ListEmptyComponent={
+							<View className="mx-6 items-center border-2 border-border bg-card p-6 shadow-neo-sm">
+								<View className="size-12 items-center justify-center border-2 border-border bg-surface">
+									<Bell
+										size={22}
+										color={colors.foreground}
+										strokeWidth={2.2}
+									/>
+								</View>
+								<Text className="mt-4 text-center font-display text-xl tracking-tight text-foreground uppercase">
+									{activeFilter === "unread"
+										? "ALL CAUGHT UP"
+										: activeFilter === "mentions"
+											? "NO REPLIES OR MENTIONS"
+											: activeFilter === "moderation"
+												? "NO MODERATION ALERTS"
+												: "NO NOTIFICATIONS YET"}
+								</Text>
+								<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-muted-foreground">
+									{activeFilter !== "all"
+										? "Nothing matches this filter right now."
+										: "Dispatches, replies, mentions, messages, and moderation notices will appear here."}
+								</Text>
+								{activeFilter !== "all" ? (
+									<NeoButton
+										variant="outline"
+										size="md"
+										className="mt-5 h-11 w-full bg-surface"
+										onPress={() => setActiveFilter("all")}>
+										SHOW ALL NOTIFICATIONS
+									</NeoButton>
+								) : null}
 							</View>
-							<Text className="mt-4 text-center font-display text-xl tracking-tight text-foreground uppercase">
-								{activeFilter === "unread"
-									? "ALL CAUGHT UP"
-									: activeFilter === "mentions"
-										? "NO REPLIES OR MENTIONS"
-										: activeFilter === "moderation"
-											? "NO MODERATION ALERTS"
-											: "NO NOTIFICATIONS YET"}
-							</Text>
-							<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-muted-foreground">
-								{activeFilter !== "all"
-									? "Nothing matches this filter right now."
-									: "Dispatches, replies, mentions, messages, and moderation notices will appear here."}
-							</Text>
-							{activeFilter !== "all" ? (
-								<NeoButton
-									variant="outline"
-									size="md"
-									className="mt-5 h-11 w-full bg-surface"
-									onPress={() => setActiveFilter("all")}>
-									SHOW ALL NOTIFICATIONS
-								</NeoButton>
-							) : null}
-						</View>
-					}
-					ListFooterComponent={
-						isFetchingNextPage ? (
-							<View className="items-center py-4">
-								<ActivityIndicator
-									size="small"
-									color="#000000"
-								/>
-							</View>
-						) : null
-					}
-				/>
+						}
+						ListFooterComponent={
+							isFetchingNextPage ? (
+								<View className="items-center py-4">
+									<ActivityIndicator
+										size="small"
+										color={colors.foreground}
+									/>
+								</View>
+							) : null
+						}
+					/>
+				</View>
 			)}
 
 			<MobileSheet
@@ -822,7 +849,7 @@ export default function NotificationsScreen() {
 									endContent={
 										<ArrowUpRight
 											size={16}
-											color="#faf9f5"
+											color={colors.primaryForeground}
 											strokeWidth={2.5}
 										/>
 									}

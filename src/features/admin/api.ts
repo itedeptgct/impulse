@@ -26,18 +26,29 @@ import type { Post, PostAuthor } from "@/features/posts/types";
 import { buildPostSearchOrFilter } from "@/features/posts/utils/search-filter";
 
 import type {
+	AdminAppealsSortBy,
+	AdminPostContentFilter,
+	AdminPostDateRangeFilter,
 	AdminPostSortBy,
+	AdminPostTypeFilter,
 	AdminPostVisibilityFilter,
 	AdminStats,
 	AdminUpdateUserPayload,
+	AdminUserAccountTypeFilter,
+	AdminUserGuildFilter,
 	AdminUserItem,
+	AdminUsersPage,
+	AdminUserSortBy,
 	AdminUserStatusFilter,
+	AdminUserVerificationFilter,
 	AdminVerificationItem,
 	BulkDeleteUsersResult,
 	PlatformSettings,
 	VerificationAccountTypeFilter,
 	VerificationFilter,
+	VerificationHouseFilter,
 	VerificationIntakeMode,
+	VerificationSortBy,
 } from "./types";
 import {
 	canRestrictTarget,
@@ -339,36 +350,177 @@ export async function fetchAdminVerifications(
 	limit = 50,
 	offset = 0,
 	accountTypeFilter: VerificationAccountTypeFilter = "all",
+	houseFilter: VerificationHouseFilter = "all",
+	sortBy: VerificationSortBy = "newest",
 ): Promise<AdminVerificationItem[]> {
 	const trimmedSearch = search.trim();
-	const useLatestRpc = filter === "pending" || filter === "rejected";
+	const safeLimit = Math.max(1, limit);
+	const safeOffset = Math.max(0, offset);
 
+	if (filter === "none") {
+		const { data: submittedRows, error: submittedErr } = await supabase
+			.from("id_verifications")
+			.select("user_id");
+		if (submittedErr) throw submittedErr;
+
+		const submittedUserIds = new Set(
+			((submittedRows || []) as Array<{ user_id: string }>).map(
+				(row) => row.user_id,
+			),
+		);
+
+		let searchMatchedIds: string[] | null = null;
+		if (trimmedSearch) {
+			const safeSearch = sanitizePostgrestSearch(trimmedSearch);
+			if (!safeSearch) return [];
+			const matched = await findMatchingProfileIds(safeSearch, true);
+			if (UUID_REGEX.test(trimmedSearch)) {
+				matched.push(trimmedSearch);
+			}
+			searchMatchedIds = Array.from(new Set(matched)).filter(
+				(id) => !submittedUserIds.has(id),
+			);
+			if (searchMatchedIds.length === 0) return [];
+		}
+
+		const ascending = sortBy === "oldest";
+		const targetCount = safeOffset + safeLimit;
+		const batchSize = Math.max(safeLimit * 2, 100);
+		const matchedProfiles: Array<
+			Omit<Profile, "email"> & {
+				restricted_until?: string | null;
+			}
+		> = [];
+		let batchOffset = 0;
+
+		for (let iteration = 0; iteration < 50; iteration++) {
+			let query = supabase
+				.from("profiles")
+				.select(PROFILE_PROJECTION)
+				.order("created_at", { ascending })
+				.order("id", { ascending });
+
+			if (accountTypeFilter !== "all") {
+				query = query.eq("account_type", accountTypeFilter);
+			}
+			if (houseFilter === "none") {
+				query = query.is("guild", null);
+			} else if (houseFilter !== "all") {
+				query = query.eq("guild", houseFilter);
+			}
+			if (searchMatchedIds) {
+				query = query.in("id", searchMatchedIds);
+			}
+
+			query = query.range(batchOffset, batchOffset + batchSize - 1);
+			const { data: profileBatch, error: profileErr } = await query;
+			if (profileErr) throw profileErr;
+
+			const rows = (profileBatch || []) as Array<
+				Omit<Profile, "email"> & {
+					restricted_until?: string | null;
+				}
+			>;
+
+			for (const row of rows) {
+				if (!submittedUserIds.has(row.id)) {
+					matchedProfiles.push(row);
+				}
+			}
+
+			if (
+				rows.length < batchSize ||
+				matchedProfiles.length >= targetCount
+			) {
+				break;
+			}
+			batchOffset += rows.length;
+		}
+
+		const pageProfiles = matchedProfiles.slice(safeOffset, targetCount);
+		if (pageProfiles.length === 0) return [];
+
+		const pageUserIds = pageProfiles.map((p) => p.id);
+		const { data: privateProfiles, error: privErr } = await supabase
+			.from("private_profiles")
+			.select("user_id, email, first_name, last_name")
+			.in("user_id", pageUserIds);
+		if (privErr) throw privErr;
+
+		const privateMap = buildPrivateProfileMap(
+			privateProfiles as PrivateProfileRecord[] | null,
+		);
+
+		return pageProfiles.map((p) => {
+			const priv = privateMap.get(p.id);
+			return {
+				id: `none-${p.id}`,
+				user_id: p.id,
+				document_url: "",
+				status: "none",
+				requested_account_type:
+					p.account_type === "instructor" ? "instructor" : "student",
+				rejection_reason: null,
+				reviewed_by: null,
+				reviewed_at: null,
+				created_at: p.created_at,
+				updated_at: p.updated_at,
+				profile: {
+					...p,
+					email: priv?.email ?? "",
+					first_name: priv?.first_name ?? null,
+					last_name: priv?.last_name ?? null,
+				} as Profile,
+				documentSignedUrl: null,
+			};
+		});
+	}
+
+	const useLatestRpc = filter === "pending" || filter === "rejected";
 	let verifications: IdVerification[] = [];
 
 	if (useLatestRpc) {
-		if (accountTypeFilter === "all") {
+		const needsExtendedFilter =
+			accountTypeFilter !== "all" ||
+			houseFilter !== "all" ||
+			sortBy !== "newest";
+
+		if (!needsExtendedFilter) {
 			const { data, error } = await supabase.rpc(
 				"get_latest_verifications",
 				{
 					p_status: filter,
 					p_search: trimmedSearch,
-					p_limit: limit,
-					p_offset: offset,
+					p_limit: safeLimit,
+					p_offset: safeOffset,
 				},
 			);
 			if (error) throw error;
 			verifications = (data || []) as IdVerification[];
 		} else {
-			// get_latest_verifications does not accept an account-type filter, so scan batches
-			// until enough matching rows are collected for accurate offset/limit pagination.
-			const safeLimit = Math.max(1, limit);
-			const safeOffset = Math.max(0, offset);
-			const targetCount = safeOffset + safeLimit;
-			const batchSize = Math.max(safeLimit, 100);
-			const matched: IdVerification[] = [];
+			let houseAllowedIds: Set<string> | null = null;
+			if (houseFilter !== "all") {
+				let houseQuery = supabase.from("profiles").select("id");
+				if (houseFilter === "none") {
+					houseQuery = houseQuery.is("guild", null);
+				} else {
+					houseQuery = houseQuery.eq("guild", houseFilter);
+				}
+				const { data: houseRows, error: houseErr } = await houseQuery;
+				if (houseErr) throw houseErr;
+				houseAllowedIds = new Set(
+					((houseRows || []) as Array<{ id: string }>).map(
+						(r) => r.id,
+					),
+				);
+				if (houseAllowedIds.size === 0) return [];
+			}
+
+			const batchSize = 200;
+			const allMatched: IdVerification[] = [];
 			let rpcOffset = 0;
 
-			for (let iteration = 0; iteration < 100; iteration++) {
+			for (let iteration = 0; iteration < 50; iteration++) {
 				const { data, error } = await supabase.rpc(
 					"get_latest_verifications",
 					{
@@ -382,34 +534,43 @@ export async function fetchAdminVerifications(
 				const batch = (data || []) as IdVerification[];
 				for (const row of batch) {
 					if (
+						accountTypeFilter !== "all" &&
 						normalizeVerificationAccountType(
 							row.requested_account_type,
-						) === accountTypeFilter
+						) !== accountTypeFilter
 					) {
-						matched.push(row);
+						continue;
 					}
+					if (houseAllowedIds && !houseAllowedIds.has(row.user_id)) {
+						continue;
+					}
+					allMatched.push(row);
 				}
-				if (batch.length < batchSize || matched.length >= targetCount) {
+				if (
+					batch.length < batchSize ||
+					(sortBy === "newest" &&
+						allMatched.length >= safeOffset + safeLimit)
+				) {
 					break;
 				}
 				rpcOffset += batch.length;
 			}
 
-			verifications = matched.slice(safeOffset, targetCount);
+			if (sortBy === "oldest") {
+				allMatched.sort((a, b) => {
+					const diff =
+						Date.parse(a.created_at) - Date.parse(b.created_at);
+					return diff !== 0 ? diff : a.id.localeCompare(b.id);
+				});
+			}
+
+			verifications = allMatched.slice(
+				safeOffset,
+				safeOffset + safeLimit,
+			);
 		}
 	} else {
-		let query = supabase
-			.from("id_verifications")
-			.select(VERIFICATION_PROJECTION)
-			.order("created_at", { ascending: false });
-
-		if (filter !== "all") {
-			query = query.eq("status", filter);
-		}
-
-		if (accountTypeFilter !== "all") {
-			query = query.eq("requested_account_type", accountTypeFilter);
-		}
+		let allowedUserIds: string[] | null = null;
 
 		if (trimmedSearch) {
 			const safeSearch = sanitizePostgrestSearch(trimmedSearch);
@@ -422,18 +583,101 @@ export async function fetchAdminVerifications(
 			if (UUID_REGEX.test(trimmedSearch)) {
 				matchedUserIds.push(trimmedSearch);
 			}
-
-			const uniqueMatchedUserIds = Array.from(new Set(matchedUserIds));
-			if (uniqueMatchedUserIds.length === 0) return [];
-
-			query = query.in("user_id", uniqueMatchedUserIds);
+			allowedUserIds = Array.from(new Set(matchedUserIds));
+			if (allowedUserIds.length === 0) return [];
 		}
 
-		query = query.range(offset, offset + limit - 1);
+		if (houseFilter !== "all") {
+			let houseQuery = supabase.from("profiles").select("id");
+			if (houseFilter === "none") {
+				houseQuery = houseQuery.is("guild", null);
+			} else {
+				houseQuery = houseQuery.eq("guild", houseFilter);
+			}
+			if (allowedUserIds) {
+				houseQuery = houseQuery.in("id", allowedUserIds);
+			}
+			const { data: houseRows, error: houseErr } = await houseQuery;
+			if (houseErr) throw houseErr;
+			allowedUserIds = ((houseRows || []) as Array<{ id: string }>).map(
+				(r) => r.id,
+			);
+			if (allowedUserIds.length === 0) return [];
+		}
 
-		const { data, error } = await query;
-		if (error) throw error;
-		verifications = (data || []) as IdVerification[];
+		const ascending = sortBy === "oldest";
+		let query = supabase
+			.from("id_verifications")
+			.select(VERIFICATION_PROJECTION)
+			.order("created_at", { ascending })
+			.order("id", { ascending });
+
+		if (filter !== "all") {
+			query = query.eq("status", filter);
+		}
+
+		if (accountTypeFilter !== "all") {
+			query = query.eq("requested_account_type", accountTypeFilter);
+		}
+
+		if (allowedUserIds) {
+			if (allowedUserIds.length <= 200) {
+				query = query.in("user_id", allowedUserIds);
+				query = query.range(safeOffset, safeOffset + safeLimit - 1);
+				const { data, error } = await query;
+				if (error) throw error;
+				verifications = (data || []) as IdVerification[];
+			} else {
+				const allowedSet = new Set(allowedUserIds);
+				const targetCount = safeOffset + safeLimit;
+				const batchSize = 200;
+				const matched: IdVerification[] = [];
+				let batchOffset = 0;
+
+				for (let iteration = 0; iteration < 50; iteration++) {
+					let batchQuery = supabase
+						.from("id_verifications")
+						.select(VERIFICATION_PROJECTION)
+						.order("created_at", { ascending })
+						.order("id", { ascending });
+					if (filter !== "all") {
+						batchQuery = batchQuery.eq("status", filter);
+					}
+					if (accountTypeFilter !== "all") {
+						batchQuery = batchQuery.eq(
+							"requested_account_type",
+							accountTypeFilter,
+						);
+					}
+					const { data: batchData, error: batchErr } =
+						await batchQuery.range(
+							batchOffset,
+							batchOffset + batchSize - 1,
+						);
+					if (batchErr) throw batchErr;
+					const batch = (batchData || []) as IdVerification[];
+					for (const row of batch) {
+						if (allowedSet.has(row.user_id)) {
+							matched.push(row);
+						}
+					}
+					if (
+						batch.length < batchSize ||
+						matched.length >= targetCount
+					) {
+						break;
+					}
+					batchOffset += batch.length;
+				}
+
+				verifications = matched.slice(safeOffset, targetCount);
+			}
+		} else {
+			query = query.range(safeOffset, safeOffset + safeLimit - 1);
+			const { data, error } = await query;
+			if (error) throw error;
+			verifications = (data || []) as IdVerification[];
+		}
 	}
 
 	if (verifications.length === 0) return [];
@@ -684,30 +928,141 @@ export async function bulkRejectVerifications(params: {
 	return { rejectedCount: rejectedIds.length };
 }
 
+export interface FetchAdminUsersParams {
+	search?: string;
+	roleFilter?: string;
+	statusFilter?: AdminUserStatusFilter;
+	verificationFilter?: AdminUserVerificationFilter;
+	guildFilter?: AdminUserGuildFilter;
+	accountTypeFilter?: AdminUserAccountTypeFilter;
+	sortBy?: AdminUserSortBy;
+	limit?: number;
+	offset?: number;
+}
+
+interface GetAdminUsersRpcRow {
+	id: string;
+	username: string;
+	display_name: string;
+	avatar_url: string | null;
+	role: UserRole;
+	account_type: AccountType;
+	guild: GuildId | null;
+	karma: number;
+	restricted_until: string | null;
+	created_at: string;
+	updated_at: string;
+	email: string;
+	first_name: string | null;
+	last_name: string | null;
+	verification_id: string | null;
+	verification_status: IdVerification["status"] | null;
+	verification_requested_account_type: AccountType | null;
+	verification_rejection_reason: string | null;
+	verification_document_url: string | null;
+	verification_reviewed_by: string | null;
+	verification_reviewed_at: string | null;
+	verification_created_at: string | null;
+	verification_updated_at: string | null;
+	total_count: number | string;
+}
+
+function isMissingRpcError(err: unknown, fnName: string): boolean {
+	const e = err as { code?: string; message?: string } | null;
+	if (!e) return false;
+	return (
+		e.code === "42883" ||
+		e.code === "PGRST202" ||
+		Boolean(e.message?.includes(fnName))
+	);
+}
+
 export async function fetchAdminUsers(
-	search = "",
-	roleFilter?: string,
-	limit = 50,
-	offset = 0,
-	statusFilter: AdminUserStatusFilter = "all",
-): Promise<AdminUserItem[]> {
-	let query = supabase
-		.from("profiles")
-		.select(PROFILE_PROJECTION)
-		.order("created_at", { ascending: false });
+	params: FetchAdminUsersParams = {},
+): Promise<AdminUsersPage> {
+	const {
+		search = "",
+		roleFilter = "all",
+		statusFilter = "all",
+		verificationFilter = "all",
+		guildFilter = "all",
+		accountTypeFilter = "all",
+		sortBy = "newest",
+		limit = 50,
+		offset = 0,
+	} = params;
 
-	if (roleFilter && roleFilter !== "all") {
-		query = query.eq("role", roleFilter);
-	}
-
-	if (statusFilter === "restricted") {
-		query = query.gt("restricted_until", new Date().toISOString());
-	}
-
+	const safeLimit = Math.max(1, limit);
+	const safeOffset = Math.max(0, offset);
 	const trimmedSearch = search.trim();
+
+	const { data: rpcData, error: rpcError } = await supabase.rpc(
+		"get_admin_users",
+		{
+			p_search: trimmedSearch,
+			p_role: roleFilter || "all",
+			p_status: statusFilter,
+			p_verification: verificationFilter,
+			p_guild: guildFilter,
+			p_account_type: accountTypeFilter,
+			p_sort: sortBy,
+			p_limit: safeLimit,
+			p_offset: safeOffset,
+		},
+	);
+
+	if (!rpcError) {
+		const rows = (rpcData || []) as GetAdminUsersRpcRow[];
+		const totalCount =
+			rows.length > 0 ? Number(rows[0].total_count ?? rows.length) : 0;
+		const items: AdminUserItem[] = rows.map((row) => ({
+			id: row.id,
+			username: row.username,
+			display_name: row.display_name,
+			avatar_url: row.avatar_url,
+			role: row.role,
+			account_type: row.account_type,
+			guild: row.guild,
+			karma: row.karma,
+			restricted_until: row.restricted_until,
+			created_at: row.created_at,
+			updated_at: row.updated_at,
+			email: row.email ?? "",
+			first_name: row.first_name ?? null,
+			last_name: row.last_name ?? null,
+			verification: row.verification_id
+				? {
+						id: row.verification_id,
+						user_id: row.id,
+						document_url: row.verification_document_url ?? "",
+						status: row.verification_status ?? "pending",
+						requested_account_type:
+							row.verification_requested_account_type ??
+							undefined,
+						rejection_reason:
+							row.verification_rejection_reason ?? null,
+						reviewed_by: row.verification_reviewed_by ?? null,
+						reviewed_at: row.verification_reviewed_at ?? null,
+						created_at:
+							row.verification_created_at ?? row.created_at,
+						updated_at:
+							row.verification_updated_at ?? row.updated_at,
+					}
+				: null,
+		}));
+
+		return { items, totalCount };
+	}
+
+	if (!isMissingRpcError(rpcError, "get_admin_users")) {
+		throw rpcError;
+	}
+
+	// Fallback if get_admin_users RPC is not yet deployed
+	let searchOrFilter: string | null = null;
 	if (trimmedSearch) {
 		const safeSearch = sanitizePostgrestSearch(trimmedSearch);
-		if (!safeSearch) return [];
+		if (!safeSearch) return { items: [], totalCount: 0 };
 
 		const { data: matchedPrivate, error: matchedPrivateErr } =
 			await supabase
@@ -735,57 +1090,194 @@ export async function fetchAdminUsers(
 		if (privateMatchedUserIds.length > 0) {
 			orClauses.push(`id.in.(${privateMatchedUserIds.join(",")})`);
 		}
-		query = query.or(orClauses.join(","));
+		searchOrFilter = orClauses.join(",");
 	}
 
-	query = query.range(offset, offset + limit - 1);
+	const nowIso = new Date().toISOString();
+	const buildProfilesQuery = (withExactCount: boolean) => {
+		let query = supabase
+			.from("profiles")
+			.select(
+				PROFILE_PROJECTION,
+				withExactCount ? { count: "exact" } : undefined,
+			);
 
-	const { data: profiles, error } = await query;
-	if (error) throw error;
-	if (!profiles || profiles.length === 0) return [];
+		switch (sortBy) {
+			case "oldest":
+				query = query
+					.order("created_at", { ascending: true })
+					.order("id", { ascending: true });
+				break;
+			case "karma":
+				query = query
+					.order("karma", { ascending: false })
+					.order("created_at", { ascending: false })
+					.order("id", { ascending: false });
+				break;
+			case "name":
+				query = query
+					.order("username", { ascending: true })
+					.order("id", { ascending: true });
+				break;
+			default:
+				query = query
+					.order("created_at", { ascending: false })
+					.order("id", { ascending: false });
+				break;
+		}
 
-	const userIds = profiles.map((p) => p.id);
-	const [
-		{ data: verifications, error: verifErr },
-		{ data: privateProfiles, error: privErr },
-	] = await Promise.all([
-		supabase
-			.from("id_verifications")
-			.select(VERIFICATION_PROJECTION)
-			.in("user_id", userIds)
-			.order("created_at", { ascending: false }),
-		supabase
-			.from("private_profiles")
-			.select("user_id, email, first_name, last_name")
-			.in("user_id", userIds),
-	]);
+		if (roleFilter && roleFilter !== "all") {
+			query = query.eq("role", roleFilter);
+		}
+		if (statusFilter === "restricted") {
+			query = query.gt("restricted_until", nowIso);
+		} else if (statusFilter === "active") {
+			query = query.or(
+				`restricted_until.is.null,restricted_until.lte.${nowIso}`,
+			);
+		}
+		if (guildFilter === "none") {
+			query = query.is("guild", null);
+		} else if (guildFilter !== "all") {
+			query = query.eq("guild", guildFilter);
+		}
+		if (accountTypeFilter !== "all") {
+			query = query.eq("account_type", accountTypeFilter);
+		}
+		if (searchOrFilter) {
+			query = query.or(searchOrFilter);
+		}
+		return query;
+	};
 
-	if (verifErr) throw verifErr;
-	if (privErr) throw privErr;
+	const enrichProfiles = async (
+		profiles: Array<
+			Omit<Profile, "email"> & { restricted_until?: string | null }
+		>,
+	): Promise<AdminUserItem[]> => {
+		if (profiles.length === 0) return [];
+		const userIds = profiles.map((p) => p.id);
+		const [
+			{ data: verifications, error: verifErr },
+			{ data: privateProfiles, error: privErr },
+		] = await Promise.all([
+			supabase
+				.from("id_verifications")
+				.select(VERIFICATION_PROJECTION)
+				.in("user_id", userIds)
+				.order("created_at", { ascending: false })
+				.order("id", { ascending: false }),
+			supabase
+				.from("private_profiles")
+				.select("user_id, email, first_name, last_name")
+				.in("user_id", userIds),
+		]);
 
-	const verifMap = new Map<string, IdVerification>();
-	for (const v of verifications || []) {
-		if (!verifMap.has(v.user_id)) {
-			verifMap.set(v.user_id, v as IdVerification);
+		if (verifErr) throw verifErr;
+		if (privErr) throw privErr;
+
+		const verifMap = new Map<string, IdVerification>();
+		for (const v of verifications || []) {
+			if (!verifMap.has(v.user_id)) {
+				verifMap.set(v.user_id, v as IdVerification);
+			}
+		}
+
+		const privateMap = buildPrivateProfileMap(
+			privateProfiles as PrivateProfileRecord[] | null,
+		);
+
+		return profiles.map((p) => {
+			const priv = privateMap.get(p.id);
+			return {
+				...p,
+				email: priv?.email ?? "",
+				first_name: priv?.first_name ?? null,
+				last_name: priv?.last_name ?? null,
+				verification: verifMap.get(p.id) || null,
+			};
+		});
+	};
+
+	if (verificationFilter === "all") {
+		const {
+			data: profiles,
+			error,
+			count,
+		} = await buildProfilesQuery(true).range(
+			safeOffset,
+			safeOffset + safeLimit - 1,
+		);
+		if (error) throw error;
+		const items = await enrichProfiles((profiles || []) as any[]);
+		return {
+			items,
+			totalCount: count ?? items.length,
+		};
+	}
+
+	const batchSize = 150;
+	const matched: AdminUserItem[] = [];
+	let batchOffset = 0;
+
+	for (let iteration = 0; iteration < 50; iteration++) {
+		const { data: batchProfiles, error } = await buildProfilesQuery(
+			false,
+		).range(batchOffset, batchOffset + batchSize - 1);
+		if (error) throw error;
+		const rows = (batchProfiles || []) as any[];
+		const enriched = await enrichProfiles(rows);
+		for (const item of enriched) {
+			const status = item.verification?.status ?? "none";
+			if (status === verificationFilter) {
+				matched.push(item);
+			}
+		}
+		if (rows.length < batchSize) {
+			break;
+		}
+		batchOffset += rows.length;
+	}
+
+	return {
+		items: matched.slice(safeOffset, safeOffset + safeLimit),
+		totalCount: matched.length,
+	};
+}
+
+export async function updateUserGuild(
+	userId: string,
+	guild: GuildId | null,
+): Promise<void> {
+	const trimmedUserId = userId?.trim();
+	if (!trimmedUserId) {
+		throw new Error("Target user ID is required.");
+	}
+
+	if (guild === null) {
+		const { data: profile, error: profErr } = await supabase
+			.from("profiles")
+			.select("role")
+			.eq("id", trimmedUserId)
+			.single();
+
+		if (profErr) throw profErr;
+		if (profile?.role === "house_mod") {
+			throw new Error(
+				"Change this user's role from House Mod before removing their House.",
+			);
 		}
 	}
 
-	const privateMap = buildPrivateProfileMap(
-		privateProfiles as PrivateProfileRecord[] | null,
-	);
+	const { error } = await supabase
+		.from("profiles")
+		.update({
+			guild,
+			updated_at: new Date().toISOString(),
+		})
+		.eq("id", trimmedUserId);
 
-	const items: AdminUserItem[] = profiles.map((p) => {
-		const priv = privateMap.get(p.id);
-		return {
-			...p,
-			email: priv?.email ?? "",
-			first_name: priv?.first_name ?? null,
-			last_name: priv?.last_name ?? null,
-			verification: verifMap.get(p.id) || null,
-		};
-	});
-
-	return items;
+	if (error) throw error;
 }
 
 export async function updateUserAccountType(
@@ -878,22 +1370,37 @@ export async function restrictUserAccount(params: {
 
 	const caller = await getCallerProfile();
 
-	const { data: targetRow, error: targetErr } = await supabase
-		.from("profiles")
-		.select("id, username, role, guild")
-		.eq("id", targetUserId)
-		.maybeSingle();
+	const [
+		{ data: targetRow, error: targetErr },
+		{ data: targetPrivate, error: targetPrivateErr },
+	] = await Promise.all([
+		supabase
+			.from("profiles")
+			.select("id, username, role, guild")
+			.eq("id", targetUserId)
+			.maybeSingle(),
+		supabase
+			.from("private_profiles")
+			.select("email")
+			.eq("user_id", targetUserId)
+			.maybeSingle(),
+	]);
 
 	if (targetErr) throw targetErr;
+	if (targetPrivateErr) throw targetPrivateErr;
 	if (!targetRow) {
 		throw new Error("Target user not found.");
 	}
 
-	const target = targetRow as {
-		id: string;
-		username?: string | null;
-		role?: string | null;
-		guild?: GuildId | null;
+	const target = {
+		...(targetRow as {
+			id: string;
+			username?: string | null;
+			role?: string | null;
+			guild?: GuildId | null;
+		}),
+		email:
+			(targetPrivate as { email?: string | null } | null)?.email ?? null,
 	};
 
 	if (!canRestrictTarget(caller, target)) {
@@ -973,22 +1480,37 @@ export async function liftUserRestriction(params: {
 
 	const caller = await getCallerProfile();
 
-	const { data: targetRow, error: targetErr } = await supabase
-		.from("profiles")
-		.select("id, username, role, guild")
-		.eq("id", targetUserId)
-		.maybeSingle();
+	const [
+		{ data: targetRow, error: targetErr },
+		{ data: targetPrivate, error: targetPrivateErr },
+	] = await Promise.all([
+		supabase
+			.from("profiles")
+			.select("id, username, role, guild")
+			.eq("id", targetUserId)
+			.maybeSingle(),
+		supabase
+			.from("private_profiles")
+			.select("email")
+			.eq("user_id", targetUserId)
+			.maybeSingle(),
+	]);
 
 	if (targetErr) throw targetErr;
+	if (targetPrivateErr) throw targetPrivateErr;
 	if (!targetRow) {
 		throw new Error("Target user not found.");
 	}
 
-	const target = targetRow as {
-		id: string;
-		username?: string | null;
-		role?: string | null;
-		guild?: GuildId | null;
+	const target = {
+		...(targetRow as {
+			id: string;
+			username?: string | null;
+			role?: string | null;
+			guild?: GuildId | null;
+		}),
+		email:
+			(targetPrivate as { email?: string | null } | null)?.email ?? null,
 	};
 
 	if (!canRestrictTarget(caller, target)) {
@@ -1092,6 +1614,9 @@ export async function fetchAdminPostsPage(params: {
 	search?: string;
 	visibilityFilter?: AdminPostVisibilityFilter;
 	houseFilter?: GuildId | "all";
+	postTypeFilter?: AdminPostTypeFilter;
+	contentFilter?: AdminPostContentFilter;
+	dateRangeFilter?: AdminPostDateRangeFilter;
 	sortBy?: AdminPostSortBy;
 	limit?: number;
 	offset?: number;
@@ -1102,6 +1627,9 @@ export async function fetchAdminPostsPage(params: {
 		search = "",
 		visibilityFilter = "all",
 		houseFilter = "all",
+		postTypeFilter = "all",
+		contentFilter = "all",
+		dateRangeFilter = "all",
 		sortBy = "newest",
 		limit = 25,
 		offset = 0,
@@ -1130,6 +1658,13 @@ export async function fetchAdminPostsPage(params: {
 				: baseFilter;
 	}
 
+	const dateRangeCutoffIso = (() => {
+		if (dateRangeFilter === "all") return null;
+		const days =
+			dateRangeFilter === "24h" ? 1 : dateRangeFilter === "7d" ? 7 : 30;
+		return new Date(Date.now() - days * DAY_MS).toISOString();
+	})();
+
 	const buildQuery = (projection: string) => {
 		let query = supabase.from("posts").select(projection);
 
@@ -1141,26 +1676,52 @@ export async function fetchAdminPostsPage(params: {
 			query = query.eq("guild", effectiveHouseFilter);
 		}
 
+		if (postTypeFilter === "event") {
+			query = query.not("event_date", "is", null);
+		} else if (postTypeFilter !== "all") {
+			query = query.eq("post_type", postTypeFilter);
+		}
+
+		if (contentFilter === "image") {
+			query = query.not("image_url", "is", null).neq("image_url", "");
+		} else if (contentFilter === "code") {
+			query = query
+				.not("code_snippet", "is", null)
+				.neq("code_snippet", "");
+		} else if (contentFilter === "edited") {
+			query = query.eq("is_edited", true);
+		}
+
+		if (dateRangeCutoffIso) {
+			query = query.gte("created_at", dateRangeCutoffIso);
+		}
+
 		if (searchOrFilter) {
 			query = query.or(searchOrFilter);
 		}
 
 		switch (sortBy) {
 			case "oldest":
-				query = query.order("created_at", { ascending: true });
+				query = query
+					.order("created_at", { ascending: true })
+					.order("id", { ascending: true });
 				break;
 			case "most_upvoted":
 				query = query
 					.order("upvotes_count", { ascending: false })
-					.order("created_at", { ascending: false });
+					.order("created_at", { ascending: false })
+					.order("id", { ascending: false });
 				break;
 			case "most_discussed":
 				query = query
 					.order("comments_count", { ascending: false })
-					.order("created_at", { ascending: false });
+					.order("created_at", { ascending: false })
+					.order("id", { ascending: false });
 				break;
 			default:
-				query = query.order("created_at", { ascending: false });
+				query = query
+					.order("created_at", { ascending: false })
+					.order("id", { ascending: false });
 				break;
 		}
 
@@ -1271,22 +1832,51 @@ export async function bulkDeleteAdminPosts(
 export async function fetchAdminAppeals(
 	params: {
 		status?: ModerationAppealStatus | "all";
+		actionFilter?: ModerationAuditActionType | "all";
+		sortBy?: AdminAppealsSortBy;
 		search?: string;
 		limit?: number;
 		offset?: number;
 	} = {},
 ): Promise<AdminModerationAppeal[]> {
-	const { status = "all", search = "", limit = 25, offset = 0 } = params;
+	const {
+		status = "all",
+		actionFilter = "all",
+		sortBy = "newest",
+		search = "",
+		limit = 25,
+		offset = 0,
+	} = params;
 
+	let actionIdFilter: string[] | null = null;
+	if (actionFilter && actionFilter !== "all") {
+		const { data: matchingActions, error: actionFilterErr } = await supabase
+			.from("moderation_actions")
+			.select("id")
+			.eq("action", actionFilter)
+			.limit(500);
+		if (actionFilterErr) throw actionFilterErr;
+		actionIdFilter = ((matchingActions || []) as Array<{ id: string }>).map(
+			(row) => row.id,
+		);
+		if (actionIdFilter.length === 0) return [];
+	}
+
+	const ascending = sortBy === "oldest";
 	let query = supabase
 		.from("moderation_appeals")
 		.select(
 			"*, appellant:profiles!appellant_id(id, username, display_name, avatar_url, guild, role, restricted_until), reviewer:profiles!reviewed_by(id, username, display_name, avatar_url), action:moderation_actions!action_id(*, actor:profiles!actor_id(id, username, display_name, avatar_url), target_user:profiles!target_user_id(id, username, display_name, avatar_url))",
 		)
-		.order("created_at", { ascending: false });
+		.order("created_at", { ascending })
+		.order("id", { ascending });
 
 	if (status && status !== "all") {
 		query = query.eq("status", status);
+	}
+
+	if (actionIdFilter) {
+		query = query.in("action_id", actionIdFilter);
 	}
 
 	const trimmedSearch = search.trim();
@@ -1730,11 +2320,86 @@ export async function adminBulkDeleteUsers(
 	};
 }
 
+async function syncLegalNamesDirectly(
+	targetUserId: string,
+	updates: { first_name?: string | null; last_name?: string | null },
+): Promise<boolean> {
+	const { data: updatedRows, error: updateErr } = await supabase
+		.from("private_profiles")
+		.update(updates)
+		.eq("user_id", targetUserId)
+		.select("user_id");
+
+	if (updateErr) {
+		return false;
+	}
+
+	if (updatedRows && updatedRows.length > 0) {
+		return true;
+	}
+
+	const { data: existingRow } = await supabase
+		.from("private_profiles")
+		.select("email")
+		.eq("user_id", targetUserId)
+		.maybeSingle();
+
+	const email =
+		typeof (existingRow as { email?: unknown } | null)?.email === "string"
+			? (existingRow as { email: string }).email
+			: "";
+
+	const { error: insertErr } = await supabase.from("private_profiles").upsert(
+		{
+			user_id: targetUserId,
+			email,
+			...updates,
+		},
+		{ onConflict: "user_id" },
+	);
+
+	return !insertErr;
+}
+
 export async function adminUpdateUserAccount(
 	payload: AdminUpdateUserPayload,
 ): Promise<void> {
 	if (!payload.targetUserId) {
 		throw new Error("Target user ID is required");
+	}
+
+	const hasAuthOrUsernameChanges =
+		payload.username !== undefined ||
+		payload.email !== undefined ||
+		payload.password !== undefined;
+	const hasLegalNameChanges =
+		payload.firstName !== undefined || payload.lastName !== undefined;
+
+	if (!hasAuthOrUsernameChanges && !hasLegalNameChanges) {
+		return;
+	}
+
+	const legalNameUpdates: {
+		first_name?: string | null;
+		last_name?: string | null;
+	} = {};
+	if (payload.firstName !== undefined) {
+		legalNameUpdates.first_name = payload.firstName?.trim() || null;
+	}
+	if (payload.lastName !== undefined) {
+		legalNameUpdates.last_name = payload.lastName?.trim() || null;
+	}
+
+	// If only first/last name changed, update private_profiles directly first so
+	// admins never hit an edge function requirement for email/username/password.
+	if (hasLegalNameChanges && !hasAuthOrUsernameChanges) {
+		const updated = await syncLegalNamesDirectly(
+			payload.targetUserId,
+			legalNameUpdates,
+		);
+		if (updated) {
+			return;
+		}
 	}
 
 	const { data, error } = await supabase.functions.invoke(
@@ -1757,5 +2422,11 @@ export async function adminUpdateUserAccount(
 
 	if (!data?.success) {
 		throw new Error(data?.error || "Failed to update user account");
+	}
+
+	// Ensure legal name changes are persisted even if the deployed edge function
+	// is an older version that only updated username/email/password.
+	if (hasLegalNameChanges) {
+		await syncLegalNamesDirectly(payload.targetUserId, legalNameUpdates);
 	}
 }

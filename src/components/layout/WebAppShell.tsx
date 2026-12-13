@@ -60,9 +60,9 @@ export function WebAppShell({ children }: WebAppShellProps) {
 		: LAYOUT_WIDTHS.contentStandard;
 
 	return (
-		<View className="flex-1 flex-row bg-neo-surface">
+		<View className="flex-1 flex-row bg-card">
 			<DesktopNavSidebar compact={isTabletWeb} />
-			<View className="min-w-0 flex-1 items-center bg-neo-surface">
+			<View className="min-w-0 flex-1 items-center bg-card">
 				<View
 					style={{ maxWidth }}
 					className={`w-full flex-1 bg-background ${

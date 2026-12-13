@@ -134,19 +134,31 @@ export async function handleAdminUserActions(
 			);
 		}
 
-		const { data: targetProfile, error: targetProfileError } =
-			await adminClient
+		const [
+			{ data: targetProfile, error: targetProfileError },
+			{ data: targetPrivate, error: targetPrivateError },
+		] = await Promise.all([
+			adminClient
 				.from("profiles")
 				.select("username, role")
 				.eq("id", trimmedTargetId)
-				.maybeSingle();
+				.maybeSingle(),
+			adminClient
+				.from("private_profiles")
+				.select("email")
+				.eq("user_id", trimmedTargetId)
+				.maybeSingle(),
+		]);
 
 		if (targetProfileError) {
 			return jsonResponse({ error: targetProfileError.message }, 500);
 		}
+		if (targetPrivateError) {
+			return jsonResponse({ error: targetPrivateError.message }, 500);
+		}
 
 		if (
-			targetProfile?.username?.trim().toLowerCase() === "hausmaster" ||
+			targetPrivate?.email?.trim().toLowerCase() === "janleigh@pm.me" ||
 			targetProfile?.role === "admin"
 		) {
 			return jsonResponse(
@@ -234,14 +246,35 @@ export async function handleAdminUserActions(
 
 		const onlyUnverified = body.onlyUnverified === true;
 
-		const { data: profilesData, error: profilesError } = await adminClient
-			.from("profiles")
-			.select("id, username, role")
-			.in("id", requestedIds);
+		const [
+			{ data: profilesData, error: profilesError },
+			{ data: privateProfilesData, error: privateProfilesError },
+		] = await Promise.all([
+			adminClient
+				.from("profiles")
+				.select("id, username, role")
+				.in("id", requestedIds),
+			adminClient
+				.from("private_profiles")
+				.select("user_id, email")
+				.in("user_id", requestedIds),
+		]);
 
 		if (profilesError) {
 			return jsonResponse({ error: profilesError.message }, 500);
 		}
+		if (privateProfilesError) {
+			return jsonResponse({ error: privateProfilesError.message }, 500);
+		}
+
+		const emailByUserId = new Map<string, string | null>(
+			(
+				(privateProfilesData ?? []) as Array<{
+					user_id: string;
+					email?: string | null;
+				}>
+			).map((row) => [row.user_id, row.email ?? null]),
+		);
 
 		let approvedUserIds = new Set<string>();
 		if (onlyUnverified) {
@@ -266,11 +299,16 @@ export async function handleAdminUserActions(
 		const { eligibleIds, skippedIds } = partitionBulkDeleteTargets({
 			callerId,
 			requestedIds,
-			profiles: (profilesData ?? []) as Array<{
-				id: string;
-				username?: string | null;
-				role?: string | null;
-			}>,
+			profiles: (
+				(profilesData ?? []) as Array<{
+					id: string;
+					username?: string | null;
+					role?: string | null;
+				}>
+			).map((p) => ({
+				...p,
+				email: emailByUserId.get(p.id) ?? null,
+			})),
 			approvedUserIds,
 			onlyUnverified,
 		});

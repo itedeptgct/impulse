@@ -48,6 +48,11 @@ interface MessagesState {
 		conversationId: string,
 		isPinned: boolean,
 	) => void;
+	toggleMuteConversationLocally: (
+		conversationId: string,
+		isMuted: boolean,
+		userId?: string,
+	) => void;
 	removeConversationLocally: (conversationId: string) => void;
 	updateParticipantNicknameLocally: (
 		conversationId: string,
@@ -76,6 +81,7 @@ interface MessagesState {
 		targetUserId: string,
 	) => void;
 	markReadLocally: (conversationId: string) => void;
+	markAllReadLocally: () => void;
 	getTotalUnreadCount: () => number;
 }
 
@@ -240,6 +246,14 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
 		}));
 	},
 
+	markAllReadLocally: () => {
+		set((state) => ({
+			conversations: state.conversations.map((c) =>
+				c.unread_count > 0 ? { ...c, unread_count: 0 } : c,
+			),
+		}));
+	},
+
 	handleRealtimeMessageUpdate: (message) => {
 		set((state) => {
 			const conversationId = message.conversation_id;
@@ -340,6 +354,25 @@ export const useMessagesStore = create<MessagesState>((set, get) => ({
 					c.id === conversationId ? { ...c, is_pinned: isPinned } : c,
 				),
 			),
+		}));
+	},
+
+	toggleMuteConversationLocally: (conversationId, isMuted, userId) => {
+		set((state) => ({
+			conversations: state.conversations.map((c) => {
+				if (c.id !== conversationId) return c;
+				return {
+					...c,
+					is_muted: isMuted,
+					participants: userId
+						? c.participants.map((p) =>
+								p.user_id === userId
+									? { ...p, is_muted: isMuted }
+									: p,
+							)
+						: c.participants,
+				};
+			}),
 		}));
 	},
 

@@ -25,9 +25,10 @@ import { useMessagesStore } from "@/features/messages/store";
 import { useOnboardingStore } from "@/features/onboarding/store";
 import { useBookmarksStore } from "@/features/posts/bookmarks";
 import { useComposerStore } from "@/features/posts/store";
-import { OtaUpdateBanner } from "@/features/updates";
+import { GitHubReleaseBanner, OtaUpdateBanner } from "@/features/updates";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { emitTabReselect, type TabReselectKey } from "@/lib/tab-events";
+import { useThemeColors } from "@/theme";
 
 const triggerTabHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -69,6 +70,7 @@ export default function TabsLayout() {
 	const insets = useSafeAreaInsets();
 	const pathname = usePathname();
 	const { showDesktopNav } = useResponsiveLayout();
+	const colors = useThemeColors();
 
 	const isComposerOpen = useComposerStore((state) => state.isOpen);
 
@@ -144,7 +146,7 @@ export default function TabsLayout() {
 	if (accessState === "loading") {
 		return (
 			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator color="#000000" size="large" />
+				<ActivityIndicator color={colors.foreground} size="large" />
 			</View>
 		);
 	}
@@ -239,6 +241,7 @@ export default function TabsLayout() {
 
 							return (
 								<View>
+									<GitHubReleaseBanner />
 									<OtaUpdateBanner />
 									<View
 										style={{
@@ -246,7 +249,7 @@ export default function TabsLayout() {
 												insets.bottom > 0
 													? insets.bottom
 													: 6,
-											backgroundColor: "#FAF9F5",
+											backgroundColor: colors.background,
 										}}
 										className="border-t-2 border-border bg-background shadow-neo-top-sm">
 										<View className="flex-row">
@@ -307,8 +310,8 @@ export default function TabsLayout() {
 																size={18}
 																color={
 																	item.active
-																		? "#FAF9F5"
-																		: "#000000"
+																		? colors.primaryForeground
+																		: colors.foreground
 																}
 																strokeWidth={
 																	2.5

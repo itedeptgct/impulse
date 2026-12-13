@@ -1,6 +1,7 @@
 export interface BulkDeleteProfile {
 	id: string;
 	username?: string | null;
+	email?: string | null;
 	role?: string | null;
 }
 
@@ -47,7 +48,7 @@ export function partitionBulkDeleteTargets(
 		const profile = profileById.get(id);
 		const isSelf = id === callerId;
 		const isHausmaster =
-			profile?.username?.trim().toLowerCase() === "hausmaster";
+			profile?.email?.trim().toLowerCase() === "janleigh@pm.me";
 		const isAdmin = profile?.role === "admin";
 		const isProtectedVerified = onlyUnverified && approvedUserIds.has(id);
 

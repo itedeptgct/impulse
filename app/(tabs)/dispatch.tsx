@@ -1,18 +1,11 @@
 import { useAuthStore } from "@auth/store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { Calendar, Globe, Plus, Radio } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-	FlatList,
-	Platform,
-	Pressable,
-	RefreshControl,
-	Text,
-	View,
-} from "react-native";
+import { Platform, Pressable, RefreshControl, Text, View } from "react-native";
 
 import { FeedColumn } from "@/components/layout";
 import { MobileTopBar, NetworkErrorCard } from "@/components/ui";
@@ -30,6 +23,7 @@ import type { Post } from "@/features/posts/types";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { useTabReselect } from "@/lib/tab-events";
 import { toast } from "@/lib/toast";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 const STORAGE_POSTS_KEY = "impulse_posts_cache_v2";
 
@@ -55,7 +49,7 @@ export default function DispatchScreen() {
 	const profile = useAuthStore((state) => state.profile);
 	const refreshUserData = useAuthStore((state) => state.refreshUserData);
 	const { isWideViewport, showDesktopNav } = useResponsiveLayout();
-	const listRef = useRef<FlatList<Post>>(null);
+	const listRef = useRef<FlashListRef<Post>>(null);
 
 	const [posts, setPosts] = useState<Post[]>([]);
 	const [isLoading, setIsLoading] = useState(true);
@@ -78,6 +72,7 @@ export default function DispatchScreen() {
 	const userId = user?.id;
 	const userRole = profile?.role;
 	const isAdmin = userRole === "admin";
+	const themeColors = useThemeColors();
 	const userGuild = profile?.guild ?? null;
 	const canAuthor =
 		canCreateDispatch(userRole, userGuild, null) ||
@@ -357,13 +352,13 @@ export default function DispatchScreen() {
 						{eventsOnly ? (
 							<Calendar
 								size={22}
-								color="#000000"
+								color={themeColors.inkOnAccent}
 								strokeWidth={2.4}
 							/>
 						) : (
 							<Radio
 								size={22}
-								color="#000000"
+								color={themeColors.inkOnAccent}
 								strokeWidth={2.4}
 							/>
 						)}
@@ -384,8 +379,12 @@ export default function DispatchScreen() {
 								openComposer();
 							}}
 							className="cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-4 py-2.5 shadow-neo-xs hover:opacity-95 active:translate-x-px active:translate-y-px">
-							<Plus size={14} color="#000000" strokeWidth={2.8} />
-							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+							<Plus
+								size={14}
+								color={themeColors.inkOnAccent}
+								strokeWidth={2.8}
+							/>
+							<Text className="font-bold text-xs tracking-wider text-neo-ink uppercase">
 								ISSUE FIRST DISPATCH
 							</Text>
 						</Pressable>
@@ -448,7 +447,11 @@ export default function DispatchScreen() {
 				}`}>
 				<Globe
 					size={12}
-					color={isGlobalSelected ? "#FAF9F5" : "#000000"}
+					color={
+						isGlobalSelected
+							? themeColors.primaryForeground
+							: themeColors.foreground
+					}
 					strokeWidth={2.5}
 				/>
 				<Text
@@ -576,8 +579,19 @@ export default function DispatchScreen() {
 						? "bg-neo-yellow hover:opacity-90"
 						: "bg-surface hover:bg-secondary"
 				}`}>
-				<Calendar size={13} color="#000000" strokeWidth={2.5} />
-				<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+				<Calendar
+					size={13}
+					color={
+						eventsOnly
+							? themeColors.inkOnAccent
+							: themeColors.foreground
+					}
+					strokeWidth={2.5}
+				/>
+				<Text
+					className={`font-bold text-xs tracking-wider uppercase ${
+						eventsOnly ? "text-neo-ink" : "text-foreground"
+					}`}>
 					EVENTS ONLY
 				</Text>
 			</Pressable>
@@ -632,10 +646,10 @@ export default function DispatchScreen() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<MobileTopBar sector="DISPATCH" dotColor="#FFE600" />
 
-			<FlatList
+			<FlashList
 				ref={listRef}
 				data={isLoading ? [] : filteredPosts}
 				keyExtractor={(item) => item.id}
@@ -661,7 +675,7 @@ export default function DispatchScreen() {
 					<RefreshControl
 						refreshing={isRefreshing}
 						onRefresh={handleRefresh}
-						tintColor="#000000"
+						tintColor={themeColors.foreground}
 					/>
 				}
 				showsVerticalScrollIndicator={false}
@@ -677,8 +691,12 @@ export default function DispatchScreen() {
 							openComposer();
 						}}
 						className="cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-4 py-3 shadow-neo active:translate-x-0.5 active:translate-y-0.5 active:shadow-neo-xs">
-						<Plus size={16} color="#000000" strokeWidth={3} />
-						<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+						<Plus
+							size={16}
+							color={themeColors.inkOnAccent}
+							strokeWidth={3}
+						/>
+						<Text className="font-bold text-xs tracking-wider text-neo-ink uppercase">
 							[NEW DISPATCH]
 						</Text>
 					</Pressable>

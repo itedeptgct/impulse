@@ -23,6 +23,7 @@ import {
 	NeoButton,
 	NeoInput,
 } from "@/components/ui";
+import { useThemeColors } from "@/theme";
 
 import { useAdminUpdateUserAccount } from "../hooks/useAdmin";
 import type { AdminUpdateUserPayload, AdminUserItem } from "../types";
@@ -50,6 +51,7 @@ export function AdminEditUserModal({
 	onClose,
 	onUserUpdated,
 }: AdminEditUserModalProps) {
+	const colors = useThemeColors();
 	const updateAccountMutation = useAdminUpdateUserAccount();
 
 	const [firstName, setFirstName] = useState(user?.first_name ?? "");
@@ -239,7 +241,7 @@ export function AdminEditUserModal({
 						className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
 						<ArrowLeft
 							size={16}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.5}
 						/>
 					</Pressable>
@@ -335,7 +337,7 @@ export function AdminEditUserModal({
 								<View className="flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3">
 									<AlertCircle
 										size={16}
-										color="#ff2a00"
+										color={colors.destructive}
 										strokeWidth={2.5}
 									/>
 									<Text className="flex-1 font-mono text-xs text-destructive">
@@ -346,7 +348,10 @@ export function AdminEditUserModal({
 										accessibilityLabel="Dismiss error"
 										onPress={() => setError(null)}
 										hitSlop={8}>
-										<X size={14} color="#ff2a00" />
+										<X
+											size={14}
+											color={colors.destructive}
+										/>
 									</Pressable>
 								</View>
 							)}
@@ -355,7 +360,7 @@ export function AdminEditUserModal({
 								<View className="flex-row items-center gap-2.5 border-2 border-border bg-neo-green/25 p-3">
 									<CheckCircle2
 										size={16}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.5}
 									/>
 									<Text className="flex-1 font-mono text-xs text-foreground">
@@ -386,7 +391,7 @@ export function AdminEditUserModal({
 										startContent={
 											<User
 												size={15}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.5}
 											/>
 										}
@@ -417,7 +422,7 @@ export function AdminEditUserModal({
 										startContent={
 											<User
 												size={15}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.5}
 											/>
 										}
@@ -447,7 +452,7 @@ export function AdminEditUserModal({
 										startContent={
 											<AtSign
 												size={15}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.5}
 											/>
 										}
@@ -472,7 +477,7 @@ export function AdminEditUserModal({
 										startContent={
 											<Mail
 												size={15}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.5}
 											/>
 										}
@@ -497,7 +502,7 @@ export function AdminEditUserModal({
 										startContent={
 											<Lock
 												size={15}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.5}
 											/>
 										}

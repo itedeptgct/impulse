@@ -13,12 +13,11 @@ import {
 	User,
 	X,
 } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
 	ActivityIndicator,
 	Platform,
 	Pressable,
-	ScrollView,
 	Text,
 	View,
 } from "react-native";
@@ -36,16 +35,18 @@ import type {
 	ReportTargetType,
 } from "@/features/moderation/types";
 import { formatRelativeTime } from "@/lib/date";
+import { useThemeColors } from "@/theme";
 
 import { useInfiniteAdminAuditLog } from "../hooks/useAdmin";
+import { useAdminViewMode } from "../hooks/useAdminViewMode";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import {
+	AdminFilterChipRow,
+	type AdminFilterOption,
+} from "./AdminFilterChipRow";
 import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
 
-interface FilterOption<T extends string> {
-	key: T;
-	label: string;
-}
-
-const ACTION_OPTIONS: readonly FilterOption<
+const ACTION_OPTIONS: readonly AdminFilterOption<
 	ModerationAuditActionType | "all"
 >[] = [
 	{ key: "all", label: "All" },
@@ -57,7 +58,7 @@ const ACTION_OPTIONS: readonly FilterOption<
 	{ key: "remove_content", label: "Remove Content" },
 ];
 
-const TARGET_OPTIONS: readonly FilterOption<
+const TARGET_OPTIONS: readonly AdminFilterOption<
 	ReportTargetType | "user" | "all"
 >[] = [
 	{ key: "all", label: "All" },
@@ -100,73 +101,16 @@ function getErrorMessage(error: unknown, fallback: string): string {
 	return fallback;
 }
 
-interface FilterChipRowProps<T extends string> {
-	label: string;
-	options: readonly FilterOption<T>[];
-	value: T;
-	onSelect: (value: T) => void;
-	isFirst?: boolean;
-}
-
-function FilterChipRow<T extends string>({
-	label,
-	options,
-	value,
-	onSelect,
-	isFirst = false,
-}: FilterChipRowProps<T>) {
-	return (
-		<View
-			className={`flex-row items-center gap-2 px-3 py-2 ${
-				isFirst ? "" : "border-t-2 border-border"
-			}`}>
-			<Text className="w-16 shrink-0 font-bold text-3xs tracking-wider text-muted-foreground uppercase">
-				{label}
-			</Text>
-			<ScrollView
-				horizontal
-				showsHorizontalScrollIndicator={false}
-				contentContainerStyle={{ gap: 6 }}
-				className="flex-1">
-				{options.map((opt) => {
-					const isActive = value === opt.key;
-					return (
-						<Pressable
-							key={opt.key}
-							onPress={() => {
-								triggerHaptic();
-								onSelect(opt.key);
-							}}
-							accessibilityRole="button"
-							accessibilityState={{ selected: isActive }}
-							className={`border-2 border-border px-2.5 py-1 ${
-								isActive
-									? "bg-primary"
-									: "bg-card active:bg-secondary"
-							}`}>
-							<Text
-								className={`font-bold text-2xs tracking-wider uppercase ${
-									isActive
-										? "text-primary-foreground"
-										: "text-foreground"
-								}`}>
-								{opt.label}
-							</Text>
-						</Pressable>
-					);
-				})}
-			</ScrollView>
-		</View>
-	);
-}
-
-export function AdminAuditLog() {
+export const AdminAuditLog = memo(function AdminAuditLog() {
+	const colors = useThemeColors();
 	const profile = useAuthStore((state) => state.profile);
+	const { viewMode } = useAdminViewMode();
 	const userRole = profile?.role;
 	const userGuild = profile?.guild;
 	const isHouseMod = userRole === "house_mod";
 
 	const [search, setSearch] = useState("");
+	const debouncedSearch = useDebouncedValue(search.trim(), 250);
 	const [actionFilter, setActionFilter] = useState<
 		ModerationAuditActionType | "all"
 	>("all");
@@ -177,7 +121,7 @@ export function AdminAuditLog() {
 	const auditQuery = useInfiniteAdminAuditLog({
 		action: actionFilter,
 		targetType: targetFilter,
-		search: search.trim(),
+		search: debouncedSearch,
 	});
 
 	const entries = useMemo(
@@ -197,7 +141,11 @@ export function AdminAuditLog() {
 			{isHouseMod && userGuild ? (
 				<View className="bg-card shadow-neo-xs">
 					<View className="flex-row items-center gap-2 overflow-hidden border-2 border-border bg-neo-yellow/20 p-3">
-						<Shield size={16} color="#000000" strokeWidth={2.4} />
+						<Shield
+							size={16}
+							color={colors.foreground}
+							strokeWidth={2.4}
+						/>
 						<Text className="flex-1 font-bold text-xs text-foreground uppercase">
 							SCOPED TO HOUSE{" "}
 							{userGuild.replace(/_/g, " ").toUpperCase()} AUDIT
@@ -220,7 +168,7 @@ export function AdminAuditLog() {
 						startContent={
 							<Search
 								size={15}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						}
@@ -236,7 +184,7 @@ export function AdminAuditLog() {
 									accessibilityLabel="Clear audit log search">
 									<X
 										size={15}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.5}
 									/>
 								</Pressable>
@@ -258,7 +206,7 @@ export function AdminAuditLog() {
 					startContent={
 						<RefreshCw
 							size={15}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.5}
 						/>
 					}
@@ -268,14 +216,14 @@ export function AdminAuditLog() {
 			{/* Compact Filter Chip Card */}
 			<View className="bg-card shadow-neo">
 				<View className="overflow-hidden border-2 border-border bg-card">
-					<FilterChipRow
+					<AdminFilterChipRow
 						label="Action"
 						options={ACTION_OPTIONS}
 						value={actionFilter}
 						onSelect={setActionFilter}
 						isFirst
 					/>
-					<FilterChipRow
+					<AdminFilterChipRow
 						label="Target"
 						options={TARGET_OPTIONS}
 						value={targetFilter}
@@ -287,7 +235,7 @@ export function AdminAuditLog() {
 			{/* Audit Log Entries */}
 			{auditQuery.isLoading ? (
 				<View className="items-center justify-center py-12">
-					<ActivityIndicator size="large" color="#000000" />
+					<ActivityIndicator size="large" color={colors.foreground} />
 					<Text className="mt-3 font-mono text-xs text-muted-foreground uppercase">
 						Loading moderation audit log...
 					</Text>
@@ -297,7 +245,7 @@ export function AdminAuditLog() {
 					<View className="items-center gap-3 overflow-hidden border-2 border-destructive bg-card p-6">
 						<AlertTriangle
 							size={30}
-							color="#ff2a00"
+							color={colors.destructive}
 							strokeWidth={2.4}
 						/>
 						<Text className="font-display text-base text-foreground uppercase">
@@ -315,7 +263,7 @@ export function AdminAuditLog() {
 							startContent={
 								<RefreshCw
 									size={13}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.5}
 								/>
 							}
@@ -331,7 +279,11 @@ export function AdminAuditLog() {
 				<NeoCard
 					variant="default"
 					className="items-center justify-center p-8 text-center shadow-neo">
-					<ScrollText size={34} color="#000000" strokeWidth={2.2} />
+					<ScrollText
+						size={34}
+						color={colors.foreground}
+						strokeWidth={2.2}
+					/>
 					<Text className="mt-2 font-display text-base text-foreground uppercase">
 						{hasActiveFilters
 							? "NO MATCHING LOG ENTRIES"
@@ -361,7 +313,7 @@ export function AdminAuditLog() {
 			) : (
 				<View className="gap-3">
 					<AdminResponsiveGrid>
-						{entries.map((entry) => {
+						{entries.map((entry, idx) => {
 							const actionBadge =
 								ACTION_BADGE_CONFIG[entry.action];
 							const reportCount = entry.report_ids?.length ?? 0;
@@ -369,6 +321,68 @@ export function AdminAuditLog() {
 								entry.actor?.username || "staff";
 							const targetUserHandle =
 								entry.target_user?.username;
+
+							if (viewMode === "list") {
+								const summaryNote =
+									entry.public_explanation ||
+									entry.moderator_note;
+								return (
+									<View
+										key={entry.id}
+										className={`gap-1.5 bg-card px-4 py-3 ${
+											idx < entries.length - 1
+												? "border-b-2 border-border"
+												: ""
+										}`}>
+										<View className="flex-row items-center justify-between gap-2">
+											<View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
+												<NeoBadge
+													size="sm"
+													variant={
+														actionBadge.variant
+													}>
+													{actionBadge.label}
+												</NeoBadge>
+												<NeoBadge
+													size="sm"
+													variant="outline">
+													{
+														TARGET_LABELS[
+															entry.target_type
+														]
+													}
+												</NeoBadge>
+												{entry.guild ? (
+													<GuildBadge
+														guildId={entry.guild}
+														size="sm"
+													/>
+												) : null}
+												<Text
+													numberOfLines={1}
+													className="font-mono text-xs text-foreground">
+													@{actorHandle}
+													{targetUserHandle
+														? ` → @${targetUserHandle}`
+														: ""}
+												</Text>
+											</View>
+											<Text className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
+												{formatRelativeTime(
+													entry.created_at,
+												)}
+											</Text>
+										</View>
+										{summaryNote ? (
+											<Text
+												numberOfLines={1}
+												className="font-mono text-xs text-muted-foreground">
+												{summaryNote}
+											</Text>
+										) : null}
+									</View>
+								);
+							}
 
 							return (
 								<NeoCard
@@ -403,7 +417,7 @@ export function AdminAuditLog() {
 										<View className="flex-row items-center gap-1">
 											<Clock
 												size={12}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.2}
 											/>
 											<Text className="font-mono text-xs text-muted-foreground">
@@ -419,7 +433,7 @@ export function AdminAuditLog() {
 										<View className="flex-row items-center gap-1">
 											<Shield
 												size={12}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.3}
 											/>
 											<Text className="font-mono text-xs text-muted-foreground">
@@ -434,7 +448,7 @@ export function AdminAuditLog() {
 											<View className="flex-row items-center gap-1">
 												<User
 													size={12}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.3}
 												/>
 												<Text className="font-mono text-xs text-muted-foreground">
@@ -449,7 +463,7 @@ export function AdminAuditLog() {
 										<View className="flex-row items-center gap-1">
 											<Flag
 												size={12}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.3}
 											/>
 											<Text className="font-mono text-xs text-muted-foreground tabular-nums">
@@ -465,7 +479,7 @@ export function AdminAuditLog() {
 											<View className="mb-1 flex-row items-center gap-1.5">
 												<FileText
 													size={12}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.4}
 												/>
 												<Text className="font-bold text-3xs tracking-wider text-muted-foreground uppercase">
@@ -484,7 +498,7 @@ export function AdminAuditLog() {
 											<View className="mb-1 flex-row items-center gap-1.5">
 												<Lock
 													size={12}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.4}
 												/>
 												<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
@@ -519,4 +533,4 @@ export function AdminAuditLog() {
 			)}
 		</View>
 	);
-}
+});

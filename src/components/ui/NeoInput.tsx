@@ -9,6 +9,7 @@ import {
 } from "react-native";
 
 import { useKeyboardAwareScroll } from "@/lib/keyboard";
+import { useThemeColors } from "@/theme";
 
 export interface NeoInputProps extends TextInputProps {
 	label?: string;
@@ -36,7 +37,7 @@ export const NeoInput = React.forwardRef(function NeoInput(
 		helperClassName = "",
 		errorClassName = "",
 		className = "",
-		placeholderTextColor = "rgba(0, 0, 0, 0.4)",
+		placeholderTextColor,
 		onFocus,
 		onBlur,
 		onContentSizeChange,
@@ -49,6 +50,8 @@ export const NeoInput = React.forwardRef(function NeoInput(
 ) {
 	const [isFocused, setIsFocused] = useState(false);
 	const keyboardScroll = useKeyboardAwareScroll();
+	const colors = useThemeColors();
+	const resolvedPlaceholderColor = placeholderTextColor ?? colors.placeholder;
 
 	const handleFocus: TextInputProps["onFocus"] = (e) => {
 		setIsFocused(true);
@@ -127,7 +130,7 @@ export const NeoInput = React.forwardRef(function NeoInput(
 					onBlur={handleBlur}
 					onContentSizeChange={handleContentSizeChange}
 					textAlignVertical={multiline ? "top" : undefined}
-					placeholderTextColor={placeholderTextColor}
+					placeholderTextColor={resolvedPlaceholderColor}
 					className={textInputClasses}
 					{...rest}
 				/>

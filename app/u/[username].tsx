@@ -5,9 +5,9 @@ import { UserRoleBadge } from "@auth/components/UserRoleBadge";
 import { useAuthStore } from "@auth/store";
 import type { Profile } from "@auth/types";
 import { formatAcademicLabel } from "@auth/utils/academic";
+import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
 	ArrowLeft,
 	BookOpen,
@@ -19,7 +19,6 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import {
 	ActivityIndicator,
-	FlatList,
 	Pressable,
 	RefreshControl,
 	Text,
@@ -34,9 +33,11 @@ import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLig
 import type { Post } from "@/features/posts/types";
 import { ActiveDot } from "@/features/presence";
 import { toast } from "@/lib/toast";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 export default function UserProfileScreen() {
 	const insets = useSafeAreaInsets();
+	const colors = useThemeColors();
 	const { username } = useLocalSearchParams<{ username: string }>();
 	const currentUser = useAuthStore((state) => state.user);
 	const currentProfile = useAuthStore((state) => state.profile);
@@ -90,7 +91,11 @@ export default function UserProfileScreen() {
 					),
 					fetchUserVerification(prof.id),
 				]);
-				setPosts(userPostsResult.items);
+				setPosts(
+					userPostsResult.items.filter(
+						(p) => p.post_type !== "dispatch",
+					),
+				);
 				setHasMore(userPostsResult.hasMore);
 				setNextOffset(userPostsResult.nextOffset);
 				setVerificationStatus(verification?.status ?? null);
@@ -142,7 +147,7 @@ export default function UserProfileScreen() {
 			setPosts((prev) => {
 				const existingIds = new Set(prev.map((p) => p.id));
 				const newUnique = result.items.filter(
-					(p) => !existingIds.has(p.id),
+					(p) => p.post_type !== "dispatch" && !existingIds.has(p.id),
 				);
 				return [...prev, ...newUnique];
 			});
@@ -290,7 +295,7 @@ export default function UserProfileScreen() {
 
 	return (
 		<View className="flex-1 bg-background text-foreground">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 
 			{/* Fixed Top Navigation Bar */}
 			<View
@@ -311,7 +316,7 @@ export default function UserProfileScreen() {
 						className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
 						<ArrowLeft
 							size={16}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.5}
 						/>
 					</Pressable>
@@ -326,7 +331,7 @@ export default function UserProfileScreen() {
 				</View>
 			</View>
 
-			<FlatList
+			<FlashList
 				data={posts}
 				keyExtractor={(item) => item.id}
 				renderItem={renderItem}
@@ -335,7 +340,7 @@ export default function UserProfileScreen() {
 						{isLoading ? (
 							<View className="items-center justify-center py-20">
 								<ActivityIndicator
-									color="#000000"
+									color={colors.foreground}
 									size="large"
 								/>
 							</View>
@@ -369,10 +374,12 @@ export default function UserProfileScreen() {
 													<View className="flex-row items-center gap-1 border-2 border-border bg-neo-green px-2 py-0.5">
 														<CheckCircle2
 															size={11}
-															color="#000000"
+															color={
+																colors.inkOnAccent
+															}
 															strokeWidth={2.6}
 														/>
-														<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
+														<Text className="font-bold text-2xs tracking-widest text-neo-ink uppercase">
 															VERIFIED
 														</Text>
 													</View>
@@ -405,9 +412,9 @@ export default function UserProfileScreen() {
 																	height: 72,
 																	borderWidth: 2,
 																	borderColor:
-																		"#000000",
+																		colors.border,
 																	backgroundColor:
-																		"#f4f4f0",
+																		colors.card,
 																}}
 																contentFit="cover"
 															/>
@@ -443,7 +450,9 @@ export default function UserProfileScreen() {
 														className="mt-2.5 flex-row items-center gap-1.5 border-2 border-border bg-surface px-3 py-1.5 active:bg-neo-green">
 														<PenSquare
 															size={13}
-															color="#000000"
+															color={
+																colors.foreground
+															}
 															strokeWidth={2.3}
 														/>
 														<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
@@ -499,7 +508,9 @@ export default function UserProfileScreen() {
 													<View className="flex-row items-center gap-1.5">
 														<BookOpen
 															size={12}
-															color="#000000"
+															color={
+																colors.foreground
+															}
 															strokeWidth={2.2}
 														/>
 														<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
@@ -510,7 +521,9 @@ export default function UserProfileScreen() {
 												<View className="flex-row items-center gap-1.5">
 													<Calendar
 														size={12}
-														color="#4c4546"
+														color={
+															colors.mutedForeground
+														}
 														strokeWidth={2.2}
 													/>
 													<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase">
@@ -576,7 +589,7 @@ export default function UserProfileScreen() {
 								<View className="items-center justify-center border-2 border-border bg-card p-8">
 									<Flame
 										size={24}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.2}
 									/>
 									<Text className="mt-2.5 font-ndot-caps text-base text-foreground uppercase">
@@ -596,7 +609,7 @@ export default function UserProfileScreen() {
 				ListFooterComponent={
 					isLoadingMore ? (
 						<View className="py-4">
-							<ActivityIndicator color="#000000" />
+							<ActivityIndicator color={colors.foreground} />
 						</View>
 					) : null
 				}
@@ -614,7 +627,7 @@ export default function UserProfileScreen() {
 					<RefreshControl
 						refreshing={isRefreshing}
 						onRefresh={onRefresh}
-						tintColor="#000000"
+						tintColor={colors.foreground}
 					/>
 				}
 				showsVerticalScrollIndicator={false}

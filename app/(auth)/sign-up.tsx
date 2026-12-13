@@ -16,7 +16,6 @@ import type { Session } from "@supabase/supabase-js";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
 	AlertCircle,
 	ArrowLeft,
@@ -55,6 +54,7 @@ import {
 	NeoInput,
 } from "@/components/ui";
 import { PasswordRequirementsList } from "@/features/auth/components/PasswordRequirementsList";
+import { ThemedStatusBar } from "@/theme";
 
 type SignUpStep = "identity" | "credentials" | "id_upload" | "pending_approval";
 
@@ -458,7 +458,7 @@ export default function SignUpScreen() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<KeyboardAwareScrollView
 				contentContainerStyle={{
 					flexGrow: 1,
@@ -521,7 +521,7 @@ export default function SignUpScreen() {
 					) : (
 						<View className="flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-3 py-1.5 shadow-neo-xs">
 							<Check size={12} color="#000000" strokeWidth={3} />
-							<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+							<Text className="font-bold text-2xs tracking-wider text-neo-ink uppercase">
 								SUBMITTED
 							</Text>
 						</View>
@@ -1356,8 +1356,8 @@ export default function SignUpScreen() {
 									STATUS
 								</Text>
 								<View className="flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-2.5 py-0.5">
-									<View className="size-1.5 bg-primary" />
-									<Text className="font-bold text-2xs text-foreground uppercase">
+									<View className="size-1.5 bg-neo-ink" />
+									<Text className="font-bold text-2xs text-neo-ink uppercase">
 										PENDING ADMIN APPROVAL
 									</Text>
 								</View>

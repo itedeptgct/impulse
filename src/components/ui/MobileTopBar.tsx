@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useUnreadNotificationCount } from "@/features/notifications";
 import { useResponsiveLayout } from "@/lib/responsive";
+import { useThemeColors } from "@/theme";
 
 export interface MobileTopBarProps {
 	sector: string;
@@ -34,6 +35,7 @@ export function MobileTopBar({
 }: MobileTopBarProps) {
 	const insets = useSafeAreaInsets();
 	const { showDesktopNav } = useResponsiveLayout();
+	const colors = useThemeColors();
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
 
@@ -75,7 +77,7 @@ export function MobileTopBar({
 							className="size-9 cursor-pointer items-center justify-center border-2 border-border bg-surface shadow-neo-xs hover:bg-secondary active:translate-x-px active:translate-y-px active:shadow-none">
 							<ArrowLeft
 								size={16}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						</Pressable>
@@ -110,7 +112,7 @@ export function MobileTopBar({
 							className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
 							<ArrowLeft
 								size={16}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						</Pressable>
@@ -157,8 +159,8 @@ export function MobileTopBar({
 										size={15}
 										color={
 											isNotificationsActive
-												? "#FAF9F5"
-												: "#000000"
+												? colors.primaryForeground
+												: colors.foreground
 										}
 										strokeWidth={2.5}
 									/>
@@ -188,7 +190,9 @@ export function MobileTopBar({
 								<Search
 									size={15}
 									color={
-										isSearchActive ? "#FAF9F5" : "#000000"
+										isSearchActive
+											? colors.primaryForeground
+											: colors.foreground
 									}
 									strokeWidth={2.5}
 								/>
@@ -220,7 +224,7 @@ export function MobileTopBar({
 									<Text
 										className={`font-bold text-xs ${
 											isProfileActive
-												? "text-foreground"
+												? "text-neo-ink"
 												: "text-primary-foreground"
 										}`}>
 										{initials}

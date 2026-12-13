@@ -8,7 +8,6 @@ import {
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
 import { router, useLocalSearchParams } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { AlertCircle, ArrowRight, Mail, MailCheck } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -23,6 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NeoButton } from "@/components/ui";
 import { toast } from "@/lib/toast";
+import { ThemedStatusBar } from "@/theme";
 
 type CallbackOutcome =
 	| {
@@ -218,7 +218,7 @@ export default function AuthCallbackScreen() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<ScrollView
 				contentContainerStyle={{
 					flexGrow: 1,

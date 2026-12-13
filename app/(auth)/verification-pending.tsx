@@ -8,7 +8,6 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { Clock, LogOut, RefreshCw } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
@@ -30,6 +29,7 @@ import { NeoButton } from "@/components/ui";
 import { formatEventDateTime } from "@/lib/date";
 import { LAYOUT_WIDTHS } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
+import { ThemedStatusBar } from "@/theme";
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -149,7 +149,7 @@ export default function VerificationPendingScreen() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<ScrollView
 				contentContainerStyle={{
 					flexGrow: 1,
@@ -176,8 +176,8 @@ export default function VerificationPendingScreen() {
 					className="my-auto gap-5">
 					<View className="border-2 border-border bg-card shadow-neo">
 						<View className="flex-row items-center gap-2 border-b-2 border-border bg-neo-yellow px-4 py-2.5">
-							<View className="size-2 bg-primary" />
-							<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+							<View className="size-2 bg-neo-ink" />
+							<Text className="font-bold text-2xs tracking-wider text-neo-ink uppercase">
 								STATUS: PENDING ADMIN APPROVAL
 							</Text>
 						</View>

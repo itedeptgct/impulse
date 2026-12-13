@@ -5,7 +5,6 @@ import { resetPasswordSchema } from "@auth/schemas";
 import { useAuthStore } from "@auth/store";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
 	AlertCircle,
 	ArrowLeft,
@@ -22,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { KeyboardAwareScrollView, NeoButton, NeoInput } from "@/components/ui";
 import { toast } from "@/lib/toast";
+import { ThemedStatusBar } from "@/theme";
 
 export default function ResetPasswordScreen() {
 	const insets = useSafeAreaInsets();
@@ -104,7 +104,7 @@ export default function ResetPasswordScreen() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<KeyboardAwareScrollView
 				contentContainerStyle={{
 					flexGrow: 1,

@@ -37,31 +37,31 @@ export function buildReporterOutcomeNotification(params: {
 		case "dismiss":
 			return {
 				title: "Report Reviewed",
-				body: `Thank you for your report. After reviewing the reported ${targetLabel}, our moderation team found no violation of community guidelines.`,
+				body: `No guideline violation was found in the reported ${targetLabel}.`,
 				data,
 			};
 		case "warn":
 			return {
-				title: "Report Update: Action Taken",
-				body: `Thank you for your report. Our moderation team reviewed the reported ${targetLabel} and issued a warning to the author.`,
+				title: "Report Action: Warning Issued",
+				body: `Moderators reviewed the reported ${targetLabel} and warned the author.`,
 				data,
 			};
 		case "restrict_24h":
 			return {
-				title: "Report Update: Action Taken",
-				body: `Thank you for your report. Our moderation team reviewed the reported ${targetLabel} and temporarily restricted the author for 24 hours.`,
+				title: "Report Action: 24h Restriction",
+				body: `Moderators reviewed the reported ${targetLabel} and restricted the author for 24 hours.`,
 				data,
 			};
 		case "restrict_7d":
 			return {
-				title: "Report Update: Action Taken",
-				body: `Thank you for your report. Our moderation team reviewed the reported ${targetLabel} and temporarily restricted the author for 7 days.`,
+				title: "Report Action: 7d Restriction",
+				body: `Moderators reviewed the reported ${targetLabel} and restricted the author for 7 days.`,
 				data,
 			};
 		case "remove_content":
 			return {
-				title: "Report Update: Content Removed",
-				body: `Thank you for your report. Our moderation team reviewed the reported ${targetLabel} and removed the content.`,
+				title: "Report Action: Content Removed",
+				body: `Moderators reviewed the reported ${targetLabel} and removed it.`,
 				data,
 			};
 	}
@@ -105,32 +105,32 @@ export function buildReportedUserOutcomeNotification(params: {
 	switch (params.action) {
 		case "dismiss":
 			return {
-				title: "Moderation Review Complete",
-				body: `A report on your ${targetLabel} was reviewed and dismissed. No action was taken.`,
+				title: "Report Dismissed",
+				body: `A report on your ${targetLabel} was dismissed. No action was taken.`,
 				data,
 			};
 		case "warn":
 			return {
-				title: "Community Guidelines Warning",
-				body: `A moderator issued a warning regarding your ${targetLabel}: ${explanation}`,
+				title: "Community Warning",
+				body: `Warning on your ${targetLabel}: ${explanation}`,
 				data,
 			};
 		case "restrict_24h":
 			return {
-				title: "Posting Restricted (24 Hours)",
-				body: `Your account has been restricted from posting and commenting for 24 hours due to your ${targetLabel}: ${explanation}`,
+				title: "Posting Restricted (24h)",
+				body: `24-hour posting restriction due to your ${targetLabel}: ${explanation}`,
 				data,
 			};
 		case "restrict_7d":
 			return {
-				title: "Posting Restricted (7 Days)",
-				body: `Your account has been restricted from posting and commenting for 7 days due to your ${targetLabel}: ${explanation}`,
+				title: "Posting Restricted (7d)",
+				body: `7-day posting restriction due to your ${targetLabel}: ${explanation}`,
 				data,
 			};
 		case "remove_content":
 			return {
-				title: "Content Removed by Moderators",
-				body: `Your ${targetLabel} was removed by moderators: ${explanation}`,
+				title: "Content Removed",
+				body: `Your ${targetLabel} was removed: ${explanation}`,
 				data,
 			};
 	}
@@ -156,24 +156,20 @@ export function buildAppealOutcomeNotification(params: {
 
 	if (params.decision === "approved") {
 		const baseBody = restrictionLifted
-			? "Your moderation appeal was approved and your account restriction has been lifted. You can post and comment again."
-			: "Your moderation appeal was reviewed and approved by our moderation team.";
+			? "Your appeal was approved and your posting restriction has been lifted."
+			: "Your moderation appeal was reviewed and approved.";
 
 		return {
-			title: "Moderation Appeal Approved",
-			body: trimmedNote
-				? `${baseBody} Review note: ${trimmedNote}`
-				: baseBody,
+			title: "Appeal Approved",
+			body: trimmedNote ? `${baseBody} Note: ${trimmedNote}` : baseBody,
 			data,
 		};
 	}
 
 	const baseBody = "Your moderation appeal was reviewed and denied.";
 	return {
-		title: "Moderation Appeal Denied",
-		body: trimmedNote
-			? `${baseBody} Review note: ${trimmedNote}`
-			: baseBody,
+		title: "Appeal Denied",
+		body: trimmedNote ? `${baseBody} Note: ${trimmedNote}` : baseBody,
 		data,
 	};
 }
@@ -187,8 +183,8 @@ export function buildRestrictionLiftedNotification(
 ): OutcomeNotificationPayload {
 	void params;
 	return {
-		title: "Posting Restriction Lifted",
-		body: "Your temporary account restriction has been lifted by moderators. You can now post and comment again.",
+		title: "Restriction Lifted",
+		body: "Your temporary posting restriction has been lifted. You can post and comment again.",
 		data: {
 			kind: "moderation_restriction_lifted",
 			action: "lift_restriction",

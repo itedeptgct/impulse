@@ -3,9 +3,9 @@ import { useAuthStore } from "@auth/store";
 import type { Profile } from "@auth/types";
 import { formatYearLevel } from "@auth/utils/academic";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { FlashList } from "@shopify/flash-list";
 import { Image as ExpoImage } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
 	CheckCircle2,
 	ChevronRight,
@@ -22,7 +22,6 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
-	FlatList,
 	Pressable,
 	ScrollView,
 	Text,
@@ -43,6 +42,7 @@ import { PostCard } from "@/features/posts/components/PostCard";
 import type { Post } from "@/features/posts/types";
 import { ActiveDot } from "@/features/presence";
 import { toast } from "@/lib/toast";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 type SearchFilterTab = "all" | "posts" | "users";
 
@@ -77,6 +77,7 @@ export default function SearchScreen() {
 
 	const userId = user?.id;
 	const userGuild = profile?.guild;
+	const colors = useThemeColors();
 	const isAdmin = profile?.role === "admin";
 
 	const [query, setQuery] = useState("");
@@ -411,13 +412,13 @@ export default function SearchScreen() {
 							{item.icon === "users" ? (
 								<Users
 									size={14}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.4}
 								/>
 							) : (
 								<FileText
 									size={14}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.4}
 								/>
 							)}
@@ -493,7 +494,7 @@ export default function SearchScreen() {
 										</Text>
 										<CheckCircle2
 											size={13}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.4}
 										/>
 									</View>
@@ -529,7 +530,7 @@ export default function SearchScreen() {
 								) : null}
 								<ChevronRight
 									size={16}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.4}
 								/>
 							</View>
@@ -550,7 +551,13 @@ export default function SearchScreen() {
 				</View>
 			);
 		},
-		[handleVote, handleOpenComments, handlePostUpdated, handlePostDeleted],
+		[
+			colors.foreground,
+			handleVote,
+			handleOpenComments,
+			handlePostUpdated,
+			handlePostDeleted,
+		],
 	);
 
 	const keyExtractor = useCallback((item: SearchRow) => item.id, []);
@@ -617,7 +624,7 @@ export default function SearchScreen() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 
 			<MobileTopBar
 				sector="SEARCH"
@@ -627,12 +634,16 @@ export default function SearchScreen() {
 
 			<View className="border-b-2 border-border bg-card px-4 pt-3 pb-3">
 				<View className="h-12 flex-row items-center border-2 border-border bg-surface px-3 shadow-neo-xs">
-					<Search size={16} color="#000000" strokeWidth={2.4} />
+					<Search
+						size={16}
+						color={colors.foreground}
+						strokeWidth={2.4}
+					/>
 					<TextInput
 						value={query}
 						onChangeText={handleQueryChange}
 						placeholder="Search posts, #tags, or @handles..."
-						placeholderTextColor="rgba(0, 0, 0, 0.45)"
+						placeholderTextColor={colors.placeholder}
 						autoCapitalize="none"
 						autoCorrect={false}
 						returnKeyType="search"
@@ -646,7 +657,11 @@ export default function SearchScreen() {
 							onPress={handleClear}
 							hitSlop={10}
 							className="size-7 items-center justify-center border border-border bg-card active:bg-secondary">
-							<X size={13} color="#000000" strokeWidth={2.5} />
+							<X
+								size={13}
+								color={colors.foreground}
+								strokeWidth={2.5}
+							/>
 						</Pressable>
 					) : null}
 				</View>
@@ -680,7 +695,12 @@ export default function SearchScreen() {
 												? "bg-neo-green"
 												: "bg-secondary"
 										}`}>
-										<Text className="font-bold text-3xs text-foreground tabular-nums">
+										<Text
+											className={`font-bold text-3xs tabular-nums ${
+												isSelected
+													? "text-neo-ink"
+													: "text-foreground"
+											}`}>
 											{tab.count > 99 ? "99+" : tab.count}
 										</Text>
 									</View>
@@ -705,10 +725,19 @@ export default function SearchScreen() {
 							}`}>
 							<Code2
 								size={13}
-								color="#000000"
+								color={
+									filterHasCode
+										? colors.inkOnAccent
+										: colors.foreground
+								}
 								strokeWidth={2.4}
 							/>
-							<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+							<Text
+								className={`font-bold text-2xs tracking-wider uppercase ${
+									filterHasCode
+										? "text-neo-ink"
+										: "text-foreground"
+								}`}>
 								HAS CODE
 							</Text>
 						</Pressable>
@@ -722,10 +751,19 @@ export default function SearchScreen() {
 							}`}>
 							<ImageIcon
 								size={13}
-								color="#000000"
+								color={
+									filterHasMedia
+										? colors.inkOnAccent
+										: colors.foreground
+								}
 								strokeWidth={2.4}
 							/>
-							<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+							<Text
+								className={`font-bold text-2xs tracking-wider uppercase ${
+									filterHasMedia
+										? "text-neo-ink"
+										: "text-foreground"
+								}`}>
 								HAS MEDIA
 							</Text>
 						</Pressable>
@@ -744,10 +782,19 @@ export default function SearchScreen() {
 								}`}>
 								<Shield
 									size={13}
-									color="#000000"
+									color={
+										filterMyHouse
+											? colors.inkOnAccent
+											: colors.foreground
+									}
 									strokeWidth={2.4}
 								/>
-								<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+								<Text
+									className={`font-bold text-2xs tracking-wider uppercase ${
+										filterMyHouse
+											? "text-neo-ink"
+											: "text-foreground"
+									}`}>
 									MY GUILD
 								</Text>
 							</Pressable>
@@ -761,7 +808,7 @@ export default function SearchScreen() {
 								className="min-h-9 flex-row items-center gap-1 border-2 border-destructive bg-destructive/10 px-2.5 py-1.5">
 								<X
 									size={12}
-									color="#ff2a00"
+									color={colors.destructive}
 									strokeWidth={2.6}
 								/>
 								<Text className="font-bold text-2xs tracking-wider text-destructive uppercase">
@@ -775,7 +822,7 @@ export default function SearchScreen() {
 
 			{isSearching ? (
 				<View className="flex-1 items-center justify-center">
-					<ActivityIndicator size="large" color="#000000" />
+					<ActivityIndicator size="large" color={colors.foreground} />
 					<Text className="mt-3 font-mono text-xs text-muted-foreground">
 						Searching...
 					</Text>
@@ -805,7 +852,7 @@ export default function SearchScreen() {
 								<View className="flex-row items-center gap-1.5">
 									<Clock
 										size={13}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.4}
 									/>
 									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
@@ -846,7 +893,7 @@ export default function SearchScreen() {
 											className="min-h-9 items-center justify-center border-l border-border px-2 active:bg-secondary">
 											<X
 												size={12}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.5}
 											/>
 										</Pressable>
@@ -858,7 +905,11 @@ export default function SearchScreen() {
 
 					<View className="border-2 border-border bg-surface p-4 shadow-neo-xs">
 						<View className="mb-1.5 flex-row items-center gap-1.5">
-							<Hash size={13} color="#000000" strokeWidth={2.5} />
+							<Hash
+								size={13}
+								color={colors.foreground}
+								strokeWidth={2.5}
+							/>
 							<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
 								POPULAR TAGS
 							</Text>
@@ -888,7 +939,7 @@ export default function SearchScreen() {
 						<View className="size-12 items-center justify-center border-2 border-border bg-surface">
 							<Search
 								size={22}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.2}
 							/>
 						</View>
@@ -930,19 +981,20 @@ export default function SearchScreen() {
 					</View>
 				</View>
 			) : (
-				<FlatList
-					className="flex-1"
-					data={searchRows}
-					keyExtractor={keyExtractor}
-					renderItem={renderItem}
-					contentContainerStyle={{
-						flexGrow: 1,
-						padding: 16,
-						paddingBottom: insets.bottom + 32,
-					}}
-					showsVerticalScrollIndicator={false}
-					keyboardShouldPersistTaps="handled"
-				/>
+				<View className="flex-1">
+					<FlashList
+						data={searchRows}
+						keyExtractor={keyExtractor}
+						getItemType={(item) => item.type}
+						renderItem={renderItem}
+						contentContainerStyle={{
+							padding: 16,
+							paddingBottom: insets.bottom + 32,
+						}}
+						showsVerticalScrollIndicator={false}
+						keyboardShouldPersistTaps="handled"
+					/>
+				</View>
 			)}
 		</View>
 	);

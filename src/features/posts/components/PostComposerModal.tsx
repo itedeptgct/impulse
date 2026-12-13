@@ -31,6 +31,7 @@ import {
 	NeoButton,
 } from "@/components/ui";
 import { toast } from "@/lib/toast";
+import { useThemeColors } from "@/theme";
 
 import {
 	createPost,
@@ -77,6 +78,7 @@ function PostComposerDiscardOverlay({
 	onDiscard: () => void;
 }) {
 	const insets = useSafeAreaInsets();
+	const themeColors = useThemeColors();
 	return (
 		<View className="absolute inset-0 z-50 justify-end bg-black/50">
 			<Pressable className="flex-1" onPress={onDismiss} />
@@ -87,7 +89,7 @@ function PostComposerDiscardOverlay({
 					<View className="size-10 items-center justify-center border-2 border-border bg-card shadow-neo-sm">
 						<AlertTriangle
 							size={20}
-							color="#ff2a00"
+							color={themeColors.destructive}
 							strokeWidth={2.5}
 						/>
 					</View>
@@ -158,6 +160,7 @@ export function PostComposerModal({
 
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
+	const themeColors = useThemeColors();
 
 	const [title, setTitle] = useState("");
 	const [content, setContent] = useState("");
@@ -528,7 +531,7 @@ export function PostComposerModal({
 					: "PNG, JPG, WEBP",
 			icon: ImageIcon,
 			active: mediaActive,
-			iconColor: mediaActive ? "#FF007A" : "#000000",
+			iconColor: mediaActive ? "#FF007A" : themeColors.foreground,
 			subClass: "text-neo-magenta",
 			onPress: () => {
 				void pickMedia();
@@ -540,7 +543,7 @@ export function PostComposerModal({
 			sub: "CAMERA CAPTURE",
 			icon: Camera,
 			active: false,
-			iconColor: "#000000",
+			iconColor: themeColors.foreground,
 			subClass: "text-neo-cyan",
 			onPress: () => {
 				void takePhoto();
@@ -582,7 +585,11 @@ export function PostComposerModal({
 						hitSlop={8}
 						onPress={handleRequestClose}
 						className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
-						<X size={16} color="#000000" strokeWidth={2.5} />
+						<X
+							size={16}
+							color={themeColors.foreground}
+							strokeWidth={2.5}
+						/>
 					</Pressable>
 
 					<View className="items-center">
@@ -591,7 +598,7 @@ export function PostComposerModal({
 						</Text>
 						{draftRestored && !isEditing ? (
 							<View className="mt-0.5 border border-border bg-neo-yellow px-1.5 py-0.5">
-								<Text className="font-bold text-3xs tracking-widest text-foreground uppercase">
+								<Text className="font-bold text-3xs tracking-widest text-neo-ink uppercase">
 									DRAFT RESTORED
 								</Text>
 							</View>
@@ -611,21 +618,26 @@ export function PostComposerModal({
 								: "bg-neo-green active:translate-x-px active:translate-y-px"
 						}`}>
 						{isSubmitting ? (
-							<ActivityIndicator size={14} color="#000000" />
+							<ActivityIndicator
+								size={14}
+								color={themeColors.foreground}
+							/>
 						) : (
 							<>
 								<Text
 									className={`font-bold text-2xs tracking-widest uppercase ${
 										isSubmitDisabled
 											? "text-muted-foreground"
-											: "text-foreground"
+											: "text-neo-ink"
 									}`}>
 									{isEditing ? "SAVE" : "PUBLISH"}
 								</Text>
 								<CornerDownLeft
 									size={13}
 									color={
-										isSubmitDisabled ? "#4c4546" : "#000000"
+										isSubmitDisabled
+											? themeColors.mutedForeground
+											: themeColors.inkOnAccent
 									}
 									strokeWidth={2.5}
 								/>
@@ -649,7 +661,7 @@ export function PostComposerModal({
 							<View className="flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3">
 								<AlertCircle
 									size={16}
-									color="#FF2A00"
+									color={themeColors.destructive}
 									strokeWidth={2.5}
 								/>
 								<Text className="flex-1 font-mono text-xs text-destructive">
@@ -676,8 +688,8 @@ export function PostComposerModal({
 										size={14}
 										color={
 											visibility === "public"
-												? "#faf9f5"
-												: "#000000"
+												? themeColors.primaryForeground
+												: themeColors.foreground
 										}
 										strokeWidth={2.4}
 									/>
@@ -706,8 +718,8 @@ export function PostComposerModal({
 										size={14}
 										color={
 											visibility === "house"
-												? "#00FF66"
-												: "#000000"
+												? themeColors.green
+												: themeColors.foreground
 										}
 										strokeWidth={2.4}
 									/>
@@ -740,7 +752,9 @@ export function PostComposerModal({
 									onChangeText={setTitle}
 									maxLength={120}
 									placeholder="ENTER POST TITLE..."
-									placeholderTextColor="#888888"
+									placeholderTextColor={
+										themeColors.placeholder
+									}
 									className="bg-card px-4 py-3 font-display text-xl text-foreground uppercase"
 								/>
 
@@ -799,7 +813,9 @@ export function PostComposerModal({
 													className="absolute -top-1.5 -right-1.5 border border-border bg-destructive p-0.5">
 													<X
 														size={10}
-														color="#FFFFFF"
+														color={
+															themeColors.destructiveForeground
+														}
 														strokeWidth={2.5}
 													/>
 												</Pressable>
@@ -882,7 +898,9 @@ export function PostComposerModal({
 												</Text>
 												<X
 													size={11}
-													color="#000000"
+													color={
+														themeColors.foreground
+													}
 													strokeWidth={2.5}
 												/>
 											</Pressable>
@@ -899,7 +917,9 @@ export function PostComposerModal({
 												}
 												autoFocus
 												placeholder="TAG_NAME"
-												placeholderTextColor="#888888"
+												placeholderTextColor={
+													themeColors.placeholder
+												}
 												className="min-w-20 font-bold text-2xs text-foreground uppercase"
 											/>
 											<Pressable
@@ -910,7 +930,9 @@ export function PostComposerModal({
 												}>
 												<Check
 													size={13}
-													color="#000000"
+													color={
+														themeColors.foreground
+													}
 													strokeWidth={3}
 												/>
 											</Pressable>
@@ -926,7 +948,9 @@ export function PostComposerModal({
 												className="flex-row items-center gap-1 border border-dashed border-border bg-surface px-2.5 py-1 active:bg-neo-green">
 												<Plus
 													size={12}
-													color="#000000"
+													color={
+														themeColors.foreground
+													}
 													strokeWidth={2.5}
 												/>
 												<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">

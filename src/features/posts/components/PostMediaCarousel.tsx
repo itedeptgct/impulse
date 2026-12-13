@@ -135,7 +135,7 @@ export function PostMediaCarousel({
 			<View
 				onLayout={(e) => handleLayout(e.nativeEvent.layout.width)}
 				style={{ height: resolvedHeight }}
-				className={`relative w-full overflow-hidden border-2 border-border bg-primary ${className ?? ""}`}>
+				className={`relative w-full overflow-hidden border-2 border-border bg-black ${className ?? ""}`}>
 				<Pressable
 					accessibilityRole="imagebutton"
 					accessibilityLabel="Inspect image"
@@ -197,7 +197,7 @@ export function PostMediaCarousel({
 		<View
 			onLayout={(e) => handleLayout(e.nativeEvent.layout.width)}
 			style={{ height: resolvedHeight }}
-			className={`relative w-full overflow-hidden border-2 border-border bg-primary ${className ?? ""}`}>
+			className={`relative w-full overflow-hidden border-2 border-border bg-black ${className ?? ""}`}>
 			{cardWidth > 0 && (
 				<ScrollView
 					ref={scrollRef}
@@ -241,7 +241,7 @@ export function PostMediaCarousel({
 										onError={() => markFallback(uri)}
 									/>
 								) : (
-									<View className="size-full bg-primary" />
+									<View className="size-full bg-black" />
 								)}
 							</Pressable>
 						);
@@ -257,7 +257,7 @@ export function PostMediaCarousel({
 						e.stopPropagation();
 						scrollToSlide(activeIndex - 1);
 					}}
-					className="absolute top-1/2 left-2.5 -mt-4 size-8 cursor-pointer items-center justify-center border border-white/40 bg-primary/90 hover:bg-primary">
+					className="absolute top-1/2 left-2.5 -mt-4 size-8 cursor-pointer items-center justify-center border border-white/40 bg-black/80 hover:bg-black">
 					<ChevronLeft size={16} color="#faf9f5" strokeWidth={2.5} />
 				</Pressable>
 			) : null}
@@ -270,20 +270,20 @@ export function PostMediaCarousel({
 						e.stopPropagation();
 						scrollToSlide(activeIndex + 1);
 					}}
-					className="absolute top-1/2 right-2.5 -mt-4 size-8 cursor-pointer items-center justify-center border border-white/40 bg-primary/90 hover:bg-primary">
+					className="absolute top-1/2 right-2.5 -mt-4 size-8 cursor-pointer items-center justify-center border border-white/40 bg-black/80 hover:bg-black">
 					<ChevronRight size={16} color="#faf9f5" strokeWidth={2.5} />
 				</Pressable>
 			) : null}
 
 			{/* Indicator Badge */}
-			<View className="pointer-events-none absolute right-2.5 bottom-2.5 border border-white/40 bg-primary/90 px-2 py-0.5">
-				<Text className="font-mono text-2xs tracking-widest text-primary-foreground uppercase tabular-nums">
+			<View className="pointer-events-none absolute right-2.5 bottom-2.5 border border-white/40 bg-black/80 px-2 py-0.5">
+				<Text className="font-mono text-2xs tracking-widest text-white uppercase tabular-nums">
 					{`${activeIndex + 1} of ${mediaUrls.length}`}
 				</Text>
 			</View>
 
 			{/* Paging Dots Indicator */}
-			<View className="pointer-events-none absolute bottom-2.5 left-2.5 flex-row items-center gap-1 border border-white/40 bg-primary/90 p-1">
+			<View className="pointer-events-none absolute bottom-2.5 left-2.5 flex-row items-center gap-1 border border-white/40 bg-black/80 p-1">
 				{mediaUrls.map((_, idx) => (
 					<View
 						key={idx}

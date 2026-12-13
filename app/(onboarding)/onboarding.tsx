@@ -1,5 +1,4 @@
 import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { ArrowRight, LogIn, UserPlus } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
@@ -13,6 +12,7 @@ import {
 } from "@/features/onboarding/components/MazeBackground";
 import { MAZE_SWIPE_REBUILD_RATIO } from "@/features/onboarding/maze-engine";
 import { LAYOUT_WIDTHS, useResponsiveLayout } from "@/lib/responsive";
+import { ThemedStatusBar } from "@/theme";
 
 function createMazeGesture(
 	mazeHandle: MazeBackgroundHandle | null,
@@ -61,7 +61,7 @@ export default function OnboardingScreen() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<MazeBackground ref={setMazeHandle} />
 			<ScrollView
 				contentContainerStyle={{

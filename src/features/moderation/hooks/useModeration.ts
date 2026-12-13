@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	keepPreviousData,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 
 import type { GuildId } from "@/features/guilds/types";
 
@@ -20,11 +25,15 @@ import type {
 
 export function useModerationReports(
 	options?: ReportStatus | "all" | ModerationQueueFilters,
+	queryOptions?: { enabled?: boolean },
 ) {
 	return useQuery({
 		queryKey: ["moderation", "reports", options ?? "all"],
 		queryFn: () => fetchModerationReports(options),
-		refetchInterval: 10000,
+		enabled: queryOptions?.enabled ?? true,
+		placeholderData: keepPreviousData,
+		refetchInterval: 60_000,
+		refetchIntervalInBackground: false,
 	});
 }
 

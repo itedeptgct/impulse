@@ -1,13 +1,13 @@
 import Constants from "expo-constants";
 import { Image as ExpoImage } from "expo-image";
 import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { ArrowUpRight } from "lucide-react-native";
 import { useState } from "react";
 import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MobileTopBar } from "@/components/ui";
+import { ThemedStatusBar } from "@/theme";
 
 interface DeveloperLink {
 	label: string;
@@ -108,7 +108,7 @@ export default function DevelopersScreen() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<MobileTopBar
 				sector="CREDITS"
 				dotColor="#00FF66"

@@ -19,6 +19,7 @@ export interface ConversationParticipant {
 	user_id: string;
 	role: ParticipantRole;
 	is_pinned?: boolean;
+	is_muted?: boolean;
 	nickname?: string | null;
 	last_read_at: string;
 	created_at: string;
@@ -79,6 +80,7 @@ export interface DirectConversationSummary {
 	avatar_url: string | null;
 	created_by?: string | null;
 	is_pinned?: boolean;
+	is_muted?: boolean;
 	updated_at: string;
 	last_message: Message | null;
 	unread_count: number;
@@ -93,4 +95,30 @@ export interface SendMessagePayload {
 	sharedPostId?: string;
 	replyToId?: string | null;
 	messageType?: MessageType;
+}
+
+export interface ConversationMediaAttachment {
+	id: string;
+	messageId: string;
+	url: string;
+	senderId: string;
+	senderName: string;
+	createdAt: string;
+}
+
+export interface ConversationLinkAttachment {
+	id: string;
+	messageId: string;
+	url: string;
+	displayUrl: string;
+	domain: string;
+	snippet: string;
+	senderId: string;
+	senderName: string;
+	createdAt: string;
+}
+
+export interface ConversationAttachmentsData {
+	media: ConversationMediaAttachment[];
+	links: ConversationLinkAttachment[];
 }

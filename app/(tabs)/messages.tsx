@@ -1,8 +1,9 @@
 import { useAuthStore } from "@auth/store";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { router, useFocusEffect } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
+	Bell,
+	BellOff,
 	CheckCheck,
 	Pin,
 	Plus,
@@ -23,7 +24,9 @@ import {
 } from "@/components/ui";
 import {
 	deleteOrLeaveConversation,
+	markAllConversationsRead,
 	markConversationRead,
+	toggleMuteConversation,
 	togglePinConversation,
 } from "@/features/messages/api";
 import { ConversationRow } from "@/features/messages/components/ConversationRow";
@@ -34,14 +37,18 @@ import { useConversationsQuery } from "@/features/messages/queries";
 import { useMessagesStore } from "@/features/messages/store";
 import type { DirectConversationSummary } from "@/features/messages/types";
 import { formatConversationTitle } from "@/features/messages/utils";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { useTabReselect } from "@/lib/tab-events";
 import { toast } from "@/lib/toast";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 type InboxFilter = "all" | "unread" | "groups";
 
 export default function MessagesScreen() {
 	const insets = useSafeAreaInsets();
+	const { isWideViewport } = useResponsiveLayout();
+	const colors = useThemeColors();
 	const userId = useAuthStore((s) => s.user?.id);
 	const listRef = useRef<FlashListRef<DirectConversationSummary>>(null);
 	const isRefreshingRef = useRef(false);
@@ -50,7 +57,11 @@ export default function MessagesScreen() {
 	const togglePinConversationLocally = useMessagesStore(
 		(s) => s.togglePinConversationLocally,
 	);
+	const toggleMuteConversationLocally = useMessagesStore(
+		(s) => s.toggleMuteConversationLocally,
+	);
 	const markReadLocally = useMessagesStore((s) => s.markReadLocally);
+	const markAllReadLocally = useMessagesStore((s) => s.markAllReadLocally);
 	const removeConversationLocally = useMessagesStore(
 		(s) => s.removeConversationLocally,
 	);
@@ -221,7 +232,7 @@ export default function MessagesScreen() {
 		router.push("/messages/new" as never);
 	}, []);
 
-	const handleLongPressConversation = useCallback(
+	const handleOpenConversationActions = useCallback(
 		(conv: DirectConversationSummary) => {
 			setSelectedConversationId(conv.id);
 			setActionsOpen(true);
@@ -240,12 +251,57 @@ export default function MessagesScreen() {
 		markReadLocally(targetId);
 		try {
 			await markConversationRead(targetId, userId);
+			toast.success("Marked as read");
 		} catch (err: unknown) {
 			void loadInbox();
 			const e = err as Error;
 			toast.error(e?.message || "Failed to mark conversation as read.");
 		}
 	}, [selectedConversation, userId, markReadLocally, loadInbox]);
+
+	const handleMarkAllAsRead = useCallback(async () => {
+		if (!userId || unreadThreadCount <= 0) return;
+		markAllReadLocally();
+		try {
+			await markAllConversationsRead(userId);
+			toast.success("All conversations marked as read");
+		} catch (err: unknown) {
+			void loadInbox();
+			const e = err as Error;
+			toast.error(e?.message || "Failed to mark all as read.");
+		}
+	}, [userId, unreadThreadCount, markAllReadLocally, loadInbox]);
+
+	const handleToggleMute = useCallback(async () => {
+		if (!selectedConversation || !userId) return;
+		const nextMuted = !selectedConversation.is_muted;
+		setActionsOpen(false);
+		toggleMuteConversationLocally(
+			selectedConversation.id,
+			nextMuted,
+			userId,
+		);
+		try {
+			await toggleMuteConversation(
+				selectedConversation.id,
+				userId,
+				nextMuted,
+			);
+			toast.success(
+				nextMuted
+					? "Notifications muted for this chat"
+					: "Notifications unmuted",
+			);
+		} catch (err: unknown) {
+			toggleMuteConversationLocally(
+				selectedConversation.id,
+				!nextMuted,
+				userId,
+			);
+			const e = err as Error;
+			toast.error(e?.message || "Failed to update notification mute.");
+		}
+	}, [selectedConversation, userId, toggleMuteConversationLocally]);
 
 	const handleTogglePin = useCallback(async () => {
 		if (!selectedConversation || !userId) return;
@@ -301,10 +357,20 @@ export default function MessagesScreen() {
 				conversation={item}
 				currentUserId={userId ?? ""}
 				onPress={handleOpenConversation}
-				onLongPress={handleLongPressConversation}
+				onLongPress={
+					isWideViewport ? undefined : handleOpenConversationActions
+				}
+				onMenuPress={
+					isWideViewport ? handleOpenConversationActions : undefined
+				}
 			/>
 		),
-		[userId, handleOpenConversation, handleLongPressConversation],
+		[
+			userId,
+			isWideViewport,
+			handleOpenConversation,
+			handleOpenConversationActions,
+		],
 	);
 
 	const filterTabs: {
@@ -327,18 +393,22 @@ export default function MessagesScreen() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<MobileTopBar sector="MESSAGES" dotColor="#00FF66" />
 
 			<View className="border-b-2 border-border bg-card px-4 pt-3 pb-3">
 				<View className="flex-row items-center gap-2.5">
 					<View className="h-12 flex-1 flex-row items-center border-2 border-border bg-surface px-3 shadow-neo-xs">
-						<Search size={16} color="#000000" strokeWidth={2.4} />
+						<Search
+							size={16}
+							color={colors.foreground}
+							strokeWidth={2.4}
+						/>
 						<TextInput
 							value={searchQuery}
 							onChangeText={setSearchQuery}
 							placeholder="Search chats, people, or messages..."
-							placeholderTextColor="rgba(0, 0, 0, 0.45)"
+							placeholderTextColor={colors.placeholder}
 							autoCapitalize="none"
 							autoCorrect={false}
 							className="h-full flex-1 px-2.5 font-mono text-xs text-foreground"
@@ -352,7 +422,7 @@ export default function MessagesScreen() {
 								className="size-7 items-center justify-center border border-border bg-card active:bg-secondary">
 								<X
 									size={13}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.5}
 								/>
 							</Pressable>
@@ -364,9 +434,36 @@ export default function MessagesScreen() {
 						accessibilityLabel="New conversation"
 						onPress={handleOpenNewMessage}
 						className="size-12 items-center justify-center border-2 border-border bg-neo-green shadow-neo-xs active:translate-x-0.5 active:translate-y-0.5 active:shadow-none">
-						<Plus size={20} color="#000000" strokeWidth={2.6} />
+						<Plus
+							size={20}
+							color={colors.inkOnAccent}
+							strokeWidth={2.6}
+						/>
 					</Pressable>
 				</View>
+
+				{unreadThreadCount > 0 ? (
+					<View className="mt-2.5 flex-row items-center justify-between border-2 border-border bg-surface px-3 py-2">
+						<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase">
+							{unreadThreadCount} UNREAD{" "}
+							{unreadThreadCount === 1 ? "THREAD" : "THREADS"}
+						</Text>
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Mark all conversations as read"
+							onPress={() => void handleMarkAllAsRead()}
+							className="flex-row items-center gap-1.5 border border-border bg-card px-2.5 py-1 active:bg-secondary">
+							<CheckCheck
+								size={13}
+								color={colors.foreground}
+								strokeWidth={2.5}
+							/>
+							<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+								MARK ALL READ
+							</Text>
+						</Pressable>
+					</View>
+				) : null}
 
 				<View className="mt-2.5 flex-row border-2 border-border bg-surface">
 					{filterTabs.map((tab, index) => {
@@ -403,7 +500,10 @@ export default function MessagesScreen() {
 											className={`font-bold text-3xs tabular-nums ${
 												tab.id === "unread"
 													? "text-primary-foreground"
-													: "text-foreground"
+													: tab.id === "groups" &&
+														  isActive
+														? "text-neo-ink"
+														: "text-foreground"
 											}`}>
 											{tab.count > 99 ? "99+" : tab.count}
 										</Text>
@@ -436,7 +536,7 @@ export default function MessagesScreen() {
 						<RefreshControl
 							refreshing={isRefreshing}
 							onRefresh={handleRefresh}
-							tintColor="#000000"
+							tintColor={colors.foreground}
 						/>
 					}
 					contentContainerStyle={{
@@ -479,7 +579,7 @@ export default function MessagesScreen() {
 								className="min-h-13 flex-row items-center gap-3.5 border-b-2 border-border px-4 py-3 active:bg-secondary">
 								<CheckCheck
 									size={18}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.4}
 								/>
 								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -492,7 +592,11 @@ export default function MessagesScreen() {
 							accessibilityRole="button"
 							onPress={() => void handleTogglePin()}
 							className="min-h-13 flex-row items-center gap-3.5 border-b-2 border-border px-4 py-3 active:bg-secondary">
-							<Pin size={18} color="#000000" strokeWidth={2.4} />
+							<Pin
+								size={18}
+								color={colors.foreground}
+								strokeWidth={2.4}
+							/>
 							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
 								{selectedConversation?.is_pinned
 									? "UNPIN CONVERSATION"
@@ -502,11 +606,35 @@ export default function MessagesScreen() {
 
 						<Pressable
 							accessibilityRole="button"
+							onPress={() => void handleToggleMute()}
+							className="min-h-13 flex-row items-center gap-3.5 border-b-2 border-border px-4 py-3 active:bg-secondary">
+							{selectedConversation?.is_muted ? (
+								<Bell
+									size={18}
+									color={colors.foreground}
+									strokeWidth={2.4}
+								/>
+							) : (
+								<BellOff
+									size={18}
+									color={colors.foreground}
+									strokeWidth={2.4}
+								/>
+							)}
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								{selectedConversation?.is_muted
+									? "UNMUTE NOTIFICATIONS"
+									: "MUTE NOTIFICATIONS"}
+							</Text>
+						</Pressable>
+
+						<Pressable
+							accessibilityRole="button"
 							onPress={handleOpenSettings}
 							className="min-h-13 flex-row items-center gap-3.5 px-4 py-3 active:bg-secondary">
 							<Settings
 								size={18}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.4}
 							/>
 							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -533,6 +661,13 @@ export default function MessagesScreen() {
 				open={settingsOpen}
 				onOpenChange={setSettingsOpen}
 				conversation={selectedConversation}
+				onJumpToMessage={(messageId) => {
+					if (!selectedConversation) return;
+					setSettingsOpen(false);
+					router.push(
+						`/messages/${selectedConversation.id}?jumpTo=${encodeURIComponent(messageId)}` as never,
+					);
+				}}
 			/>
 
 			<MobileAlertSheet

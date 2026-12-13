@@ -7,37 +7,116 @@ import { uploadToR2 } from "@/lib/r2-storage";
 import { supabase } from "@/lib/supabase";
 
 import type {
+	ConversationAttachmentsData,
+	ConversationLinkAttachment,
+	ConversationMediaAttachment,
 	ConversationParticipant,
 	DirectConversationSummary,
 	Message,
 	MessageAttachment,
 	SendMessagePayload,
 } from "./types";
-import { calculateUnreadCount, sortConversationsByLatest } from "./utils";
+import {
+	calculateUnreadCount,
+	extractUrlsFromText,
+	sortConversationsByLatest,
+} from "./utils";
+
+const MY_PARTICIPATIONS_SELECT = `
+	conversation_id,
+	last_read_at,
+	role,
+	is_pinned,
+	conversations (
+		id,
+		type,
+		title,
+		avatar_url,
+		created_by,
+		updated_at
+	)
+`;
+
+const MY_PARTICIPATIONS_WITH_MUTED_SELECT = `
+	conversation_id,
+	last_read_at,
+	role,
+	is_pinned,
+	is_muted,
+	conversations (
+		id,
+		type,
+		title,
+		avatar_url,
+		created_by,
+		updated_at
+	)
+`;
+
+const ALL_PARTICIPANTS_SELECT = `
+	conversation_id,
+	user_id,
+	role,
+	last_read_at,
+	is_pinned,
+	nickname,
+	created_at,
+	profiles:user_id (
+		id,
+		username,
+		display_name,
+		avatar_url,
+		role,
+		account_type,
+		guild,
+		show_active_status,
+		last_seen_at
+	)
+`;
+
+const ALL_PARTICIPANTS_WITH_MUTED_SELECT = `
+	conversation_id,
+	user_id,
+	role,
+	last_read_at,
+	is_pinned,
+	is_muted,
+	nickname,
+	created_at,
+	profiles:user_id (
+		id,
+		username,
+		display_name,
+		avatar_url,
+		role,
+		account_type,
+		guild,
+		show_active_status,
+		last_seen_at
+	)
+`;
 
 export async function fetchConversations(
 	userId: string,
 ): Promise<DirectConversationSummary[]> {
 	// 1. Fetch conversations that current user participates in
-	const { data: myParticipations, error: partError } = await supabase
+	let { data: myParticipations, error: partError } = await supabase
 		.from("conversation_participants")
-		.select(
-			`
-			conversation_id,
-			last_read_at,
-			role,
-			is_pinned,
-			conversations (
-				id,
-				type,
-				title,
-				avatar_url,
-				created_by,
-				updated_at
-			)
-		`,
-		)
+		.select(MY_PARTICIPATIONS_WITH_MUTED_SELECT)
 		.eq("user_id", userId);
+	if (
+		partError &&
+		(partError.code === "42703" ||
+			partError.code === "PGRST204" ||
+			partError.message?.includes("is_muted"))
+	) {
+		const retry = await supabase
+			.from("conversation_participants")
+			.select(MY_PARTICIPATIONS_SELECT)
+			.eq("user_id", userId);
+		myParticipations = retry.data as unknown as typeof myParticipations;
+		partError = retry.error;
+	}
 
 	if (partError) throw partError;
 	if (!myParticipations || myParticipations.length === 0) return [];
@@ -45,31 +124,23 @@ export async function fetchConversations(
 	const conversationIds = myParticipations.map((p) => p.conversation_id);
 
 	// 2. Fetch all participants for these conversations with their profiles
-	const { data: allParticipants, error: allPartError } = await supabase
+	let { data: allParticipants, error: allPartError } = await supabase
 		.from("conversation_participants")
-		.select(
-			`
-			conversation_id,
-			user_id,
-			role,
-			last_read_at,
-			is_pinned,
-			nickname,
-			created_at,
-			profiles:user_id (
-				id,
-				username,
-				display_name,
-				avatar_url,
-				role,
-				account_type,
-				guild,
-				show_active_status,
-				last_seen_at
-			)
-		`,
-		)
+		.select(ALL_PARTICIPANTS_WITH_MUTED_SELECT)
 		.in("conversation_id", conversationIds);
+	if (
+		allPartError &&
+		(allPartError.code === "42703" ||
+			allPartError.code === "PGRST204" ||
+			allPartError.message?.includes("is_muted"))
+	) {
+		const retry = await supabase
+			.from("conversation_participants")
+			.select(ALL_PARTICIPANTS_SELECT)
+			.in("conversation_id", conversationIds);
+		allParticipants = retry.data as unknown as typeof allParticipants;
+		allPartError = retry.error;
+	}
 
 	if (allPartError) throw allPartError;
 
@@ -117,6 +188,7 @@ export async function fetchConversations(
 			role: row.role,
 			last_read_at: row.last_read_at,
 			is_pinned: Boolean(row.is_pinned),
+			is_muted: Boolean(row.is_muted),
 			nickname: row.nickname ?? null,
 			created_at: row.created_at,
 			profile: row.profiles as Profile,
@@ -176,6 +248,7 @@ export async function fetchConversations(
 			created_by: conv.created_by ?? null,
 			updated_at: conv.updated_at,
 			is_pinned: Boolean(part.is_pinned),
+			is_muted: Boolean((part as { is_muted?: boolean }).is_muted),
 			last_message: lastMessage,
 			unread_count: unreadCount,
 			other_participant: otherParticipant,
@@ -541,6 +614,29 @@ export async function togglePinConversation(
 	if (error) throw error;
 }
 
+export async function toggleMuteConversation(
+	conversationId: string,
+	userId: string,
+	isMuted: boolean,
+): Promise<void> {
+	const { error } = await supabase
+		.from("conversation_participants")
+		.update({ is_muted: isMuted })
+		.eq("conversation_id", conversationId)
+		.eq("user_id", userId);
+
+	if (error) throw error;
+}
+
+export async function markAllConversationsRead(userId: string): Promise<void> {
+	const { error } = await supabase
+		.from("conversation_participants")
+		.update({ last_read_at: new Date().toISOString() })
+		.eq("user_id", userId);
+
+	if (error) throw error;
+}
+
 export async function deleteOrLeaveConversation(
 	conversationId: string,
 ): Promise<void> {
@@ -807,4 +903,134 @@ export async function sendBatchImageMessage(
 		.eq("id", conversationId);
 
 	return message;
+}
+
+const ATTACHMENT_MESSAGE_SELECT = `
+	id,
+	sender_id,
+	content,
+	media_urls,
+	attachments,
+	created_at,
+	sender:sender_id (
+		id,
+		username,
+		display_name
+	)
+`;
+
+const LINK_MESSAGE_SELECT = `
+	id,
+	sender_id,
+	content,
+	created_at,
+	sender:sender_id (
+		id,
+		username,
+		display_name
+	)
+`;
+
+interface AttachmentMessageRow {
+	id: string;
+	sender_id: string;
+	content: string | null;
+	media_urls?: string[] | null;
+	attachments?: MessageAttachment[] | null;
+	created_at: string;
+	sender?:
+		| { id: string; username?: string | null; display_name?: string | null }
+		| Array<{
+				id: string;
+				username?: string | null;
+				display_name?: string | null;
+		  }>
+		| null;
+}
+
+function getAttachmentSenderName(row: AttachmentMessageRow): string {
+	const rawSender = Array.isArray(row.sender) ? row.sender[0] : row.sender;
+	return rawSender?.display_name || rawSender?.username || "User";
+}
+
+export async function fetchConversationAttachments(
+	conversationId: string,
+): Promise<ConversationAttachmentsData> {
+	const [mediaRes, linkRes] = await Promise.all([
+		supabase
+			.from("messages")
+			.select(ATTACHMENT_MESSAGE_SELECT)
+			.eq("conversation_id", conversationId)
+			.is("unsent_at", null)
+			.neq("message_type", "system")
+			.neq("media_urls", "{}")
+			.order("created_at", { ascending: false })
+			.limit(200),
+		supabase
+			.from("messages")
+			.select(LINK_MESSAGE_SELECT)
+			.eq("conversation_id", conversationId)
+			.is("unsent_at", null)
+			.neq("message_type", "system")
+			.or(
+				"content.ilike.%http://%,content.ilike.%https://%,content.ilike.%www.%",
+			)
+			.order("created_at", { ascending: false })
+			.limit(200),
+	]);
+
+	if (mediaRes.error) throw mediaRes.error;
+	if (linkRes.error) throw linkRes.error;
+
+	const media: ConversationMediaAttachment[] = [];
+	for (const row of (mediaRes.data || []) as AttachmentMessageRow[]) {
+		const senderName = getAttachmentSenderName(row);
+		const seenUrls = new Set<string>();
+		const candidates = [
+			...(Array.isArray(row.attachments)
+				? row.attachments.map((att) => att?.url).filter(Boolean)
+				: []),
+			...(Array.isArray(row.media_urls) ? row.media_urls : []),
+		];
+
+		candidates.forEach((rawUrl, index) => {
+			if (typeof rawUrl !== "string" || !rawUrl.trim()) return;
+			const cleanUrl = rawUrl.trim();
+			if (seenUrls.has(cleanUrl)) return;
+			seenUrls.add(cleanUrl);
+			media.push({
+				id: `${row.id}-media-${index}`,
+				messageId: row.id,
+				url: cleanUrl,
+				senderId: row.sender_id,
+				senderName,
+				createdAt: row.created_at,
+			});
+		});
+	}
+
+	const links: ConversationLinkAttachment[] = [];
+	for (const row of (linkRes.data || []) as AttachmentMessageRow[]) {
+		const content = row.content?.trim();
+		if (!content) continue;
+		const extracted = extractUrlsFromText(content);
+		if (extracted.length === 0) continue;
+
+		const senderName = getAttachmentSenderName(row);
+		extracted.forEach((item, index) => {
+			links.push({
+				id: `${row.id}-link-${index}`,
+				messageId: row.id,
+				url: item.url,
+				displayUrl: item.displayUrl,
+				domain: item.domain,
+				snippet: content,
+				senderId: row.sender_id,
+				senderName,
+				createdAt: row.created_at,
+			});
+		});
+	}
+
+	return { media, links };
 }

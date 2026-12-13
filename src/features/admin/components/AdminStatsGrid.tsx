@@ -10,10 +10,11 @@ import {
 	Users,
 	XCircle,
 } from "lucide-react-native";
-import type { ComponentType } from "react";
+import { type ComponentType, memo } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
 import { useResponsiveLayout } from "@/lib/responsive";
+import { useThemeColors } from "@/theme";
 
 import type { AdminStats, AdminUserStatusFilter } from "../types";
 
@@ -63,6 +64,7 @@ function ActionMetricTile({
 	item: ActionMetricItem;
 	disabled: boolean;
 }) {
+	const colors = useThemeColors();
 	const Icon = item.icon;
 	const hasAlert = item.value > 0;
 
@@ -92,7 +94,9 @@ function ActionMetricTile({
 					}`}>
 					<Icon
 						size={14}
-						color={hasAlert ? "#ff2a00" : "#000000"}
+						color={
+							hasAlert ? colors.destructive : colors.foreground
+						}
 						strokeWidth={2.4}
 					/>
 				</View>
@@ -114,7 +118,11 @@ function ActionMetricTile({
 					{!disabled ? (
 						<ArrowUpRight
 							size={12}
-							color={hasAlert ? "#ff2a00" : "#4c4546"}
+							color={
+								hasAlert
+									? colors.destructive
+									: colors.mutedForeground
+							}
 							strokeWidth={2.4}
 						/>
 					) : null}
@@ -124,10 +132,11 @@ function ActionMetricTile({
 	);
 }
 
-export function AdminStatsGrid({
+export const AdminStatsGrid = memo(function AdminStatsGrid({
 	stats,
 	onNavigateSection,
 }: AdminStatsGridProps) {
+	const colors = useThemeColors();
 	const { isDesktopWeb } = useResponsiveLayout();
 	const totalUsers = stats?.totalUsers ?? 0;
 	const totalPosts = stats?.totalPosts ?? 0;
@@ -259,7 +268,7 @@ export function AdminStatsGrid({
 									<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
 										<Users
 											size={13}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.4}
 										/>
 										<Text
@@ -271,7 +280,7 @@ export function AdminStatsGrid({
 									{canNavigate ? (
 										<ArrowUpRight
 											size={12}
-											color="#4c4546"
+											color={colors.mutedForeground}
 											strokeWidth={2.4}
 										/>
 									) : null}
@@ -301,7 +310,7 @@ export function AdminStatsGrid({
 									<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
 										<FileText
 											size={13}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.4}
 										/>
 										<Text
@@ -313,7 +322,7 @@ export function AdminStatsGrid({
 									{canNavigate ? (
 										<ArrowUpRight
 											size={12}
-											color="#4c4546"
+											color={colors.mutedForeground}
 											strokeWidth={2.4}
 										/>
 									) : null}
@@ -332,7 +341,7 @@ export function AdminStatsGrid({
 								<View className="flex-row items-center gap-1.5">
 									<CheckCircle2
 										size={13}
-										color="#008033"
+										color={colors.greenDark}
 										strokeWidth={2.5}
 									/>
 									<Text
@@ -355,7 +364,7 @@ export function AdminStatsGrid({
 								<View className="flex-row items-center gap-1.5">
 									<XCircle
 										size={13}
-										color="#ff2a00"
+										color={colors.destructive}
 										strokeWidth={2.5}
 									/>
 									<Text
@@ -395,7 +404,7 @@ export function AdminStatsGrid({
 										<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
 											<Users
 												size={13}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.4}
 											/>
 											<Text
@@ -407,7 +416,7 @@ export function AdminStatsGrid({
 										{canNavigate ? (
 											<ArrowUpRight
 												size={12}
-												color="#4c4546"
+												color={colors.mutedForeground}
 												strokeWidth={2.4}
 											/>
 										) : null}
@@ -437,7 +446,7 @@ export function AdminStatsGrid({
 										<View className="min-w-0 flex-1 flex-row items-center gap-1.5">
 											<FileText
 												size={13}
-												color="#000000"
+												color={colors.foreground}
 												strokeWidth={2.4}
 											/>
 											<Text
@@ -449,7 +458,7 @@ export function AdminStatsGrid({
 										{canNavigate ? (
 											<ArrowUpRight
 												size={12}
-												color="#4c4546"
+												color={colors.mutedForeground}
 												strokeWidth={2.4}
 											/>
 										) : null}
@@ -471,7 +480,7 @@ export function AdminStatsGrid({
 									<View className="flex-row items-center gap-1.5">
 										<CheckCircle2
 											size={13}
-											color="#008033"
+											color={colors.greenDark}
 											strokeWidth={2.5}
 										/>
 										<Text
@@ -494,7 +503,7 @@ export function AdminStatsGrid({
 									<View className="flex-row items-center gap-1.5">
 										<XCircle
 											size={13}
-											color="#ff2a00"
+											color={colors.destructive}
 											strokeWidth={2.5}
 										/>
 										<Text
@@ -565,4 +574,4 @@ export function AdminStatsGrid({
 			</View>
 		</View>
 	);
-}
+});

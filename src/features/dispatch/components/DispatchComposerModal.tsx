@@ -18,7 +18,7 @@ import {
 	Send,
 	X,
 } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
 	ActivityIndicator,
 	Modal,
@@ -36,16 +36,25 @@ import {
 	ModalSurface,
 } from "@/components/ui";
 import type { GuildId } from "@/features/guilds/types";
-import { createPost, serializePostMediaUrl } from "@/features/posts/api";
+import {
+	createPost,
+	normalizePostMedia,
+	serializePostMediaUrl,
+	updatePost,
+} from "@/features/posts/api";
 import type { Post } from "@/features/posts/types";
 import { formatEventDateTime } from "@/lib/date";
 import { validateUploadFileSize } from "@/lib/media-validation";
+import { useThemeColors } from "@/theme";
 
 export interface DispatchComposerModalProps {
-	visible: boolean;
+	visible?: boolean;
 	open?: boolean;
-	onClose: () => void;
+	onOpenChange?: (open: boolean) => void;
+	onClose?: () => void;
 	onCreated?: (dispatch: Post) => void;
+	onPostUpdated?: (dispatch: Post) => void;
+	editingPost?: Post | null;
 }
 
 const STORAGE_POSTS_KEY = "impulse_posts_cache_v2";
@@ -76,12 +85,17 @@ function formatDatetimeLocal(date: Date): string {
 export function DispatchComposerModal({
 	visible,
 	open,
+	onOpenChange,
 	onClose,
 	onCreated,
+	onPostUpdated,
+	editingPost = null,
 }: DispatchComposerModalProps) {
-	const isOpen = open ?? visible;
+	const isOpen = open ?? visible ?? false;
+	const isEditing = Boolean(editingPost);
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
+	const themeColors = useThemeColors();
 
 	const userRole = profile?.role;
 	const userGuild = profile?.guild ?? null;
@@ -118,8 +132,54 @@ export function DispatchComposerModal({
 
 	const handleClose = () => {
 		resetForm();
-		onClose();
+		onOpenChange?.(false);
+		onClose?.();
 	};
+
+	useEffect(() => {
+		if (!isOpen) return;
+		let cancelled = false;
+		queueMicrotask(() => {
+			if (cancelled) return;
+			if (editingPost) {
+				const parsedEventDate = editingPost.event_date
+					? new Date(editingPost.event_date)
+					: null;
+				const validParsedDate =
+					parsedEventDate && !Number.isNaN(parsedEventDate.getTime())
+						? parsedEventDate
+						: null;
+				setTargetGuild(
+					isHouseMod ? userGuild : (editingPost.guild ?? null),
+				);
+				setTitle(editingPost.title || "");
+				setContent(editingPost.content || "");
+				setEventDate(editingPost.event_date || "");
+				setSelectedDate(validParsedDate);
+				setShowIosPicker(false);
+				setMediaUrls(normalizePostMedia(editingPost));
+				setEventLocation(editingPost.event_location || "");
+				setSendPush(false);
+				setError(null);
+				setIsSubmitting(false);
+				return;
+			}
+			setTargetGuild(isHouseMod ? userGuild : null);
+			setTitle("");
+			setContent("");
+			setEventDate("");
+			setSelectedDate(null);
+			setShowIosPicker(false);
+			setMediaUrls([]);
+			setEventLocation("");
+			setSendPush(true);
+			setError(null);
+			setIsSubmitting(false);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [isOpen, editingPost, isHouseMod, userGuild]);
 
 	const handlePickMedia = async () => {
 		try {
@@ -252,6 +312,54 @@ export function DispatchComposerModal({
 
 			const target = isHouseMod ? userGuild : targetGuild;
 
+			if (isEditing && editingPost) {
+				const updated = await updatePost(editingPost.id, {
+					title: title.trim(),
+					content: content.trim(),
+					visibility: "public",
+					guild: target,
+					event_date: eventDate.trim() || null,
+					event_location: eventLocation.trim() || null,
+					image_url: serializePostMediaUrl(mediaUrls),
+					image_urls: mediaUrls,
+				});
+
+				const updatedDispatch: Post = {
+					...editingPost,
+					...updated,
+					post_type: "dispatch",
+					guild: target,
+					event_date: eventDate.trim() || null,
+					event_location: eventLocation.trim() || null,
+					image_url:
+						updated.image_url || serializePostMediaUrl(mediaUrls),
+					image_urls: updated.image_urls || mediaUrls,
+				};
+
+				try {
+					const raw = await AsyncStorage.getItem(STORAGE_POSTS_KEY);
+					const cached: Post[] = raw ? JSON.parse(raw) : [];
+					const updatedCache = cached.some(
+						(p) => p.id === updatedDispatch.id,
+					)
+						? cached.map((p) =>
+								p.id === updatedDispatch.id
+									? updatedDispatch
+									: p,
+							)
+						: [updatedDispatch, ...cached];
+					await AsyncStorage.setItem(
+						STORAGE_POSTS_KEY,
+						JSON.stringify(updatedCache),
+					);
+				} catch {}
+
+				triggerHaptic();
+				onPostUpdated?.(updatedDispatch);
+				handleClose();
+				return;
+			}
+
 			const created = await createPost(
 				{
 					title: title.trim(),
@@ -321,16 +429,22 @@ export function DispatchComposerModal({
 						onPress={handleClose}
 						disabled={isSubmitting}
 						className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
-						<X size={16} color="#000000" strokeWidth={2.5} />
+						<X
+							size={16}
+							color={themeColors.foreground}
+							strokeWidth={2.5}
+						/>
 					</Pressable>
 
 					<Text className="font-ndot-caps text-base tracking-wider text-foreground uppercase">
-						OFFICIAL DISPATCH
+						{isEditing ? "EDIT DISPATCH" : "OFFICIAL DISPATCH"}
 					</Text>
 
 					<Pressable
 						accessibilityRole="button"
-						accessibilityLabel="Broadcast dispatch"
+						accessibilityLabel={
+							isEditing ? "Save dispatch" : "Broadcast dispatch"
+						}
 						onPress={handleSubmit}
 						disabled={!isValid || isSubmitting}
 						className={`h-9 flex-row items-center gap-1.5 border-2 border-border px-3.5 shadow-neo-xs ${
@@ -339,23 +453,26 @@ export function DispatchComposerModal({
 								: "bg-neo-yellow active:translate-x-px active:translate-y-px"
 						}`}>
 						{isSubmitting ? (
-							<ActivityIndicator size={14} color="#000000" />
+							<ActivityIndicator
+								size={14}
+								color={themeColors.foreground}
+							/>
 						) : (
 							<>
 								<Text
 									className={`font-bold text-2xs tracking-widest uppercase ${
 										!isValid || isSubmitting
 											? "text-muted-foreground"
-											: "text-foreground"
+											: "text-neo-ink"
 									}`}>
-									BROADCAST
+									{isEditing ? "SAVE" : "BROADCAST"}
 								</Text>
 								<Send
 									size={12}
 									color={
 										!isValid || isSubmitting
-											? "#4c4546"
-											: "#000000"
+											? themeColors.mutedForeground
+											: themeColors.inkOnAccent
 									}
 									strokeWidth={2.5}
 								/>
@@ -377,7 +494,7 @@ export function DispatchComposerModal({
 							<View className="flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3">
 								<AlertCircle
 									size={16}
-									color="#FF2A00"
+									color={themeColors.destructive}
 									strokeWidth={2.5}
 								/>
 								<Text className="flex-1 font-mono text-xs text-destructive">
@@ -399,7 +516,7 @@ export function DispatchComposerModal({
 									<View className="flex-row items-center gap-3 bg-neo-yellow/25 p-3.5">
 										<Lock
 											size={16}
-											color="#000000"
+											color={themeColors.foreground}
 											strokeWidth={2.4}
 										/>
 										<View className="flex-1">
@@ -526,60 +643,66 @@ export function DispatchComposerModal({
 								)}
 
 								{/* Push Notification Delivery Toggle */}
-								<View className="flex-row items-center justify-between gap-3 border-t-2 border-border bg-card px-4 py-3">
-									<View className="min-w-0 flex-1 flex-row items-center gap-2.5">
-										<View
-											className={`size-8 shrink-0 items-center justify-center border-2 border-border ${
-												sendPush
-													? "bg-neo-yellow"
-													: "bg-secondary"
-											}`}>
-											{sendPush ? (
-												<Bell
-													size={14}
-													color="#000000"
-													strokeWidth={2.5}
-												/>
-											) : (
-												<BellOff
-													size={14}
-													color="#4c4546"
-													strokeWidth={2.5}
-												/>
-											)}
+								{!isEditing && (
+									<View className="flex-row items-center justify-between gap-3 border-t-2 border-border bg-card px-4 py-3">
+										<View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+											<View
+												className={`size-8 shrink-0 items-center justify-center border-2 border-border ${
+													sendPush
+														? "bg-neo-yellow"
+														: "bg-secondary"
+												}`}>
+												{sendPush ? (
+													<Bell
+														size={14}
+														color={
+															themeColors.inkOnAccent
+														}
+														strokeWidth={2.5}
+													/>
+												) : (
+													<BellOff
+														size={14}
+														color={
+															themeColors.mutedForeground
+														}
+														strokeWidth={2.5}
+													/>
+												)}
+											</View>
+											<View className="min-w-0 flex-1">
+												<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+													SEND PUSH NOTIFICATION
+												</Text>
+												<Text className="mt-0.5 font-mono text-2xs leading-snug text-muted-foreground">
+													{sendPush
+														? (
+																isHouseMod
+																	? userGuild
+																	: targetGuild
+															)
+															? `Pushes alert to ${(isHouseMod ? userGuild : targetGuild)?.replace("_", " ").toUpperCase()} members' devices.`
+															: "Pushes alert to all campus members' devices."
+														: "Posts to the dispatch feed without sending a device push."}
+												</Text>
+											</View>
 										</View>
-										<View className="min-w-0 flex-1">
-											<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-												SEND PUSH NOTIFICATION
-											</Text>
-											<Text className="mt-0.5 font-mono text-2xs leading-snug text-muted-foreground">
-												{sendPush
-													? (
-															isHouseMod
-																? userGuild
-																: targetGuild
-														)
-														? `Pushes alert to ${(isHouseMod ? userGuild : targetGuild)?.replace("_", " ").toUpperCase()} members' devices.`
-														: "Pushes alert to all campus members' devices."
-													: "Posts to the dispatch feed without sending a device push."}
-											</Text>
-										</View>
+										<Switch
+											value={sendPush}
+											disabled={isSubmitting}
+											trackColor={{
+												false: themeColors.switchTrackOff,
+												true: themeColors.yellow,
+											}}
+											thumbColor={themeColors.switchThumb}
+											accessibilityLabel="Send push notification"
+											onValueChange={(nextValue) => {
+												triggerHaptic();
+												setSendPush(nextValue);
+											}}
+										/>
 									</View>
-									<Switch
-										value={sendPush}
-										disabled={isSubmitting}
-										trackColor={{
-											false: "#d4d4d8",
-											true: "#ffe600",
-										}}
-										thumbColor="#000000"
-										accessibilityLabel="Send push notification"
-										onValueChange={(nextValue) => {
-											triggerHaptic();
-											setSendPush(nextValue);
-										}}
-									/>
-								</View>
+								)}
 							</View>
 						</View>
 
@@ -601,7 +724,9 @@ export function DispatchComposerModal({
 									maxLength={120}
 									editable={!isSubmitting}
 									placeholder="OFFICIAL DISPATCH HEADLINE..."
-									placeholderTextColor="#888888"
+									placeholderTextColor={
+										themeColors.placeholder
+									}
 									className="bg-card px-4 py-3 font-display text-xl text-foreground uppercase"
 								/>
 
@@ -647,7 +772,9 @@ export function DispatchComposerModal({
 													className="absolute -top-1.5 -right-1.5 border border-border bg-destructive p-0.5">
 													<X
 														size={10}
-														color="#FFFFFF"
+														color={
+															themeColors.destructiveForeground
+														}
 														strokeWidth={2.5}
 													/>
 												</Pressable>
@@ -666,7 +793,7 @@ export function DispatchComposerModal({
 									<View className="flex-row items-center gap-2">
 										<ImageIcon
 											size={15}
-											color="#000000"
+											color={themeColors.foreground}
 											strokeWidth={2.4}
 										/>
 										<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
@@ -699,7 +826,7 @@ export function DispatchComposerModal({
 										<View className="mb-1.5 flex-row items-center gap-1.5">
 											<Calendar
 												size={13}
-												color="#000000"
+												color={themeColors.foreground}
 												strokeWidth={2.4}
 											/>
 											<Text className="font-bold text-2xs tracking-wider text-foreground/80 uppercase">
@@ -729,10 +856,14 @@ export function DispatchComposerModal({
 														fontFamily: "monospace",
 														fontSize: "12px",
 														fontWeight: "bold",
-														border: "1px solid #000000",
+														border: `1px solid ${themeColors.border}`,
 														backgroundColor:
-															"#FAF9F5",
-														color: "#000000",
+															themeColors.surface,
+														color: themeColors.foreground,
+														colorScheme:
+															themeColors.isDark
+																? "dark"
+																: "light",
 														borderRadius: 0,
 														outline: "none",
 														boxSizing: "border-box",
@@ -892,7 +1023,7 @@ export function DispatchComposerModal({
 										<View className="mb-1.5 flex-row items-center gap-1.5">
 											<MapPin
 												size={13}
-												color="#000000"
+												color={themeColors.foreground}
 												strokeWidth={2.4}
 											/>
 											<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
@@ -905,7 +1036,9 @@ export function DispatchComposerModal({
 											maxLength={100}
 											editable={!isSubmitting}
 											placeholder="e.g. MAIN AUDITORIUM / STAGE 01"
-											placeholderTextColor="#888888"
+											placeholderTextColor={
+												themeColors.placeholder
+											}
 											className="border-2 border-border bg-surface px-3 py-2.5 font-mono text-xs text-foreground"
 										/>
 									</View>

@@ -10,7 +10,6 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import {
 	AlertCircle,
 	CheckCircle2,
@@ -39,6 +38,7 @@ import { NeoButton } from "@/components/ui";
 import { formatEventDateTime } from "@/lib/date";
 import { LAYOUT_WIDTHS } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
+import { ThemedStatusBar } from "@/theme";
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -174,7 +174,7 @@ export default function VerificationRejectedScreen() {
 
 	return (
 		<View className="flex-1 bg-background">
-			<StatusBar style="dark" />
+			<ThemedStatusBar />
 			<ScrollView
 				contentContainerStyle={{
 					flexGrow: 1,
