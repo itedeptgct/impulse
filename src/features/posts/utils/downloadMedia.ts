@@ -1,7 +1,6 @@
 import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
 import * as MediaLibrary from "expo-media-library";
-import { Platform } from "react-native";
 
 const IMPULSE_ALBUM_NAME = "Impulse";
 
@@ -39,40 +38,6 @@ export async function downloadMedia(
 	const filename = customFilename || getFilename(url);
 
 	try {
-		if (Platform.OS === "web") {
-			try {
-				const response = await fetch(url);
-				if (!response.ok) {
-					throw new Error(`HTTP error ${response.status}`);
-				}
-				const blob = await response.blob();
-				const blobUrl = window.URL.createObjectURL(blob);
-				const link = document.createElement("a");
-				link.href = blobUrl;
-				link.download = filename;
-				document.body.appendChild(link);
-				link.click();
-				document.body.removeChild(link);
-				window.URL.revokeObjectURL(blobUrl);
-				return { success: true };
-			} catch {
-				if (typeof window !== "undefined") {
-					const link = document.createElement("a");
-					link.href = url;
-					link.target = "_blank";
-					link.download = filename;
-					document.body.appendChild(link);
-					link.click();
-					document.body.removeChild(link);
-					return { success: true };
-				}
-				return {
-					success: false,
-					error: "Failed to download asset on web",
-				};
-			}
-		}
-
 		// Native (iOS / Android): save directly into Pictures/Impulse (Android) or Impulse album (iOS)
 		const permission = await MediaLibrary.requestPermissionsAsync(false, [
 			"photo",
