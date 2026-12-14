@@ -35,7 +35,9 @@ const triggerHaptic = () => {
 };
 
 export default function GuildsScreen() {
-	const { isDesktopWeb, showDesktopNav } = useResponsiveLayout();
+	const { isDesktopWeb, isWideViewport, showDesktopNav } =
+		useResponsiveLayout();
+	const fullBleed = !isWideViewport;
 	const insets = useSafeAreaInsets();
 	const scrollRef = useRef<ScrollView>(null);
 
@@ -295,8 +297,8 @@ export default function GuildsScreen() {
 				ref={scrollRef}
 				className="flex-1"
 				contentContainerStyle={{
-					paddingTop: showDesktopNav ? 20 : 12,
-					paddingHorizontal: showDesktopNav ? 24 : 16,
+					paddingTop: isWideViewport ? 20 : 0,
+					paddingHorizontal: isWideViewport ? 24 : 0,
 					paddingBottom: showDesktopNav
 						? 40
 						: Math.max(insets.bottom, 10) + 96,
@@ -309,6 +311,7 @@ export default function GuildsScreen() {
 							isRetake={Boolean(currentGuildInfo)}
 							currentGuild={currentGuildInfo}
 							isSubmitting={isSubmitting}
+							fullBleed={fullBleed}
 							onCancel={() => {
 								setPhase("overview");
 								scrollToTop();
@@ -324,6 +327,7 @@ export default function GuildsScreen() {
 							guild={revealedGuildInfo}
 							result={lastResult}
 							previousGuildId={previousGuildId}
+							fullBleed={fullBleed}
 							onViewHouse={() => {
 								triggerHaptic();
 								setPhase("overview");
@@ -344,6 +348,7 @@ export default function GuildsScreen() {
 							verificationIdLabel={verificationIdLabel}
 							isDesktopWeb={isDesktopWeb}
 							showDesktopNav={showDesktopNav}
+							fullBleed={fullBleed}
 							isLeaving={isLeaving}
 							onOpenFeed={() =>
 								handleOpenFeed(currentGuildInfo.id)
@@ -357,6 +362,7 @@ export default function GuildsScreen() {
 							isPending={isPending}
 							verificationIdLabel={verificationIdLabel}
 							showDesktopNav={showDesktopNav}
+							fullBleed={fullBleed}
 							onStartQuiz={handleStartQuiz}
 						/>
 					)}

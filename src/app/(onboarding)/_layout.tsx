@@ -4,7 +4,10 @@ import { resolveVerificationAccess } from "@auth/utils/verification-gate";
 import { Redirect, Stack } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
 
+import { useThemeColors } from "@/theme";
+
 export default function OnboardingLayout() {
+	const colors = useThemeColors();
 	const session = useAuthStore((state) => state.session);
 	const isLoading = useAuthStore((state) => state.isLoading);
 	const loadedUserId = useAuthStore((state) => state.loadedUserId);
@@ -23,8 +26,10 @@ export default function OnboardingLayout() {
 
 	if (accessState === "loading") {
 		return (
-			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator color="#000000" />
+			<View
+				style={{ flex: 1, backgroundColor: colors.background }}
+				className="flex-1 items-center justify-center bg-background">
+				<ActivityIndicator color={colors.foreground} />
 			</View>
 		);
 	}
@@ -45,5 +50,12 @@ export default function OnboardingLayout() {
 		return <Redirect href="/(auth)/verification-rejected" />;
 	}
 
-	return <Stack screenOptions={{ headerShown: false }} />;
+	return (
+		<Stack
+			screenOptions={{
+				headerShown: false,
+				contentStyle: { backgroundColor: colors.background },
+			}}
+		/>
+	);
 }

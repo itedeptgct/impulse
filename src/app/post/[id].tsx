@@ -8,29 +8,19 @@ import {
 	ArrowLeft,
 	ArrowUp,
 	Bookmark,
-	CornerDownRight,
 	FileQuestion,
 	Flag,
 	Lock,
 	MessageSquare,
 	MoreHorizontal,
 	PenSquare,
-	Pencil,
-	Send,
 	Share2,
 	Shield,
 	ShieldAlert,
 	Trash2,
-	X,
 } from "lucide-react-native";
-import {
-	Fragment,
-	useCallback,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import type { MarkdownEditorHandle } from "panelui-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Keyboard,
@@ -39,7 +29,6 @@ import {
 	RefreshControl,
 	type ScrollView,
 	Text,
-	TextInput,
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -78,7 +67,8 @@ import {
 	votePost,
 } from "@/features/posts/api";
 import { useBookmarksStore } from "@/features/posts/bookmarks";
-import { MentionAutocomplete } from "@/features/posts/components/MentionAutocomplete";
+import { CommentComposer } from "@/features/posts/components/CommentComposer";
+import { CommentItem } from "@/features/posts/components/CommentItem";
 import { PostComposerModal } from "@/features/posts/components/PostComposerModal";
 import { PostMediaCarousel } from "@/features/posts/components/PostMediaCarousel";
 import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLightboxModal";
@@ -91,12 +81,8 @@ import type { Comment, Post } from "@/features/posts/types";
 import {
 	buildCommentTree,
 	type CommentSort,
-	type CommentTreeNode,
-	countSubtreeReplies,
-	MAX_VISUAL_DEPTH,
 	sortCommentTree,
 } from "@/features/posts/utils/comment-tree";
-import { parseMentionSegments } from "@/features/posts/utils/mentions";
 import { formatHashtag } from "@/features/posts/utils/search-filter";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
@@ -146,6 +132,7 @@ export default function PostDetailScreen() {
 		: params.commentId;
 	const scrollViewRef = useRef<ScrollView>(null);
 	const targetCommentRef = useRef<View>(null);
+	const composerEditorRef = useRef<MarkdownEditorHandle | null>(null);
 	const hasScrolledToTargetRef = useRef<string | null>(null);
 
 	const user = useAuthStore((state) => state.user);
@@ -166,9 +153,6 @@ export default function PostDetailScreen() {
 	const [accessStatus, setAccessStatus] =
 		useState<PostAccessStatus>("accessible");
 	const [replyText, setReplyText] = useState("");
-	const [replyCursor, setReplyCursor] = useState<number | undefined>(
-		undefined,
-	);
 	const [isSubmittingReply, setIsSubmittingReply] = useState(false);
 	const [replyingTo, setReplyingTo] = useState<{
 		id: string;
@@ -224,7 +208,7 @@ export default function PostDetailScreen() {
 	);
 	const highlightedCommentId =
 		hasTargetComment && expiredHighlightId !== targetCommentId
-			? targetCommentId
+			? (targetCommentId ?? null)
 			: null;
 
 	useEffect(() => {
@@ -262,6 +246,33 @@ export default function PostDetailScreen() {
 			...prev,
 			[commentId]: !prev[commentId],
 		}));
+	}, []);
+
+	const handleTargetCommentLayout = useCallback((commentId: string) => {
+		if (hasScrolledToTargetRef.current === commentId) {
+			return;
+		}
+		hasScrolledToTargetRef.current = commentId;
+		requestAnimationFrame(() => {
+			try {
+				const targetNode = targetCommentRef.current;
+				const scrollNode = scrollViewRef.current;
+				if (targetNode && scrollNode) {
+					targetNode.measureLayout(
+						scrollNode as unknown as number,
+						(_x, y) => {
+							scrollViewRef.current?.scrollTo({
+								y: Math.max(0, y - 96),
+								animated: true,
+							});
+						},
+						() => {},
+					);
+				}
+			} catch {
+				// Ignore layout measurement errors on unsupported platforms
+			}
+		});
 	}, []);
 
 	const handleGoBack = () => {
@@ -458,6 +469,7 @@ export default function PostDetailScreen() {
 			);
 			setReplyText("");
 			setReplyingTo(null);
+			composerEditorRef.current?.setMode("write");
 			setTimeout(() => {
 				scrollViewRef.current?.scrollToEnd({ animated: true });
 			}, 100);
@@ -466,24 +478,6 @@ export default function PostDetailScreen() {
 			toast.error(e.message || "Failed to send comment.");
 		} finally {
 			setIsSubmittingReply(false);
-		}
-	};
-
-	/**
-	 * web: Enter submits, Shift+Enter inserts a newline (native uses
-	 * submitBehavior="submit" for the same behaviour).
-	 */
-	const handleReplyKeyPress = (e: {
-		nativeEvent: { key: string; shiftKey?: boolean };
-		preventDefault?: () => void;
-	}) => {
-		if (
-			Platform.OS === "web" &&
-			e.nativeEvent.key === "Enter" &&
-			!e.nativeEvent.shiftKey
-		) {
-			e.preventDefault?.();
-			void handleSendReply();
 		}
 	};
 
@@ -808,6 +802,8 @@ export default function PostDetailScreen() {
 
 	const guildId = post?.guild || post?.author?.guild;
 	const guildMeta = guildId ? GUILD_META[guildId] : undefined;
+	const houseMentionGuild =
+		post?.visibility === "house" ? guildId || null : null;
 
 	return (
 		<KeyboardAvoidingContainer
@@ -1205,7 +1201,7 @@ export default function PostDetailScreen() {
 						</View>
 
 						{/* Responses Stream Header */}
-						<View className="flex-row items-center justify-between border-y-2 border-border bg-card px-4 py-2.5">
+						<View className="flex-row items-center justify-between border-y-2 border-border bg-card px-4 py-3.5">
 							<Text className="font-ndot-caps text-xs tracking-wider text-foreground uppercase">
 								RESPONSES ({comments.length})
 							</Text>
@@ -1224,7 +1220,7 @@ export default function PostDetailScreen() {
 													triggerHaptic();
 													setCommentSort(sortKey);
 												}}
-												className={`px-2.5 py-1 ${
+												className={`px-3 py-1.5 ${
 													idx < 2
 														? "border-r-2 border-border"
 														: ""
@@ -1234,7 +1230,7 @@ export default function PostDetailScreen() {
 														: "bg-surface active:bg-secondary"
 												}`}>
 												<Text
-													className={`font-bold text-3xs tracking-widest uppercase ${
+													className={`font-bold text-2xs tracking-widest uppercase ${
 														active
 															? "text-primary-foreground"
 															: "text-foreground"
@@ -1250,718 +1246,94 @@ export default function PostDetailScreen() {
 
 						{/* Comments Tree */}
 						{comments.length === 0 ? (
-							<View className="mx-4 my-8 items-center justify-center border-2 border-dashed border-border/30 bg-card p-6">
-								<MessageSquare
-									size={24}
-									color="#000000"
-									strokeWidth={1.8}
-								/>
-								<Text className="mt-3 text-center font-display text-sm tracking-tight text-foreground uppercase">
-									NO RESPONSES RECORDED
-								</Text>
-								<Text className="mt-1 text-center font-mono text-xs text-muted-foreground">
-									Be the first user to respond to this post.
-								</Text>
+							<View className="px-4 py-8">
+								<View className="items-center justify-center border-2 border-dashed border-border/35 bg-card px-6 py-8">
+									<MessageSquare
+										size={24}
+										color={colors.foreground}
+										strokeWidth={1.8}
+									/>
+									<Text className="mt-3 text-center font-display text-sm tracking-tight text-foreground uppercase">
+										NO RESPONSES RECORDED
+									</Text>
+									<Text className="mt-1 text-center font-mono text-xs text-muted-foreground">
+										Be the first user to respond to this
+										post.
+									</Text>
+								</View>
 							</View>
 						) : (
-							<View className="divide-y divide-border/20">
-								{commentTree.map((rootNode) => {
-									const renderBranch = (
-										node: CommentTreeNode,
-									): React.ReactNode => {
-										const { comment, replies, depth } =
-											node;
-										const isCollapsed = Boolean(
-											collapsedIds[comment.id],
-										);
-										const hiddenReplyCount =
-											countSubtreeReplies(node);
-										const isDeleted = Boolean(
-											comment.is_deleted,
-										);
-										const isAuthor = Boolean(
-											userId &&
-											userId === comment.author_id,
-										);
-										const isEditing =
-											editingCommentId === comment.id;
-
-										const cDisplayName = isDeleted
-											? "[deleted]"
-											: comment.author?.display_name ||
-												comment.author?.username ||
-												"Member";
-										const cInitials = cDisplayName
-											.slice(0, 2)
-											.toUpperCase();
-										const canIndentChildren =
-											depth < MAX_VISUAL_DEPTH;
-										const isTargetComment =
-											targetCommentId === comment.id;
-										const isHighlighted =
-											highlightedCommentId === comment.id;
-
-										return (
-											<View
-												key={comment.id}
-												ref={
-													isTargetComment
-														? targetCommentRef
-														: undefined
-												}
-												onLayout={
-													isTargetComment
-														? () => {
-																if (
-																	hasScrolledToTargetRef.current ===
-																	comment.id
-																) {
-																	return;
-																}
-																hasScrolledToTargetRef.current =
-																	comment.id;
-																requestAnimationFrame(
-																	() => {
-																		try {
-																			const targetNode =
-																				targetCommentRef.current;
-																			const scrollNode =
-																				scrollViewRef.current;
-																			if (
-																				targetNode &&
-																				scrollNode
-																			) {
-																				targetNode.measureLayout(
-																					scrollNode as unknown as number,
-																					(
-																						_x,
-																						y,
-																					) => {
-																						scrollViewRef.current?.scrollTo(
-																							{
-																								y: Math.max(
-																									0,
-																									y -
-																										96,
-																								),
-																								animated: true,
-																							},
-																						);
-																					},
-																					() => {},
-																				);
-																			}
-																		} catch {
-																			// Ignore layout measurement errors on unsupported platforms
-																		}
-																	},
-																);
-															}
-														: undefined
-												}
-												className={`${
-													depth === 0
-														? "px-4 py-3.5"
-														: "pt-3 pl-3"
-												} ${
-													isHighlighted
-														? "border-l-4 border-neo-green-dark bg-neo-green/20"
-														: ""
-												}`}>
-												{/* Comment Header */}
-												<View className="flex-row items-center justify-between gap-2">
-													<View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-2">
-														{isDeleted ? (
-															<Text className="italic font-semibold text-xs text-muted-foreground">
-																[deleted]
-															</Text>
-														) : (
-															<Pressable
-																onPress={() => {
-																	if (
-																		comment
-																			.author
-																			?.username
-																	) {
-																		triggerHaptic();
-																		const isOwnCommenter =
-																			(Boolean(
-																				user?.id,
-																			) &&
-																				comment.author_id ===
-																					user?.id) ||
-																			(Boolean(
-																				profile?.username,
-																			) &&
-																				comment.author.username.toLowerCase() ===
-																					profile?.username?.toLowerCase());
-																		if (
-																			isOwnCommenter
-																		) {
-																			router.push(
-																				"/(tabs)/profile",
-																			);
-																		} else {
-																			router.push(
-																				`/u/${comment.author.username}` as any,
-																			);
-																		}
-																	}
-																}}
-																className="min-w-0 shrink flex-row items-center gap-2 active:opacity-75">
-																<View className="size-6 items-center justify-center overflow-hidden border border-border bg-secondary">
-																	{comment.author?.avatar_url?.startsWith(
-																		"http",
-																	) ? (
-																		<ExpoImage
-																			source={{
-																				uri: comment
-																					.author
-																					.avatar_url,
-																			}}
-																			style={{
-																				width: "100%",
-																				height: "100%",
-																			}}
-																			contentFit="cover"
-																		/>
-																	) : (
-																		<Text className="font-bold text-2xs text-foreground">
-																			{
-																				cInitials
-																			}
-																		</Text>
-																	)}
-																</View>
-																<Text
-																	numberOfLines={
-																		1
-																	}
-																	className="shrink font-bold text-xs text-foreground uppercase">
-																	@
-																	{comment
-																		.author
-																		?.username ||
-																		cDisplayName}
-																</Text>
-															</Pressable>
-														)}
-
-														{!isDeleted &&
-															(comment.author
-																?.role ||
-																comment.author
-																	?.account_type) && (
-																<UserRoleBadge
-																	role={
-																		comment
-																			.author
-																			?.role
-																	}
-																	accountType={
-																		comment
-																			.author
-																			?.account_type
-																	}
-																	size="sm"
-																/>
-															)}
-
-														{!isDeleted &&
-															comment.author
-																?.guild && (
-																<GuildBadge
-																	guildId={
-																		comment
-																			.author
-																			.guild
-																	}
-																	size="sm"
-																/>
-															)}
-													</View>
-
-													<View className="flex-row items-center gap-2">
-														<View className="flex-row items-center gap-1">
-															<Text className="font-mono text-3xs text-muted-foreground">
-																{formatRelativeTime(
-																	comment.created_at,
-																)}
-															</Text>
-															{!isDeleted &&
-																comment.updated_at &&
-																comment.updated_at !==
-																	comment.created_at && (
-																	<Text className="font-mono text-3xs text-muted-foreground">
-																		(edited)
-																	</Text>
-																)}
-														</View>
-														{replies.length > 0 && (
-															<Pressable
-																onPress={() =>
-																	toggleCollapse(
-																		comment.id,
-																	)
-																}
-																hitSlop={6}
-																className="border border-border bg-secondary px-1.5 py-0.5 active:opacity-75">
-																<Text className="font-bold text-3xs text-foreground">
-																	{isCollapsed
-																		? `+${hiddenReplyCount}`
-																		: "−"}
-																</Text>
-															</Pressable>
-														)}
-													</View>
-												</View>
-
-												{isCollapsed ? (
-													<Pressable
-														onPress={() =>
-															toggleCollapse(
-																comment.id,
-															)
-														}
-														className="mt-1.5 self-start border border-border/40 bg-secondary/60 px-2 py-0.5 active:opacity-75">
-														<Text className="font-mono text-3xs text-muted-foreground">
-															Thread collapsed (
-															{hiddenReplyCount}{" "}
-															{hiddenReplyCount ===
-															1
-																? "reply"
-																: "replies"}
-															) — tap to expand
-														</Text>
-													</Pressable>
-												) : isDeleted ? (
-													<Text className="mt-1.5 italic font-mono text-xs text-muted-foreground select-text">
-														[deleted]
-													</Text>
-												) : (
-													<>
-														{depth >
-															MAX_VISUAL_DEPTH &&
-															comment.reply_to_username && (
-																<View className="mt-1 flex-row items-center gap-1">
-																	<CornerDownRight
-																		size={
-																			11
-																		}
-																		color={
-																			colors.foreground
-																		}
-																	/>
-																	<Text className="font-bold text-2xs text-foreground">
-																		@
-																		{
-																			comment.reply_to_username
-																		}
-																	</Text>
-																</View>
-															)}
-
-														{isEditing ? (
-															<View className="mt-2 border-2 border-border bg-card p-2.5 shadow-neo-sm">
-																<TextInput
-																	value={
-																		editingCommentContent
-																	}
-																	onChangeText={
-																		setEditingCommentContent
-																	}
-																	multiline
-																	autoFocus
-																	maxLength={
-																		2000
-																	}
-																	placeholder="Edit your comment..."
-																	placeholderTextColor={
-																		colors.placeholder
-																	}
-																	className="min-h-16 font-mono text-xs text-foreground"
-																	textAlignVertical="top"
-																/>
-																<View className="mt-2 flex-row items-center justify-end gap-2">
-																	<Pressable
-																		disabled={
-																			isSavingCommentEdit
-																		}
-																		onPress={() => {
-																			triggerHaptic();
-																			setEditingCommentId(
-																				null,
-																			);
-																			setEditingCommentContent(
-																				"",
-																			);
-																		}}
-																		className="border border-border bg-secondary px-2.5 py-1 active:opacity-75">
-																		<Text className="font-bold text-xs text-foreground uppercase">
-																			Cancel
-																		</Text>
-																	</Pressable>
-																	<Pressable
-																		disabled={
-																			isSavingCommentEdit ||
-																			!editingCommentContent.trim()
-																		}
-																		onPress={
-																			handleSaveCommentEdit
-																		}
-																		className={`border border-border bg-primary px-3 py-1 active:opacity-75 ${
-																			!editingCommentContent.trim() ||
-																			isSavingCommentEdit
-																				? "opacity-50"
-																				: ""
-																		}`}>
-																		{isSavingCommentEdit ? (
-																			<ActivityIndicator
-																				size="small"
-																				color={
-																					colors.primaryForeground
-																				}
-																			/>
-																		) : (
-																			<Text className="font-bold text-xs text-primary-foreground uppercase">
-																				Save
-																			</Text>
-																		)}
-																	</Pressable>
-																</View>
-															</View>
-														) : (
-															<>
-																<Text className="mt-1.5 font-mono text-xs leading-relaxed text-foreground select-text">
-																	{parseMentionSegments(
-																		comment.content,
-																	).map(
-																		(
-																			segment,
-																			index,
-																		) => {
-																			if (
-																				segment.type ===
-																				"mention"
-																			) {
-																				return (
-																					<Text
-																						key={`${index}-${segment.username}`}
-																						accessibilityRole="link"
-																						onPress={(
-																							e,
-																						) => {
-																							e.stopPropagation();
-																							router.push(
-																								`/u/${segment.username}` as never,
-																							);
-																						}}
-																						className="font-bold text-accent underline">
-																						{
-																							segment.value
-																						}
-																					</Text>
-																				);
-																			}
-																			return (
-																				<Fragment
-																					key={
-																						index
-																					}>
-																					{
-																						segment.value
-																					}
-																				</Fragment>
-																			);
-																		},
-																	)}
-																</Text>
-
-																<View className="mt-2 flex-row items-center gap-2">
-																	<Pressable
-																		onPress={() => {
-																			triggerHaptic();
-																			setReplyingTo(
-																				{
-																					id: comment.id,
-																					username:
-																						comment
-																							.author
-																							?.username ||
-																						"member",
-																				},
-																			);
-																		}}
-																		className="flex-row items-center gap-1 border border-border bg-secondary px-2 py-0.5 active:opacity-70">
-																		<CornerDownRight
-																			size={
-																				10
-																			}
-																			color={
-																				colors.foreground
-																			}
-																		/>
-																		<Text className="font-bold text-3xs text-foreground uppercase">
-																			REPLY
-																		</Text>
-																	</Pressable>
-
-																	{isAuthor && (
-																		<>
-																			<Pressable
-																				onPress={() => {
-																					triggerHaptic();
-																					setEditingCommentId(
-																						comment.id,
-																					);
-																					setEditingCommentContent(
-																						comment.content,
-																					);
-																				}}
-																				className="flex-row items-center gap-1 border border-border bg-secondary px-2 py-0.5 active:opacity-70">
-																				<Pencil
-																					size={
-																						10
-																					}
-																					color={
-																						colors.foreground
-																					}
-																				/>
-																				<Text className="font-bold text-3xs text-foreground uppercase">
-																					EDIT
-																				</Text>
-																			</Pressable>
-
-																			<Pressable
-																				onPress={() => {
-																					triggerHaptic();
-																					setCommentToDelete(
-																						comment,
-																					);
-																				}}
-																				className="flex-row items-center gap-1 border border-destructive/40 bg-destructive/10 px-2 py-0.5 active:opacity-70">
-																				<Trash2
-																					size={
-																						10
-																					}
-																					color="#DC2626"
-																				/>
-																				<Text className="font-bold text-3xs text-destructive uppercase">
-																					DELETE
-																				</Text>
-																			</Pressable>
-																		</>
-																	)}
-
-																	{user &&
-																		!isAuthor && (
-																			<Pressable
-																				accessibilityRole="button"
-																				accessibilityLabel="Report comment"
-																				onPress={() => {
-																					triggerHaptic();
-																					setCommentToReport(
-																						comment,
-																					);
-																				}}
-																				className="flex-row items-center gap-1 border border-border bg-secondary px-2 py-0.5 active:opacity-70">
-																				<Flag
-																					size={
-																						10
-																					}
-																					color="#ff2a00"
-																					strokeWidth={
-																						2.4
-																					}
-																				/>
-																				<Text className="font-bold text-3xs text-foreground uppercase">
-																					REPORT
-																				</Text>
-																			</Pressable>
-																		)}
-																</View>
-															</>
-														)}
-													</>
-												)}
-
-												{/* Nested Guide Tree */}
-												{replies.length > 0 &&
-													!isCollapsed && (
-														<View
-															className={`mt-1 flex-row ${
-																canIndentChildren
-																	? "ml-2"
-																	: ""
-															}`}>
-															<Pressable
-																accessibilityLabel="Collapse thread branch"
-																onPress={() =>
-																	toggleCollapse(
-																		comment.id,
-																	)
-																}
-																hitSlop={6}
-																className="w-3 items-center pt-2 active:opacity-60">
-																<View className="w-0.5 flex-1 bg-border/30" />
-															</Pressable>
-															<View className="min-w-0 flex-1">
-																{replies.map(
-																	(
-																		childNode,
-																	) =>
-																		renderBranch(
-																			childNode,
-																		),
-																)}
-															</View>
-														</View>
-													)}
-											</View>
-										);
-									};
-
-									return renderBranch(rootNode);
-								})}
+							<View>
+								{commentTree.map((rootNode) => (
+									<CommentItem
+										key={rootNode.comment.id}
+										node={rootNode}
+										postAuthorId={post.author_id}
+										currentUserId={userId}
+										currentUsername={profile?.username}
+										isSignedIn={Boolean(user)}
+										collapsedIds={collapsedIds}
+										onToggleCollapse={toggleCollapse}
+										editingCommentId={editingCommentId}
+										editingCommentContent={
+											editingCommentContent
+										}
+										isSavingCommentEdit={
+											isSavingCommentEdit
+										}
+										onChangeEditingContent={
+											setEditingCommentContent
+										}
+										onStartEdit={(targetComment) => {
+											setEditingCommentId(
+												targetComment.id,
+											);
+											setEditingCommentContent(
+												targetComment.content,
+											);
+										}}
+										onCancelEdit={() => {
+											setEditingCommentId(null);
+											setEditingCommentContent("");
+										}}
+										onSaveEdit={() =>
+											void handleSaveCommentEdit()
+										}
+										onReply={(target) => {
+											setReplyingTo(target);
+											composerEditorRef.current?.focus();
+										}}
+										onRequestDelete={setCommentToDelete}
+										onRequestReport={setCommentToReport}
+										targetCommentId={targetCommentId}
+										highlightedCommentId={
+											highlightedCommentId
+										}
+										targetCommentRef={targetCommentRef}
+										onTargetCommentLayout={
+											handleTargetCommentLayout
+										}
+										mentionGuild={houseMentionGuild}
+									/>
+								))}
 							</View>
 						)}
 					</KeyboardAwareScrollView>
 
-					{/* Fixed Sticky Reply Input Bar */}
-					<View
-						style={{
-							paddingBottom: isKeyboardVisible
-								? 10
-								: insets.bottom + 10,
-						}}
-						className="border-t-2 border-border bg-surface px-3 pt-2.5">
-						{replyingTo && (
-							<View className="mb-2 flex-row items-center justify-between border-2 border-border bg-card px-2.5 py-1.5">
-								<View className="flex-row items-center gap-1.5">
-									<CornerDownRight
-										size={12}
-										color={colors.foreground}
-									/>
-									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
-										Replying to @{replyingTo.username}
-									</Text>
-								</View>
-								<Pressable
-									accessibilityRole="button"
-									accessibilityLabel="Cancel reply"
-									onPress={() => {
-										triggerHaptic();
-										setReplyingTo(null);
-									}}
-									hitSlop={8}
-									className="p-0.5">
-									<X
-										size={13}
-										color={colors.foreground}
-										strokeWidth={2.5}
-									/>
-								</Pressable>
-							</View>
-						)}
-
-						<MentionAutocomplete
-							text={replyText}
-							cursorIndex={replyCursor}
-							onSelectText={(next) => {
-								setReplyText(next);
-								setReplyCursor(undefined);
-							}}
-							className="mb-2"
-						/>
-
-						<View className="flex-row items-end gap-2">
-							<TextInput
-								value={replyText}
-								onChangeText={(next) => {
-									setReplyCursor((prev) =>
-										prev !== undefined
-											? Math.max(
-													0,
-													prev +
-														(next.length -
-															replyText.length),
-												)
-											: undefined,
-									);
-									setReplyText(next);
-								}}
-								onSelectionChange={(e) => {
-									const pos = e.nativeEvent.selection.end;
-									setReplyCursor(
-										pos < replyText.length
-											? pos
-											: undefined,
-									);
-								}}
-								placeholder={
-									user
-										? "Write a response... (@ to mention)"
-										: "Sign in to write a response..."
-								}
-								placeholderTextColor={colors.placeholder}
-								multiline
-								numberOfLines={1}
-								submitBehavior="submit"
-								blurOnSubmit={false}
-								onSubmitEditing={handleSendReply}
-								onKeyPress={handleReplyKeyPress}
-								editable={Boolean(user)}
-								style={
-									Platform.OS === "web"
-										? ({
-												minHeight: 40,
-												maxHeight: 96,
-												lineHeight: 18,
-												paddingTop: 9,
-												paddingBottom: 9,
-												resize: "none",
-												outlineStyle: "none",
-												fieldSizing: "content",
-											} as any)
-										: { minHeight: 40 }
-								}
-								className="max-h-24 flex-1 border-2 border-border bg-card px-3 py-2 font-sans text-xs leading-4.5 text-foreground"
-							/>
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Send response"
-								disabled={
-									isSubmittingReply ||
-									!replyText.trim() ||
-									!user
-								}
-								onPress={handleSendReply}
-								className={`size-10 shrink-0 cursor-pointer items-center justify-center border-2 border-border shadow-neo-xs active:translate-x-px active:translate-y-px ${
-									isSubmittingReply ||
-									!replyText.trim() ||
-									!user
-										? "bg-secondary opacity-50"
-										: "bg-neo-green"
-								}`}>
-								{isSubmittingReply ? (
-									<ActivityIndicator
-										size="small"
-										color={colors.foreground}
-									/>
-								) : (
-									<Send
-										size={15}
-										color={
-											!replyText.trim() || !user
-												? colors.foreground
-												: colors.inkOnAccent
-										}
-										strokeWidth={2.5}
-									/>
-								)}
-							</Pressable>
-						</View>
-					</View>
+					{/* Fixed Sticky Reply Composer */}
+					<CommentComposer
+						value={replyText}
+						onChangeText={setReplyText}
+						onSubmit={() => void handleSendReply()}
+						isSubmitting={isSubmittingReply}
+						isSignedIn={Boolean(user)}
+						replyingTo={replyingTo}
+						onCancelReply={() => setReplyingTo(null)}
+						bottomInset={insets.bottom}
+						isKeyboardVisible={isKeyboardVisible}
+						editorRef={composerEditorRef}
+						mentionGuild={houseMentionGuild}
+					/>
 				</View>
 			) : error ? (
 				<View

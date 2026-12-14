@@ -3,6 +3,7 @@ import { Tour } from "panelui-native";
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import Animated, {
+	type SharedValue,
 	useAnimatedStyle,
 	useSharedValue,
 	withSpring,
@@ -34,6 +35,7 @@ export interface FloatingTabBarItem {
 export interface FloatingTabBarProps {
 	items: FloatingTabBarItem[];
 	bottomInset: number;
+	swipeProgress?: SharedValue<number>;
 }
 
 interface TabSlotLayout {
@@ -144,7 +146,11 @@ function FloatingTabItemButton({
 	);
 }
 
-export function FloatingTabBar({ items, bottomInset }: FloatingTabBarProps) {
+export function FloatingTabBar({
+	items,
+	bottomInset,
+	swipeProgress,
+}: FloatingTabBarProps) {
 	const colors = useThemeColors();
 	const [tabLayouts, setTabLayouts] = useState<Record<string, TabSlotLayout>>(
 		{},
@@ -154,9 +160,22 @@ export function FloatingTabBar({ items, bottomInset }: FloatingTabBarProps) {
 	const lensX = useSharedValue(TRACK_PADDING);
 	const lensWidth = useSharedValue(0);
 	const lensOpacity = useSharedValue(0);
+	const orderedLayoutsSV = useSharedValue<TabSlotLayout[]>([]);
+	const activeIndexSV = useSharedValue(-1);
 
-	const activeItem = items.find((item) => item.active);
+	const activeIndex = items.findIndex((item) => item.active);
+	const activeItem = activeIndex >= 0 ? items[activeIndex] : undefined;
 	const activeLayout = activeItem ? tabLayouts[activeItem.key] : undefined;
+
+	useEffect(() => {
+		activeIndexSV.set(activeIndex);
+		orderedLayoutsSV.set(
+			items.map(
+				(item) =>
+					tabLayouts[item.key] ?? { x: TRACK_PADDING, width: 0 },
+			),
+		);
+	}, [items, tabLayouts, activeIndex, activeIndexSV, orderedLayoutsSV]);
 
 	const handleSlotLayout = (key: string, layout: TabSlotLayout) => {
 		setTabLayouts((prev) => {
@@ -193,11 +212,50 @@ export function FloatingTabBar({ items, bottomInset }: FloatingTabBarProps) {
 		}
 	}, [activeItem, activeLayout, lensX, lensWidth, lensOpacity]);
 
-	const lensAnimatedStyle = useAnimatedStyle(() => ({
-		transform: [{ translateX: lensX.value }],
-		width: lensWidth.value,
-		opacity: lensOpacity.value,
-	}));
+	const lensAnimatedStyle = useAnimatedStyle(() => {
+		const progress = swipeProgress ? swipeProgress.value : 0;
+		const currentIdx = activeIndexSV.value;
+		const layouts = orderedLayoutsSV.value;
+
+		if (
+			Math.abs(progress) > 0.005 &&
+			currentIdx >= 0 &&
+			layouts.length > 0
+		) {
+			const targetIdx = progress > 0 ? currentIdx + 1 : currentIdx - 1;
+			if (targetIdx >= 0 && targetIdx < layouts.length) {
+				const fromLayout = layouts[currentIdx];
+				const toLayout = layouts[targetIdx];
+				if (
+					fromLayout &&
+					toLayout &&
+					fromLayout.width > 0 &&
+					toLayout.width > 0
+				) {
+					const t = Math.min(1, Math.abs(progress));
+					return {
+						transform: [
+							{
+								translateX:
+									fromLayout.x +
+									(toLayout.x - fromLayout.x) * t,
+							},
+						],
+						width:
+							fromLayout.width +
+							(toLayout.width - fromLayout.width) * t,
+						opacity: lensOpacity.value,
+					};
+				}
+			}
+		}
+
+		return {
+			transform: [{ translateX: lensX.value }],
+			width: lensWidth.value,
+			opacity: lensOpacity.value,
+		};
+	});
 
 	const safeBottom = Math.max(bottomInset, 10);
 	const scrimHeight = safeBottom + 78;

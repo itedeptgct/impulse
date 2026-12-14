@@ -1,7 +1,9 @@
 import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
-import * as Sharing from "expo-sharing";
+import * as MediaLibrary from "expo-media-library";
 import { Platform } from "react-native";
+
+const IMPULSE_ALBUM_NAME = "Impulse";
 
 function getFilename(url: string, fallback = "impulse-asset.jpg"): string {
 	try {
@@ -71,7 +73,17 @@ export async function downloadMedia(
 			}
 		}
 
-		// Native (iOS / Android)
+		// Native (iOS / Android): save directly into Pictures/Impulse (Android) or Impulse album (iOS)
+		const permission = await MediaLibrary.requestPermissionsAsync(false, [
+			"photo",
+		]);
+		if (!permission.granted) {
+			return {
+				success: false,
+				error: "Permission to save media was denied.",
+			};
+		}
+
 		const baseDir =
 			FileSystem.cacheDirectory || FileSystem.documentDirectory;
 		if (!baseDir) {
@@ -88,16 +100,25 @@ export async function downloadMedia(
 			};
 		}
 
-		const canShare = await Sharing.isAvailableAsync();
-		if (canShare) {
-			await Sharing.shareAsync(downloadResult.uri, {
-				dialogTitle: "Save or share media",
-				mimeType: filename.endsWith(".png")
-					? "image/png"
-					: filename.endsWith(".webp")
-						? "image/webp"
-						: "image/jpeg",
-			});
+		try {
+			const existingAlbum =
+				await MediaLibrary.Album.get(IMPULSE_ALBUM_NAME);
+			if (existingAlbum) {
+				await MediaLibrary.Asset.create(
+					downloadResult.uri,
+					existingAlbum,
+				);
+			} else {
+				await MediaLibrary.Album.create(
+					IMPULSE_ALBUM_NAME,
+					[downloadResult.uri],
+					true,
+				);
+			}
+		} finally {
+			await FileSystem.deleteAsync(downloadResult.uri, {
+				idempotent: true,
+			}).catch(() => {});
 		}
 
 		try {
@@ -107,10 +128,12 @@ export async function downloadMedia(
 		} catch {}
 
 		return { success: true };
-	} catch (err: any) {
+	} catch (err: unknown) {
+		const message =
+			err instanceof Error ? err.message : "Failed to download media";
 		return {
 			success: false,
-			error: err?.message || "Failed to download media",
+			error: message,
 		};
 	}
 }

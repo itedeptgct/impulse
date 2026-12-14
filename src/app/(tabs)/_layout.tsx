@@ -7,9 +7,21 @@ import {
 import * as Haptics from "expo-haptics";
 import { Redirect, Tabs, router, usePathname } from "expo-router";
 import { Bell, Building2, Radio, Rows2, Terminal } from "lucide-react-native";
-import React, { useEffect, useMemo } from "react";
-import { ActivityIndicator, Platform, View } from "react-native";
+import React, { useCallback, useEffect, useMemo } from "react";
+import {
+	ActivityIndicator,
+	Platform,
+	useWindowDimensions,
+	View,
+} from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+	runOnJS,
+	useAnimatedStyle,
+	useSharedValue,
+	withSpring,
+	withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FloatingTabBar, type FloatingTabBarItem } from "@/components/layout";
@@ -69,6 +81,7 @@ export default function TabsLayout() {
 	const isApproved = accessState === "approved";
 	const insets = useSafeAreaInsets();
 	const pathname = usePathname();
+	const { width: screenWidth } = useWindowDimensions();
 	const { showDesktopNav } = useResponsiveLayout();
 	const colors = useThemeColors();
 
@@ -109,44 +122,167 @@ export default function TabsLayout() {
 							? "profile"
 							: "index";
 
+	const currentIndex = TAB_ORDER.indexOf(
+		currentRoute as (typeof TAB_ORDER)[number],
+	);
+	const dragX = useSharedValue(0);
+	const swipeProgress = useSharedValue(0);
+	const currentIndexSV = useSharedValue(currentIndex);
+	const isComposerOpenSV = useSharedValue(isComposerOpen);
+	const screenWidthSV = useSharedValue(screenWidth);
+	const didCommitSV = useSharedValue(false);
+
+	useEffect(() => {
+		currentIndexSV.set(currentIndex);
+	}, [currentIndex, currentIndexSV]);
+
+	useEffect(() => {
+		isComposerOpenSV.set(isComposerOpen);
+	}, [isComposerOpen, isComposerOpenSV]);
+
+	useEffect(() => {
+		screenWidthSV.set(screenWidth);
+	}, [screenWidth, screenWidthSV]);
+
+	const commitTabSwitch = useCallback((targetIndex: number) => {
+		const targetRoute = TAB_ORDER[targetIndex];
+		if (!targetRoute) return;
+		triggerTabHaptic();
+		router.navigate(
+			targetRoute === "index"
+				? "/(tabs)"
+				: (`/(tabs)/${targetRoute}` as any),
+		);
+	}, []);
+
 	const panGesture = useMemo(() => {
 		return Gesture.Pan()
-			.enabled(Platform.OS !== "web")
-			.runOnJS(true)
-			.activeOffsetX([-25, 25])
-			.failOffsetY([-15, 15])
+			.enabled(Platform.OS !== "web" && !showDesktopNav)
+			.activeOffsetX([-20, 20])
+			.failOffsetY([-14, 14])
 			.cancelsTouchesInView(false)
-			.onEnd((e) => {
-				if (isComposerOpen) return;
-				const currentIndex = TAB_ORDER.indexOf(currentRoute as any);
-				if (currentIndex === -1) return;
+			.onBegin(() => {
+				"worklet";
+				didCommitSV.set(false);
+			})
+			.onUpdate((e) => {
+				"worklet";
+				const idx = currentIndexSV.value;
+				if (isComposerOpenSV.value || idx === -1) return;
+				const width = Math.max(1, screenWidthSV.value);
+				const tx = e.translationX;
+				const atStartEdge = idx === 0 && tx > 0;
+				const atEndEdge = idx === TAB_ORDER.length - 1 && tx < 0;
 
-				const isSwipeLeft =
-					e.translationX < -50 ||
-					(e.translationX < -20 && e.velocityX < -400);
-				const isSwipeRight =
-					e.translationX > 50 ||
-					(e.translationX > 20 && e.velocityX > 400);
-
-				if (isSwipeLeft && currentIndex < TAB_ORDER.length - 1) {
-					const nextRoute = TAB_ORDER[currentIndex + 1];
-					triggerTabHaptic();
-					router.navigate(
-						nextRoute === "index"
-							? "/(tabs)"
-							: (`/(tabs)/${nextRoute}` as any),
+				if (atStartEdge || atEndEdge) {
+					const damped = Math.max(-48, Math.min(48, tx * 0.22));
+					dragX.set(damped);
+					swipeProgress.set(0);
+				} else {
+					const maxOffset = width * 0.45;
+					const clampedOffset = Math.max(
+						-maxOffset,
+						Math.min(maxOffset, tx * 0.65),
 					);
-				} else if (isSwipeRight && currentIndex > 0) {
-					const prevRoute = TAB_ORDER[currentIndex - 1];
-					triggerTabHaptic();
-					router.navigate(
-						prevRoute === "index"
-							? "/(tabs)"
-							: (`/(tabs)/${prevRoute}` as any),
+					dragX.set(clampedOffset);
+					const rawProgress = -tx / (width * 0.55);
+					swipeProgress.set(Math.max(-1, Math.min(1, rawProgress)));
+				}
+			})
+			.onEnd((e) => {
+				"worklet";
+				const idx = currentIndexSV.value;
+				if (isComposerOpenSV.value || idx === -1) return;
+				const width = Math.max(1, screenWidthSV.value);
+				const tx = e.translationX;
+				const vx = e.velocityX;
+				const passedThreshold =
+					Math.abs(tx) > width * 0.2 || Math.abs(vx) > 420;
+
+				const wantsNext = tx < 0 || (tx === 0 && vx < -420);
+				const wantsPrev = tx > 0 || (tx === 0 && vx > 420);
+
+				if (
+					passedThreshold &&
+					wantsNext &&
+					idx < TAB_ORDER.length - 1
+				) {
+					didCommitSV.set(true);
+					dragX.set(44);
+					dragX.set(
+						withSpring(0, {
+							damping: 26,
+							stiffness: 320,
+							mass: 0.7,
+						}),
+					);
+					swipeProgress.set(withTiming(0, { duration: 140 }));
+					runOnJS(commitTabSwitch)(idx + 1);
+				} else if (passedThreshold && wantsPrev && idx > 0) {
+					didCommitSV.set(true);
+					dragX.set(-44);
+					dragX.set(
+						withSpring(0, {
+							damping: 26,
+							stiffness: 320,
+							mass: 0.7,
+						}),
+					);
+					swipeProgress.set(withTiming(0, { duration: 140 }));
+					runOnJS(commitTabSwitch)(idx - 1);
+				}
+			})
+			.onFinalize(() => {
+				"worklet";
+				if (!didCommitSV.value) {
+					dragX.set(
+						withSpring(0, {
+							damping: 24,
+							stiffness: 340,
+							mass: 0.65,
+						}),
+					);
+					swipeProgress.set(
+						withSpring(0, {
+							damping: 24,
+							stiffness: 340,
+							mass: 0.65,
+						}),
 					);
 				}
+				didCommitSV.set(false);
 			});
-	}, [currentRoute, isComposerOpen]);
+	}, [
+		commitTabSwitch,
+		currentIndexSV,
+		didCommitSV,
+		dragX,
+		isComposerOpenSV,
+		screenWidthSV,
+		showDesktopNav,
+		swipeProgress,
+	]);
+
+	const animatedSceneStyle = useAnimatedStyle(() => ({
+		transform: [{ translateX: dragX.value }],
+	}));
+
+	const handleTabBarPress = useCallback((key: string, isActive: boolean) => {
+		triggerTabHaptic();
+		if (
+			isActive &&
+			(key === "index" ||
+				key === "dispatch" ||
+				key === "alerts" ||
+				key === "messages")
+		) {
+			emitTabReselect(key as TabReselectKey);
+			return;
+		}
+		router.navigate(
+			key === "index" ? "/(tabs)" : (`/(tabs)/${key}` as any),
+		);
+	}, []);
 
 	if (accessState === "loading") {
 		return (
@@ -174,155 +310,134 @@ export default function TabsLayout() {
 
 	const userId = session?.user?.id;
 
+	const tabBarItems: FloatingTabBarItem[] = [
+		{
+			key: "guilds",
+			label: "Houses",
+			a11yLabel: "Houses tab",
+			icon: Building2,
+			active: currentRoute === "guilds" && !isComposerOpen,
+			onPress: () =>
+				handleTabBarPress(
+					"guilds",
+					currentRoute === "guilds" && !isComposerOpen,
+				),
+			tourStep: {
+				order: 2,
+				title: "YOUR HOUSE",
+				description:
+					"Take the sorting quiz to join Octagram, Chameleon, or Blue Jays and unlock your House badge.",
+			},
+		},
+		{
+			key: "dispatch",
+			label: "Dispatch",
+			a11yLabel: "Dispatch announcements tab",
+			icon: Radio,
+			active: currentRoute === "dispatch" && !isComposerOpen,
+			onPress: () =>
+				handleTabBarPress(
+					"dispatch",
+					currentRoute === "dispatch" && !isComposerOpen,
+				),
+			tourStep: {
+				order: 3,
+				title: "OFFICIAL DISPATCH",
+				description:
+					"Read official ITE department announcements, deadlines, and campus events.",
+			},
+		},
+		{
+			key: "index",
+			label: "Feed",
+			a11yLabel: "Feed tab",
+			icon: Rows2,
+			active: currentRoute === "index" && !isComposerOpen,
+			onPress: () =>
+				handleTabBarPress(
+					"index",
+					currentRoute === "index" && !isComposerOpen,
+				),
+		},
+		{
+			key: "alerts",
+			label: "Alerts",
+			a11yLabel: "Alerts tab",
+			icon: Bell,
+			active: currentRoute === "alerts" && !isComposerOpen,
+			badgeCount: unreadAlertsCount,
+			onPress: () =>
+				handleTabBarPress(
+					"alerts",
+					currentRoute === "alerts" && !isComposerOpen,
+				),
+		},
+		{
+			key: "messages",
+			label: "Messages",
+			a11yLabel: "Messages tab",
+			icon: Terminal,
+			active: currentRoute === "messages" && !isComposerOpen,
+			badgeCount: totalUnreadCount,
+			onPress: () =>
+				handleTabBarPress(
+					"messages",
+					currentRoute === "messages" && !isComposerOpen,
+				),
+			tourStep: {
+				order: 4,
+				title: "DIRECT & GROUP MESSAGES",
+				description:
+					"Chat 1-on-1 or spin up project group threads with classmates and faculty.",
+			},
+		},
+	];
+
 	return (
 		<>
 			<GestureDetector gesture={panGesture}>
-				<View className="flex-1">
-					<Tabs
-						initialRouteName="index"
-						backBehavior="history"
-						tabBar={({ state, navigation }) => {
-							if (showDesktopNav) {
-								return null;
-							}
-							const activeTabRoute =
-								state.routes[state.index]?.name;
+				<View
+					style={{
+						flex: 1,
+						backgroundColor: colors.background,
+						overflow: "hidden",
+					}}
+					className="flex-1 bg-background">
+					<Animated.View style={[{ flex: 1 }, animatedSceneStyle]}>
+						<Tabs
+							initialRouteName="index"
+							backBehavior="history"
+							tabBar={() => null}
+							screenOptions={{
+								headerShown: false,
+								animation: "none",
+								sceneStyle: {
+									backgroundColor: colors.background,
+								},
+							}}>
+							<Tabs.Screen name="guilds" />
+							<Tabs.Screen name="dispatch" />
+							<Tabs.Screen name="index" />
+							<Tabs.Screen name="alerts" />
+							<Tabs.Screen name="messages" />
+							<Tabs.Screen
+								name="search"
+								options={{ href: null }}
+							/>
+							<Tabs.Screen
+								name="profile"
+								options={{ href: null }}
+							/>
+						</Tabs>
+					</Animated.View>
 
-							const handleTabPress = (
-								key: string,
-								isActive: boolean,
-							) => {
-								triggerTabHaptic();
-								if (
-									isActive &&
-									(key === "index" ||
-										key === "dispatch" ||
-										key === "alerts" ||
-										key === "messages")
-								) {
-									emitTabReselect(key as TabReselectKey);
-									return;
-								}
-								navigation.navigate(key);
-							};
-
-							const items: FloatingTabBarItem[] = [
-								{
-									key: "guilds",
-									label: "Houses",
-									a11yLabel: "Houses tab",
-									icon: Building2,
-									active:
-										activeTabRoute === "guilds" &&
-										!isComposerOpen,
-									onPress: () =>
-										handleTabPress(
-											"guilds",
-											activeTabRoute === "guilds" &&
-												!isComposerOpen,
-										),
-									tourStep: {
-										order: 2,
-										title: "YOUR HOUSE",
-										description:
-											"Take the sorting quiz to join Octagram, Chameleon, or Blue Jays and unlock your House badge.",
-									},
-								},
-								{
-									key: "dispatch",
-									label: "Dispatch",
-									a11yLabel: "Dispatch announcements tab",
-									icon: Radio,
-									active:
-										activeTabRoute === "dispatch" &&
-										!isComposerOpen,
-									onPress: () =>
-										handleTabPress(
-											"dispatch",
-											activeTabRoute === "dispatch" &&
-												!isComposerOpen,
-										),
-									tourStep: {
-										order: 3,
-										title: "OFFICIAL DISPATCH",
-										description:
-											"Read official ITE department announcements, deadlines, and campus events.",
-									},
-								},
-								{
-									key: "index",
-									label: "Feed",
-									a11yLabel: "Feed tab",
-									icon: Rows2,
-									active:
-										activeTabRoute === "index" &&
-										!isComposerOpen,
-									onPress: () =>
-										handleTabPress(
-											"index",
-											activeTabRoute === "index" &&
-												!isComposerOpen,
-										),
-								},
-								{
-									key: "alerts",
-									label: "Alerts",
-									a11yLabel: "Alerts tab",
-									icon: Bell,
-									active:
-										activeTabRoute === "alerts" &&
-										!isComposerOpen,
-									badgeCount: unreadAlertsCount,
-									onPress: () =>
-										handleTabPress(
-											"alerts",
-											activeTabRoute === "alerts" &&
-												!isComposerOpen,
-										),
-								},
-								{
-									key: "messages",
-									label: "Messages",
-									a11yLabel: "Messages tab",
-									icon: Terminal,
-									active:
-										activeTabRoute === "messages" &&
-										!isComposerOpen,
-									badgeCount: totalUnreadCount,
-									onPress: () =>
-										handleTabPress(
-											"messages",
-											activeTabRoute === "messages" &&
-												!isComposerOpen,
-										),
-									tourStep: {
-										order: 4,
-										title: "DIRECT & GROUP MESSAGES",
-										description:
-											"Chat 1-on-1 or spin up project group threads with classmates and faculty.",
-									},
-								},
-							];
-
-							return (
-								<FloatingTabBar
-									items={items}
-									bottomInset={insets.bottom}
-								/>
-							);
-						}}
-						screenOptions={{
-							headerShown: false,
-							animation: "shift",
-						}}>
-						<Tabs.Screen name="guilds" />
-						<Tabs.Screen name="dispatch" />
-						<Tabs.Screen name="index" />
-						<Tabs.Screen name="alerts" />
-						<Tabs.Screen name="messages" />
-						<Tabs.Screen name="search" options={{ href: null }} />
-						<Tabs.Screen name="profile" options={{ href: null }} />
-					</Tabs>
+					{!showDesktopNav && (
+						<FloatingTabBar
+							items={tabBarItems}
+							bottomInset={insets.bottom}
+							swipeProgress={swipeProgress}
+						/>
+					)}
 				</View>
 			</GestureDetector>
 

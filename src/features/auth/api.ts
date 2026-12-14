@@ -2,6 +2,7 @@ import { deleteOwnR2Objects, uploadToR2 } from "@lib/r2-storage";
 import { supabase } from "@lib/supabase";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import type { GuildId } from "@/features/guilds/types";
 import { unregisterPushTokenAsync } from "@/features/notifications/push";
 
 import { useAuthStore } from "./store";
@@ -731,12 +732,54 @@ export async function searchUsers(query: string): Promise<Profile[]> {
 export async function searchMentionUsers(
 	query: string,
 	limit = 8,
+	guild?: GuildId | null,
 ): Promise<Profile[]> {
 	const trimmed = query.trim().toLowerCase();
 
 	if (trimmed) {
-		const users = await searchUsers(trimmed);
-		const withUsername = users.filter((u) => Boolean(u.username));
+		let users: Profile[] = [];
+		if (guild) {
+			try {
+				const { data, error } = await supabase
+					.from("profiles")
+					.select("*")
+					.eq("guild", guild)
+					.or(
+						`username.ilike.%${trimmed}%,display_name.ilike.%${trimmed}%`,
+					)
+					.limit(20);
+
+				if (!error && data && data.length > 0) {
+					users = data.map((item: any) => ({
+						...item,
+						karma: typeof item.karma === "number" ? item.karma : 0,
+						email: item.email || "",
+					})) as Profile[];
+				}
+			} catch {}
+
+			if (users.length === 0) {
+				try {
+					const current = useAuthStore?.getState?.()?.profile;
+					if (
+						current &&
+						current.guild === guild &&
+						(current.username?.toLowerCase().includes(trimmed) ||
+							current.display_name
+								?.toLowerCase()
+								.includes(trimmed))
+					) {
+						users = [current];
+					}
+				} catch {}
+			}
+		} else {
+			users = await searchUsers(trimmed);
+		}
+
+		const withUsername = users.filter(
+			(u) => Boolean(u.username) && (!guild || u.guild === guild),
+		);
 		withUsername.sort((a, b) => {
 			const aUser = (a.username || "").toLowerCase();
 			const bUser = (b.username || "").toLowerCase();
@@ -752,9 +795,11 @@ export async function searchMentionUsers(
 	}
 
 	try {
-		const { data, error } = await supabase
-			.from("profiles")
-			.select("*")
+		let q = supabase.from("profiles").select("*");
+		if (guild) {
+			q = q.eq("guild", guild);
+		}
+		const { data, error } = await q
 			.order("karma", { ascending: false })
 			.limit(limit);
 
@@ -765,14 +810,15 @@ export async function searchMentionUsers(
 					karma: typeof item.karma === "number" ? item.karma : 0,
 					email: item.email || "",
 				}))
-				.filter((u) => Boolean(u.username)) as Profile[];
+				.filter(
+					(u) => Boolean(u.username) && (!guild || u.guild === guild),
+				) as Profile[];
 		}
 	} catch {}
 
 	try {
-		const { useAuthStore } = require("./store");
 		const current = useAuthStore?.getState?.()?.profile;
-		if (current?.username) {
+		if (current?.username && (!guild || current.guild === guild)) {
 			return [current];
 		}
 	} catch {}

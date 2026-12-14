@@ -15,6 +15,7 @@ export interface HouseRevealCardProps {
 	guild: GuildInfo;
 	result: HouseQuizResult;
 	previousGuildId: GuildId | null;
+	fullBleed?: boolean;
 	onViewHouse: () => void;
 	onOpenFeed: () => void;
 	onRetake: () => void;
@@ -24,6 +25,7 @@ export function HouseRevealCard({
 	guild,
 	result,
 	previousGuildId,
+	fullBleed = false,
 	onViewHouse,
 	onOpenFeed,
 	onRetake,
@@ -47,7 +49,11 @@ export function HouseRevealCard({
 	return (
 		<Animated.View
 			entering={reducedMotion ? undefined : FadeIn.duration(220)}
-			className="overflow-hidden border-2 border-border bg-card shadow-neo">
+			className={
+				fullBleed
+					? "overflow-hidden border-b-2 border-border bg-card"
+					: "overflow-hidden border-2 border-border bg-card shadow-neo"
+			}>
 			{/* Top Status Banner */}
 			<View className="flex-row items-center justify-between gap-2 border-b-2 border-border bg-neo-green px-4 py-2.5">
 				<View className="flex-row items-center gap-2">

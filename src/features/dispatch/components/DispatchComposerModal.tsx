@@ -45,6 +45,7 @@ import {
 import type { Post } from "@/features/posts/types";
 import { formatEventDateTime } from "@/lib/date";
 import { validateUploadFileSize } from "@/lib/media-validation";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { useThemeColors } from "@/theme";
 
 export interface DispatchComposerModalProps {
@@ -95,6 +96,8 @@ export function DispatchComposerModal({
 	const isEditing = Boolean(editingPost);
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
+	const { isWideViewport } = useResponsiveLayout();
+	const fullBleed = !isWideViewport;
 	const themeColors = useThemeColors();
 
 	const userRole = profile?.role;
@@ -481,15 +484,27 @@ export function DispatchComposerModal({
 
 				<KeyboardAwareScrollView
 					contentContainerStyle={{
-						padding: 16,
+						flexGrow: 1,
+						paddingTop: fullBleed ? 0 : 16,
+						paddingHorizontal: fullBleed ? 0 : 16,
 						paddingBottom: 40,
 					}}
 					showsVerticalScrollIndicator={false}
 					keyboardShouldPersistTaps="handled"
 					className="flex-1">
-					<View className="mx-auto w-full max-w-xl gap-5">
+					<View
+						className={
+							fullBleed
+								? "w-full"
+								: "mx-auto w-full max-w-xl gap-5"
+						}>
 						{error && (
-							<View className="flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3">
+							<View
+								className={
+									fullBleed
+										? "flex-row items-center gap-2.5 border-b-2 border-destructive bg-destructive/10 px-4 py-3"
+										: "flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3"
+								}>
 								<AlertCircle
 									size={16}
 									color={themeColors.destructive}
@@ -502,8 +517,16 @@ export function DispatchComposerModal({
 						)}
 
 						{/* Card 1: Broadcast Destination */}
-						<View className="bg-card shadow-neo-sm">
-							<View className="overflow-hidden border-2 border-border bg-card">
+						<View
+							className={
+								fullBleed ? "bg-card" : "bg-card shadow-neo-sm"
+							}>
+							<View
+								className={`overflow-hidden bg-card ${
+									fullBleed
+										? "border-b-2 border-border"
+										: "border-2 border-border"
+								}`}>
 								<View className="border-b-2 border-border bg-surface px-4 py-2">
 									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
 										BROADCAST WIRE
@@ -705,8 +728,16 @@ export function DispatchComposerModal({
 						</View>
 
 						{/* Card 2: Dispatch Editor & Media */}
-						<View className="bg-card shadow-neo">
-							<View className="overflow-hidden border-2 border-border bg-card">
+						<View
+							className={
+								fullBleed ? "bg-card" : "bg-card shadow-neo"
+							}>
+							<View
+								className={`overflow-hidden bg-card ${
+									fullBleed
+										? "border-b-2 border-border"
+										: "border-2 border-border"
+								}`}>
 								{/* Headline Strip */}
 								<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-4 py-2">
 									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
@@ -811,8 +842,16 @@ export function DispatchComposerModal({
 						</View>
 
 						{/* Card 3: Event Schedule & Venue (Optional) */}
-						<View className="bg-card shadow-neo-sm">
-							<View className="overflow-hidden border-2 border-border bg-card">
+						<View
+							className={
+								fullBleed ? "bg-card" : "bg-card shadow-neo-sm"
+							}>
+							<View
+								className={`overflow-hidden bg-card ${
+									fullBleed
+										? "border-b-2 border-border"
+										: "border-2 border-border"
+								}`}>
 								<View className="border-b-2 border-border bg-surface px-4 py-2">
 									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
 										EVENT SCHEDULE &amp; VENUE (OPTIONAL)

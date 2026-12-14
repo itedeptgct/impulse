@@ -89,6 +89,7 @@ export interface CurrentHouseViewProps {
 	verificationIdLabel: string;
 	isDesktopWeb: boolean;
 	showDesktopNav: boolean;
+	fullBleed?: boolean;
 	isLeaving: boolean;
 	onOpenFeed: () => void;
 	onStartRetake: () => void;
@@ -104,6 +105,7 @@ export function CurrentHouseView({
 	verificationIdLabel,
 	isDesktopWeb,
 	showDesktopNav,
+	fullBleed = false,
 	isLeaving,
 	onOpenFeed,
 	onStartRetake,
@@ -114,7 +116,12 @@ export function CurrentHouseView({
 	const isAlignmentLocked = isPending || isSwitchLocked;
 
 	const heroCard = (
-		<View className="overflow-hidden border-2 border-border bg-card shadow-neo">
+		<View
+			className={
+				fullBleed
+					? "overflow-hidden border-b-2 border-border bg-card"
+					: "overflow-hidden border-2 border-border bg-card shadow-neo"
+			}>
 			{/* House Banner */}
 			<View
 				style={{ height: isDesktopWeb ? 256 : 208 }}
@@ -264,8 +271,8 @@ export function CurrentHouseView({
 		</View>
 	);
 
-	const dossierCard = (
-		<NeoCard className="overflow-hidden p-0">
+	const dossierContent = (
+		<>
 			<View className="gap-3 bg-surface p-4">
 				<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
 					Think your instincts lean somewhere else? Retake the
@@ -332,12 +339,25 @@ export function CurrentHouseView({
 					LEAVE HOUSE
 				</NeoButton>
 			</View>
-		</NeoCard>
+		</>
+	);
+
+	const dossierCard = fullBleed ? (
+		<View className="overflow-hidden border-b-2 border-border bg-surface">
+			{dossierContent}
+		</View>
+	) : (
+		<NeoCard className="overflow-hidden p-0">{dossierContent}</NeoCard>
 	);
 
 	return (
-		<View className={showDesktopNav ? "pt-1" : "pt-2"}>
-			<View className="mb-5">
+		<View className={fullBleed ? "" : showDesktopNav ? "pt-1" : "pt-2"}>
+			<View
+				className={
+					fullBleed
+						? "border-b-2 border-border bg-background px-4 py-4"
+						: "mb-5"
+				}>
 				<Text className="mb-2 font-ndot-caps text-3xl leading-none tracking-tight text-foreground uppercase sm:text-4xl">
 					YOUR HOUSE
 				</Text>
@@ -352,7 +372,7 @@ export function CurrentHouseView({
 				/>
 			</View>
 
-			<View className="gap-5">
+			<View className={fullBleed ? "" : "gap-5"}>
 				{heroCard}
 				{dossierCard}
 			</View>
@@ -365,6 +385,7 @@ export interface UnalignedHouseViewProps {
 	isPending: boolean;
 	verificationIdLabel: string;
 	showDesktopNav: boolean;
+	fullBleed?: boolean;
 	onStartQuiz: () => void;
 }
 
@@ -373,14 +394,20 @@ export function UnalignedHouseView({
 	isPending,
 	verificationIdLabel,
 	showDesktopNav,
+	fullBleed = false,
 	onStartQuiz,
 }: UnalignedHouseViewProps) {
 	const colors = useThemeColors();
 	const isQuizLocked = isPending || isSwitchLocked;
 
 	return (
-		<View className={showDesktopNav ? "pt-1" : "pt-2"}>
-			<View className="mb-5">
+		<View className={fullBleed ? "" : showDesktopNav ? "pt-1" : "pt-2"}>
+			<View
+				className={
+					fullBleed
+						? "border-b-2 border-border bg-background px-4 py-4"
+						: "mb-5"
+				}>
 				<Text className="mb-2 font-ndot-caps text-3xl leading-none tracking-tight text-foreground uppercase sm:text-4xl">
 					JOIN A HOUSE
 				</Text>
@@ -395,7 +422,12 @@ export function UnalignedHouseView({
 				/>
 			</View>
 
-			<View className="overflow-hidden border-2 border-border bg-card shadow-neo">
+			<View
+				className={
+					fullBleed
+						? "overflow-hidden border-b-2 border-border bg-card"
+						: "overflow-hidden border-2 border-border bg-card shadow-neo"
+				}>
 				{/* Inverted Top Protocol Bar */}
 				<View className="flex-row items-center justify-between gap-2 border-b-2 border-border bg-primary px-4 py-3">
 					<View className="flex-row items-center gap-2">
@@ -409,7 +441,10 @@ export function UnalignedHouseView({
 					</Text>
 				</View>
 
-				<View className="gap-5 p-5 sm:p-6">
+				<View
+					className={
+						fullBleed ? "gap-4 px-4 py-5" : "gap-5 p-5 sm:p-6"
+					}>
 					<View className="gap-2.5">
 						<Text className="font-display text-3xl leading-none tracking-tight text-foreground uppercase sm:text-4xl">
 							DISCOVER YOUR HOUSE

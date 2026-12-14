@@ -5,6 +5,8 @@ import { router, Stack, usePathname } from "expo-router";
 import { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
+import { useThemeColors } from "@/theme";
+
 type AuthRedirectTarget =
 	| "/(auth)/sign-in"
 	| "/(auth)/verification-pending"
@@ -22,6 +24,7 @@ export default function AuthLayout() {
 		(state) => state.isPasswordRecovery,
 	);
 	const pathname = usePathname();
+	const colors = useThemeColors();
 
 	const accessState = resolveVerificationAccess({
 		session,
@@ -73,13 +76,20 @@ export default function AuthLayout() {
 	const showSyncErrorOverlay = !isBypassRoute && accessState === "sync_error";
 
 	return (
-		<View className="flex-1 bg-background">
-			<Stack screenOptions={{ headerShown: false }} />
+		<View
+			style={{ flex: 1, backgroundColor: colors.background }}
+			className="flex-1 bg-background">
+			<Stack
+				screenOptions={{
+					headerShown: false,
+					contentStyle: { backgroundColor: colors.background },
+				}}
+			/>
 			{showLoadingOverlay ? (
 				<View
 					style={StyleSheet.absoluteFill}
 					className="z-50 items-center justify-center bg-background">
-					<ActivityIndicator color="#000000" />
+					<ActivityIndicator color={colors.foreground} />
 				</View>
 			) : null}
 			{showSyncErrorOverlay ? (

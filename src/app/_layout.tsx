@@ -26,10 +26,18 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import * as Linking from "expo-linking";
 import * as Notifications from "expo-notifications";
-import { router, Stack, usePathname } from "expo-router";
+import {
+	DarkTheme,
+	DefaultTheme,
+	router,
+	Stack,
+	type Theme,
+	ThemeProvider,
+	usePathname,
+} from "expo-router";
 import { AlertTriangle } from "lucide-react-native";
 import { PanelUIProvider } from "panelui-native";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
 	ActivityIndicator,
 	Platform,
@@ -117,6 +125,28 @@ export default function RootLayout() {
 	);
 	const lastHandledResponseIdRef = useRef<string | null>(null);
 	const themeColors = useThemeColors();
+	const navigationTheme = useMemo<Theme>(() => {
+		const base = themeColors.isDark ? DarkTheme : DefaultTheme;
+		return {
+			...base,
+			dark: themeColors.isDark,
+			colors: {
+				...base.colors,
+				primary: themeColors.primary,
+				background: themeColors.background,
+				card: themeColors.surface,
+				text: themeColors.foreground,
+				border: themeColors.border,
+				notification: themeColors.accent,
+			},
+		};
+	}, [themeColors]);
+
+	useEffect(() => {
+		if (Platform.OS !== "web" || typeof document === "undefined") return;
+		document.documentElement.style.backgroundColor = themeColors.background;
+		document.body.style.backgroundColor = themeColors.background;
+	}, [themeColors.background]);
 
 	useGlobalPresence(isApproved);
 
@@ -255,7 +285,9 @@ export default function RootLayout() {
 
 	if (!fontsLoaded) {
 		return (
-			<View className="flex-1 items-center justify-center bg-background">
+			<View
+				style={{ flex: 1, backgroundColor: themeColors.background }}
+				className="flex-1 items-center justify-center bg-background">
 				<ActivityIndicator color={themeColors.foreground} />
 			</View>
 		);
@@ -307,56 +339,58 @@ export default function RootLayout() {
 							userId={isApproved ? user?.id : null}
 						/>
 						<WorkspaceTourProvider>
-							<WebAppShell>
-								<Stack
-									screenOptions={{
-										headerShown: false,
-										contentStyle: {
-											backgroundColor:
-												themeColors.background,
-										},
-									}}>
-									<Stack.Screen
-										name="(tabs)"
-										options={{ headerShown: false }}
-									/>
-									<Stack.Screen
-										name="post/[id]"
-										options={{ headerShown: false }}
-									/>
-									<Stack.Screen
-										name="u/[username]"
-										options={{ headerShown: false }}
-									/>
-									<Stack.Screen
-										name="legal/terms"
-										options={{ headerShown: false }}
-									/>
-									<Stack.Screen
-										name="legal/privacy"
-										options={{ headerShown: false }}
-									/>
-									<Stack.Screen
-										name="developers"
-										options={{ headerShown: false }}
-									/>
-									<Stack.Screen
-										name="settings"
-										options={{ headerShown: false }}
-									/>
-									<Stack.Screen
-										name="messages/[id]"
-										options={{ headerShown: false }}
-									/>
-									<Stack.Screen
-										name="messages/new"
-										options={{
-											presentation: "modal",
+							<ThemeProvider value={navigationTheme}>
+								<WebAppShell>
+									<Stack
+										screenOptions={{
 											headerShown: false,
-										}}
-									/>
-								</Stack>
-							</WebAppShell>
+											contentStyle: {
+												backgroundColor:
+													themeColors.background,
+											},
+										}}>
+										<Stack.Screen
+											name="(tabs)"
+											options={{ headerShown: false }}
+										/>
+										<Stack.Screen
+											name="post/[id]"
+											options={{ headerShown: false }}
+										/>
+										<Stack.Screen
+											name="u/[username]"
+											options={{ headerShown: false }}
+										/>
+										<Stack.Screen
+											name="legal/terms"
+											options={{ headerShown: false }}
+										/>
+										<Stack.Screen
+											name="legal/privacy"
+											options={{ headerShown: false }}
+										/>
+										<Stack.Screen
+											name="developers"
+											options={{ headerShown: false }}
+										/>
+										<Stack.Screen
+											name="settings"
+											options={{ headerShown: false }}
+										/>
+										<Stack.Screen
+											name="messages/[id]"
+											options={{ headerShown: false }}
+										/>
+										<Stack.Screen
+											name="messages/new"
+											options={{
+												presentation: "modal",
+												headerShown: false,
+											}}
+										/>
+									</Stack>
+								</WebAppShell>
+							</ThemeProvider>
 						</WorkspaceTourProvider>
 						{showUnverifiedVeil ? (
 							<View

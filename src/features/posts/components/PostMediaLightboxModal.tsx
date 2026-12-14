@@ -27,6 +27,7 @@ import {
 	shouldRenderCarouselSlide,
 } from "@/features/posts/utils/media-variants";
 import { useResponsiveLayout } from "@/lib/responsive";
+import { toast } from "@/lib/toast";
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -71,9 +72,18 @@ export function PostMediaLightboxModal({
 			const res = await downloadMedia(getOriginalMediaUrl(currentUrl));
 			if (res.success) {
 				setDownloadSuccess(true);
+				if (Platform.OS === "android") {
+					toast.success("Saved to Pictures/Impulse");
+				} else if (Platform.OS === "ios") {
+					toast.success("Saved to Impulse album");
+				} else {
+					toast.success("Download started");
+				}
 				setTimeout(() => {
 					setDownloadSuccess(false);
 				}, 2500);
+			} else {
+				toast.error(res.error || "Failed to save media.");
 			}
 		} finally {
 			setIsDownloading(false);
@@ -196,13 +206,16 @@ export function PostMediaLightboxModal({
 					<View className="flex-row items-center gap-2">
 						<Pressable
 							accessibilityRole="button"
-							accessibilityLabel="Download active media"
+							accessibilityLabel={
+								downloadSuccess ? "Media saved" : "Save media"
+							}
+							hitSlop={8}
 							disabled={isDownloading}
 							onPress={() => {
 								triggerHaptic();
 								void handleDownload();
 							}}
-							className={`h-9 cursor-pointer flex-row items-center gap-1.5 border px-3 active:opacity-80 ${
+							className={`size-9 cursor-pointer items-center justify-center border active:opacity-80 ${
 								downloadSuccess
 									? "border-neo-green bg-neo-green"
 									: "border-white/30 bg-white/10 hover:bg-white/20"
@@ -213,27 +226,17 @@ export function PostMediaLightboxModal({
 									color="#ffffff"
 								/>
 							) : downloadSuccess ? (
-								<>
-									<Check
-										size={14}
-										color="#000000"
-										strokeWidth={2.8}
-									/>
-									<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
-										SAVED
-									</Text>
-								</>
+								<Check
+									size={16}
+									color="#000000"
+									strokeWidth={2.8}
+								/>
 							) : (
-								<>
-									<Download
-										size={14}
-										color="#ffffff"
-										strokeWidth={2.2}
-									/>
-									<Text className="font-bold text-2xs tracking-widest text-white uppercase">
-										SAVE
-									</Text>
-								</>
+								<Download
+									size={16}
+									color="#ffffff"
+									strokeWidth={2.3}
+								/>
 							)}
 						</Pressable>
 

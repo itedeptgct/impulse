@@ -48,6 +48,7 @@ yarn-error.*
 .agents/skills/*
 !.agents/skills/pr/
 .claude/
+.codex/
 .gemini/
 .superpowers/
 skills-lock.json

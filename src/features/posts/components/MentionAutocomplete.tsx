@@ -1,6 +1,6 @@
 import { searchMentionUsers } from "@auth/api";
 import type { Profile } from "@auth/types";
-import { AtSign } from "lucide-react-native";
+import { Image as ExpoImage } from "expo-image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
@@ -10,6 +10,7 @@ import {
 	View,
 } from "react-native";
 
+import type { GuildId } from "@/features/guilds/types";
 import { useThemeColors } from "@/theme";
 
 import { extractActiveMention, insertMention } from "../utils/mentions";
@@ -19,6 +20,7 @@ interface MentionAutocompleteProps {
 	cursorIndex?: number;
 	onSelectText: (nextText: string) => void;
 	candidates?: Profile[];
+	guild?: GuildId | null;
 	className?: string;
 }
 
@@ -27,6 +29,7 @@ export function MentionAutocomplete({
 	cursorIndex,
 	onSelectText,
 	candidates,
+	guild,
 	className = "",
 }: MentionAutocompleteProps) {
 	const colors = useThemeColors();
@@ -43,7 +46,9 @@ export function MentionAutocomplete({
 	const localSuggestions = useMemo(() => {
 		if (!useLocalCandidates || !isActive) return null;
 		const trimmed = mentionQuery.trim().toLowerCase();
-		const withUsername = candidates.filter((u) => Boolean(u.username));
+		const withUsername = candidates.filter(
+			(u) => Boolean(u.username) && (!guild || u.guild === guild),
+		);
 		const filtered = trimmed
 			? withUsername.filter((u) => {
 					const username = (u.username || "").toLowerCase();
@@ -70,7 +75,7 @@ export function MentionAutocomplete({
 				return aUser.localeCompare(bUser);
 			})
 			.slice(0, 12);
-	}, [candidates, isActive, mentionQuery, useLocalCandidates]);
+	}, [candidates, guild, isActive, mentionQuery, useLocalCandidates]);
 
 	useEffect(() => {
 		if (timerRef.current) {
@@ -95,7 +100,7 @@ export function MentionAutocomplete({
 		});
 
 		timerRef.current = setTimeout(() => {
-			void searchMentionUsers(mentionQuery, 8)
+			void searchMentionUsers(mentionQuery, 8, guild)
 				.then((users) => {
 					if (seq !== seqRef.current) return;
 					setSuggestions(users);
@@ -115,7 +120,7 @@ export function MentionAutocomplete({
 				timerRef.current = null;
 			}
 		};
-	}, [isActive, mentionQuery, useLocalCandidates]);
+	}, [guild, isActive, mentionQuery, useLocalCandidates]);
 
 	const displayedSuggestions = localSuggestions ?? suggestions;
 	const showLoading = !useLocalCandidates && isLoading;
@@ -126,9 +131,9 @@ export function MentionAutocomplete({
 
 	return (
 		<View
-			className={`border-2 border-border bg-card px-2 py-1.5 shadow-neo-xs ${className}`}>
+			className={`overflow-hidden border-2 border-border bg-surface shadow-neo-sm ${className}`}>
 			{showLoading && displayedSuggestions.length === 0 ? (
-				<View className="flex-row items-center gap-2 py-0.5">
+				<View className="flex-row items-center gap-2.5 px-3 py-3">
 					<ActivityIndicator size="small" color={colors.foreground} />
 					<Text className="font-mono text-2xs text-muted-foreground uppercase">
 						SEARCHING USERS...
@@ -136,12 +141,20 @@ export function MentionAutocomplete({
 				</View>
 			) : (
 				<ScrollView
-					horizontal
-					showsHorizontalScrollIndicator={false}
-					keyboardShouldPersistTaps="always"
-					contentContainerStyle={{ gap: 6 }}>
-					{displayedSuggestions.map((u) => {
+					style={{ maxHeight: 220 }}
+					nestedScrollEnabled
+					showsVerticalScrollIndicator
+					keyboardShouldPersistTaps="always">
+					{displayedSuggestions.map((u, idx) => {
 						const handle = u.username ?? "";
+						const initials = (u.display_name || handle || "U")
+							.slice(0, 2)
+							.toUpperCase();
+						const showDisplayName = Boolean(
+							u.display_name &&
+							u.display_name.toLowerCase() !==
+								handle.toLowerCase(),
+						);
 						return (
 							<Pressable
 								key={u.id}
@@ -157,22 +170,40 @@ export function MentionAutocomplete({
 									);
 									setSuggestions([]);
 								}}
-								className="flex-row items-center gap-1 border border-border bg-surface px-2 py-1 active:bg-neo-green">
-								<AtSign
-									size={10}
-									color={colors.foreground}
-									strokeWidth={2.5}
-								/>
-								<Text className="font-bold text-2xs text-foreground">
-									{handle}
-								</Text>
-								{u.display_name &&
-								u.display_name.toLowerCase() !==
-									handle.toLowerCase() ? (
-									<Text className="font-mono text-2xs text-muted-foreground">
-										· {u.display_name}
+								className={`flex-row items-center gap-3 bg-surface px-3 py-2.5 hover:bg-secondary active:bg-neo-green ${
+									idx > 0 ? "border-t border-border/20" : ""
+								}`}>
+								<View className="size-8 shrink-0 items-center justify-center overflow-hidden border-2 border-border bg-secondary">
+									{u.avatar_url?.startsWith("http") ? (
+										<ExpoImage
+											source={{ uri: u.avatar_url }}
+											style={{
+												width: "100%",
+												height: "100%",
+											}}
+											contentFit="cover"
+										/>
+									) : (
+										<Text className="font-bold text-2xs text-foreground">
+											{initials}
+										</Text>
+									)}
+								</View>
+
+								<View className="min-w-0 flex-1">
+									<Text
+										numberOfLines={1}
+										className="font-bold text-xs tracking-wider text-foreground">
+										@{handle}
 									</Text>
-								) : null}
+									{showDisplayName && (
+										<Text
+											numberOfLines={1}
+											className="mt-0.5 font-mono text-2xs text-muted-foreground">
+											{u.display_name}
+										</Text>
+									)}
+								</View>
 							</Pressable>
 						);
 					})}

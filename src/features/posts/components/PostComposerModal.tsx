@@ -30,6 +30,7 @@ import {
 	ModalSurface,
 	NeoButton,
 } from "@/components/ui";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 import { useThemeColors } from "@/theme";
 
@@ -160,6 +161,8 @@ export function PostComposerModal({
 
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
+	const { isWideViewport } = useResponsiveLayout();
+	const fullBleed = !isWideViewport;
 	const themeColors = useThemeColors();
 
 	const [title, setTitle] = useState("");
@@ -653,12 +656,23 @@ export function PostComposerModal({
 					keyboardShouldPersistTaps="handled"
 					contentContainerStyle={{
 						flexGrow: 1,
-						padding: 16,
+						paddingTop: fullBleed ? 0 : 16,
+						paddingHorizontal: fullBleed ? 0 : 16,
 						paddingBottom: 40,
 					}}>
-					<View className="mx-auto w-full max-w-xl gap-5">
+					<View
+						className={
+							fullBleed
+								? "w-full"
+								: "mx-auto w-full max-w-xl gap-5"
+						}>
 						{error && (
-							<View className="flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3">
+							<View
+								className={
+									fullBleed
+										? "flex-row items-center gap-2.5 border-b-2 border-destructive bg-destructive/10 px-4 py-3"
+										: "flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3"
+								}>
 								<AlertCircle
 									size={16}
 									color={themeColors.destructive}
@@ -671,8 +685,18 @@ export function PostComposerModal({
 						)}
 
 						{/* Target Audience Segmented Bar */}
-						<View className="bg-surface shadow-neo-sm">
-							<View className="flex-row items-stretch overflow-hidden border-2 border-border bg-surface">
+						<View
+							className={
+								fullBleed
+									? "bg-surface"
+									: "bg-surface shadow-neo-sm"
+							}>
+							<View
+								className={`flex-row items-stretch overflow-hidden bg-surface ${
+									fullBleed
+										? "border-b-2 border-border"
+										: "border-2 border-border"
+								}`}>
 								<Pressable
 									accessibilityRole="radio"
 									accessibilityState={{
@@ -736,8 +760,16 @@ export function PostComposerModal({
 						</View>
 
 						{/* Unified Editor Card */}
-						<View className="bg-card shadow-neo">
-							<View className="overflow-hidden border-2 border-border bg-card">
+						<View
+							className={
+								fullBleed ? "bg-card" : "bg-card shadow-neo"
+							}>
+							<View
+								className={`overflow-hidden bg-card ${
+									fullBleed
+										? "border-b-2 border-border"
+										: "border-2 border-border"
+								}`}>
 								{/* Headline Strip */}
 								<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-4 py-2">
 									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
@@ -773,6 +805,11 @@ export function PostComposerModal({
 									onChangeText={setContent}
 									maxLength={5000}
 									disabled={isSubmitting}
+									mentionGuild={
+										visibility === "house"
+											? effectiveGuild
+											: null
+									}
 									placeholder="Drop your thoughts, markdown, $math$, or ```code```..."
 									emptyPreviewText="Nothing to preview yet."
 								/>
@@ -866,8 +903,16 @@ export function PostComposerModal({
 						</View>
 
 						{/* Tags Card */}
-						<View className="bg-card shadow-neo-sm">
-							<View className="overflow-hidden border-2 border-border bg-card">
+						<View
+							className={
+								fullBleed ? "bg-card" : "bg-card shadow-neo-sm"
+							}>
+							<View
+								className={`overflow-hidden bg-card ${
+									fullBleed
+										? "border-b-2 border-border"
+										: "border-2 border-border"
+								}`}>
 								<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-4 py-2">
 									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
 										TAGS
@@ -877,7 +922,10 @@ export function PostComposerModal({
 									</Text>
 								</View>
 
-								<View className="flex-row flex-wrap items-center gap-2 bg-card p-3">
+								<View
+									className={`flex-row flex-wrap items-center gap-2 bg-card ${
+										fullBleed ? "px-4 py-3.5" : "p-3"
+									}`}>
 									{selectedTags.map((tag) => {
 										const displayTag = formatHashtag(tag);
 										return (

@@ -779,8 +779,8 @@ export default function FeedScreen() {
 					title="CREATE A POST"
 					description="Share code snippets, ask questions, or post campus updates with Markdown."
 					placement="top"
-					style={{ bottom: Math.max(insets.bottom, 10) + 84 }}
-					className="absolute right-4 z-20">
+					style={{ bottom: Math.max(insets.bottom, 10) + 68 }}
+					className="absolute right-3.5 z-20">
 					<Pressable
 						accessibilityRole="button"
 						accessibilityLabel="Create new post"

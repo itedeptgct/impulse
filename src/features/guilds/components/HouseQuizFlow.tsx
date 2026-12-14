@@ -18,6 +18,7 @@ export interface HouseQuizFlowProps {
 	isRetake: boolean;
 	currentGuild: GuildInfo | null;
 	isSubmitting: boolean;
+	fullBleed?: boolean;
 	onCancel: () => void;
 	onComplete: (result: HouseQuizResult) => void;
 }
@@ -34,6 +35,7 @@ export function HouseQuizFlow({
 	isRetake,
 	currentGuild,
 	isSubmitting,
+	fullBleed = false,
 	onCancel,
 	onComplete,
 }: HouseQuizFlowProps) {
@@ -100,7 +102,12 @@ export function HouseQuizFlow({
 	const progressLabel = `Question ${stepNumber} of ${total}`;
 
 	return (
-		<View className="overflow-hidden border-2 border-border bg-card shadow-neo">
+		<View
+			className={
+				fullBleed
+					? "overflow-hidden border-b-2 border-border bg-card"
+					: "overflow-hidden border-2 border-border bg-card shadow-neo"
+			}>
 			{/* Top Terminal Header */}
 			<View className="flex-row items-center justify-between gap-3 border-b-2 border-border bg-primary px-4 py-3">
 				<View className="min-w-0 flex-1">
