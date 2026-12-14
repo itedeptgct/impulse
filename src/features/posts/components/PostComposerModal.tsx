@@ -805,6 +805,7 @@ export function PostComposerModal({
 									onChangeText={setContent}
 									maxLength={5000}
 									disabled={isSubmitting}
+									mentionScope="post"
 									mentionGuild={
 										visibility === "house"
 											? effectiveGuild

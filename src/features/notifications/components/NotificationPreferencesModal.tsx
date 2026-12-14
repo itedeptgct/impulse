@@ -59,7 +59,7 @@ const CATEGORY_ROWS: CategoryRowConfig[] = [
 	{
 		key: "mentions_enabled",
 		label: "@Mentions",
-		description: "When another member mentions your @username.",
+		description: "When you, your house, or @everyone are mentioned.",
 		icon: AtSign,
 	},
 	{

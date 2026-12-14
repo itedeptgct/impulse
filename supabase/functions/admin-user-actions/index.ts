@@ -28,6 +28,13 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_REGEX = /^[A-Za-z0-9_]+$/;
+const RESERVED_USERNAMES = new Set([
+	"everyone",
+	"octagram",
+	"chameleon",
+	"bluejays",
+	"blue_jays",
+]);
 const MAX_LEGAL_NAME_LENGTH = 50;
 
 function parseOptionalLegalName(
@@ -397,6 +404,14 @@ export async function handleAdminUserActions(
 				return jsonResponse(
 					{
 						error: "Username must be between 1 and 20 characters and contain only letters, numbers, and underscores",
+					},
+					400,
+				);
+			}
+			if (RESERVED_USERNAMES.has(trimmedUsername.toLowerCase())) {
+				return jsonResponse(
+					{
+						error: "This username is reserved for a special mention.",
 					},
 					400,
 				);

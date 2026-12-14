@@ -367,6 +367,7 @@ export function ChatComposer({
 				text={text}
 				cursorIndex={textCursor}
 				candidates={mentionCandidates}
+				scope={isGroup ? "group_chat" : "direct_chat"}
 				onSelectText={(next) => {
 					setText(next);
 					setTextCursor(undefined);

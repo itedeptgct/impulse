@@ -106,7 +106,7 @@ export default function FeedScreen() {
 
 	const profileGuild = profile?.guild;
 	const profileRole = profile?.role;
-	const isAdmin = profileRole === "admin";
+	const canBrowseAllHouses = profileRole === "admin" || profileRole === "mod";
 	const isStaff =
 		profileRole === "admin" ||
 		profileRole === "mod" ||
@@ -117,7 +117,7 @@ export default function FeedScreen() {
 	const activeFilter: FeedGuildFilter =
 		selectedGuild === "all"
 			? "all"
-			: isAdmin && isGuildId(selectedGuild)
+			: canBrowseAllHouses && isGuildId(selectedGuild)
 				? selectedGuild
 				: (currentHouse ?? "all");
 
@@ -129,13 +129,13 @@ export default function FeedScreen() {
 				setSelectedGuild("all");
 				return;
 			}
-			if (isAdmin && isGuildId(nextGuild)) {
+			if (canBrowseAllHouses && isGuildId(nextGuild)) {
 				setSelectedGuild(nextGuild);
 				return;
 			}
 			setSelectedGuild(currentHouse ?? "all");
 		});
-	}, [params.guild, currentHouse, isAdmin]);
+	}, [params.guild, currentHouse, canBrowseAllHouses]);
 
 	const userId = user?.id;
 
@@ -167,7 +167,7 @@ export default function FeedScreen() {
 	const resolvedFilter: FeedGuildFilter =
 		selectedGuild === "all"
 			? "all"
-			: isAdmin && isGuildId(selectedGuild)
+			: canBrowseAllHouses && isGuildId(selectedGuild)
 				? selectedGuild
 				: (targetHouse ?? "all");
 
@@ -176,7 +176,7 @@ export default function FeedScreen() {
 		sort: selectedSort,
 		userId,
 		profileGuild,
-		isAdmin,
+		isAdmin: canBrowseAllHouses,
 		pageSize: PAGE_SIZE,
 	});
 
@@ -410,13 +410,13 @@ export default function FeedScreen() {
 				order={0}
 				title="FEED SCOPE"
 				description={
-					isAdmin
+					canBrowseAllHouses
 						? "Switch between the campus-wide Public stream and any House feed."
 						: "Switch between the campus-wide Public stream and your House's private feed."
 				}
 				placement="bottom"
 				className={isWideViewport ? "shrink-0" : "w-full"}>
-				{isAdmin ? (
+				{canBrowseAllHouses ? (
 					isWideViewport ? (
 						<View className="shrink-0 flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs">
 							{publicTab}
@@ -827,7 +827,7 @@ export default function FeedScreen() {
 									setIsFeedDrawerOpen(false);
 								}}
 								className={`min-h-12 flex-row items-center justify-between px-3.5 py-3 ${
-									isAdmin || Boolean(currentHouse)
+									canBrowseAllHouses || Boolean(currentHouse)
 										? "border-b-2 border-border"
 										: ""
 								} ${
@@ -863,7 +863,7 @@ export default function FeedScreen() {
 								) : null}
 							</Pressable>
 
-							{(isAdmin
+							{(canBrowseAllHouses
 								? ALL_HOUSES
 								: currentHouse
 									? [currentHouse]
@@ -871,7 +871,7 @@ export default function FeedScreen() {
 							).map((houseId, idx, list) => {
 								const meta = HOUSE_META[houseId];
 								const isSelected = activeFilter === houseId;
-								const label = isAdmin
+								const label = canBrowseAllHouses
 									? meta.label
 									: houseMeta
 										? "HOUSE FEED"

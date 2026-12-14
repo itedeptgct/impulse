@@ -4,6 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import type { GuildId } from "@/features/guilds/types";
 import { unregisterPushTokenAsync } from "@/features/notifications/push";
+import { isReservedUsername } from "@/features/posts/utils/mentions";
 
 import { useAuthStore } from "./store";
 import type { AccountType, IdVerification, Profile } from "./types";
@@ -841,6 +842,9 @@ export async function changeUsername(
 	}
 
 	const normalized = trimmed.toLowerCase();
+	if (isReservedUsername(normalized)) {
+		throw new Error("This username is reserved for a special mention.");
+	}
 
 	const { error: profileError } = await supabase
 		.from("profiles")

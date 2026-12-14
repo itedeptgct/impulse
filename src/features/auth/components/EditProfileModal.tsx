@@ -33,6 +33,7 @@ import {
 	ModalSurface,
 	NeoInput,
 } from "@/components/ui";
+import { isReservedUsername } from "@/features/posts/utils/mentions";
 import { useThemeColors } from "@/theme";
 
 import { ProfileSurfaceEffect } from "./ProfileSurfaceEffect";
@@ -171,6 +172,10 @@ export function EditProfileModal({
 			setError(
 				"Username can only contain letters, numbers, and underscores.",
 			);
+			return;
+		}
+		if (isReservedUsername(cleanUsername)) {
+			setError("This username is reserved for a special mention.");
 			return;
 		}
 		if (displayName.trim().length > 50) {

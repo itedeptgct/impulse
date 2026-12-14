@@ -1,3 +1,4 @@
+import { useAuthStore } from "@auth/store";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useMemo } from "react";
@@ -13,7 +14,9 @@ import { useCSSVariable } from "uniwind";
 import {
 	linkifyMentionsInMarkdown,
 	MENTION_URL_PREFIX,
+	SPECIAL_MENTION_URL_PREFIX,
 } from "@/features/posts/utils/mentions";
+import { handleSpecialMentionPress } from "@/features/posts/utils/special-mention-navigation";
 import {
 	extractLinksFromText,
 	normalizeHref,
@@ -46,11 +49,19 @@ const WEB_LIST_STYLE_CSS = [
 	".enrm-text ul ul { list-style-type: circle; }",
 	".enrm-text ul ul ul { list-style-type: square; }",
 	".enrm-text ol { list-style-type: decimal; }",
+	'.enrm-text a[href^="mention-special://"] { display: inline-block; padding: 0 5px; border: 1px solid var(--color-border); line-height: 1.35; vertical-align: baseline; }',
+	'.enrm-text a[href="mention-special://everyone"] { cursor: default; }',
 ].join("\n");
 
 function ensureWebListMarkerStyles(): void {
 	if (Platform.OS !== "web" || typeof document === "undefined") return;
-	if (document.getElementById(WEB_LIST_STYLE_ID)) return;
+	const existing = document.getElementById(WEB_LIST_STYLE_ID);
+	if (existing) {
+		if (existing.textContent !== WEB_LIST_STYLE_CSS) {
+			existing.textContent = WEB_LIST_STYLE_CSS;
+		}
+		return;
+	}
 	const style = document.createElement("style");
 	style.id = WEB_LIST_STYLE_ID;
 	style.textContent = WEB_LIST_STYLE_CSS;
@@ -84,6 +95,11 @@ export function MarkdownContent({
 		rawSecondary,
 		rawBorder,
 		rawAccent,
+		rawPrimary,
+		rawPrimaryForeground,
+		rawNeoYellow,
+		rawNeoGreen,
+		rawNeoCyan,
 		rawPrimaryContainer,
 		rawInverseOnSurface,
 	] = useCSSVariable([
@@ -94,6 +110,11 @@ export function MarkdownContent({
 		"--color-secondary",
 		"--color-border",
 		"--color-accent",
+		"--color-primary",
+		"--color-primary-foreground",
+		"--color-neo-yellow",
+		"--color-neo-green",
+		"--color-neo-cyan",
 		"--color-primary-container",
 		"--color-inverse-on-surface",
 	]);
@@ -105,6 +126,11 @@ export function MarkdownContent({
 	const secondary = asColor(rawSecondary, "#eeeeea");
 	const border = asColor(rawBorder, "#000000");
 	const accent = asColor(rawAccent, "#ff2a00");
+	const primary = asColor(rawPrimary, "#000000");
+	const primaryForeground = asColor(rawPrimaryForeground, "#faf9f5");
+	const neoYellow = asColor(rawNeoYellow, "#ffe600");
+	const neoGreen = asColor(rawNeoGreen, "#00ff66");
+	const neoCyan = asColor(rawNeoCyan, "#00e5ff");
 	const primaryContainer = asColor(rawPrimaryContainer, "#1b1b1b");
 	const inverseOnSurface = asColor(rawInverseOnSurface, "#f1f1ed");
 
@@ -205,6 +231,60 @@ export function MarkdownContent({
 				underline: true,
 				fontFamily: "CourierPrime_700Bold",
 			},
+			linkVariants: {
+				"^mention-special://everyone$": {
+					color: "#0a0a0a",
+					backgroundColor: neoYellow,
+					underline: false,
+					fontFamily: "CourierPrime_700Bold",
+					pill: {
+						borderRadius: 0,
+						borderWidth: 1,
+						borderColor: border,
+						paddingHorizontal: 5,
+						paddingVertical: 1,
+					},
+				},
+				"^mention-special://octagram$": {
+					color: primaryForeground,
+					backgroundColor: primary,
+					underline: false,
+					fontFamily: "CourierPrime_700Bold",
+					pill: {
+						borderRadius: 0,
+						borderWidth: 1,
+						borderColor: border,
+						paddingHorizontal: 5,
+						paddingVertical: 1,
+					},
+				},
+				"^mention-special://chameleon$": {
+					color: "#0a0a0a",
+					backgroundColor: neoGreen,
+					underline: false,
+					fontFamily: "CourierPrime_700Bold",
+					pill: {
+						borderRadius: 0,
+						borderWidth: 1,
+						borderColor: border,
+						paddingHorizontal: 5,
+						paddingVertical: 1,
+					},
+				},
+				"^mention-special://bluejays$": {
+					color: "#0a0a0a",
+					backgroundColor: neoCyan,
+					underline: false,
+					fontFamily: "CourierPrime_700Bold",
+					pill: {
+						borderRadius: 0,
+						borderWidth: 1,
+						borderColor: border,
+						paddingHorizontal: 5,
+						paddingVertical: 1,
+					},
+				},
+			},
 			code: {
 				fontFamily: "JetBrainsMono_400Regular",
 				fontSize: codeFontSize,
@@ -304,11 +384,28 @@ export function MarkdownContent({
 		secondary,
 		border,
 		accent,
+		primary,
+		primaryForeground,
+		neoYellow,
+		neoGreen,
+		neoCyan,
 		primaryContainer,
 		inverseOnSurface,
 	]);
 
 	const handleLinkPress = useCallback((event: LinkPressEvent) => {
+		if (event.url.startsWith(SPECIAL_MENTION_URL_PREFIX)) {
+			const handle = event.url
+				.slice(SPECIAL_MENTION_URL_PREFIX.length)
+				.trim();
+			if (handle) {
+				handleSpecialMentionPress(
+					handle,
+					useAuthStore.getState().profile,
+				);
+			}
+			return;
+		}
 		if (event.url.startsWith(MENTION_URL_PREFIX)) {
 			const username = event.url.slice(MENTION_URL_PREFIX.length).trim();
 			if (username) {
@@ -343,7 +440,12 @@ export function MarkdownContent({
 		}
 		if (enableLinkPreviews) {
 			next.link = (block) => {
-				if (block.url.startsWith(MENTION_URL_PREFIX)) return undefined;
+				if (
+					block.url.startsWith(MENTION_URL_PREFIX) ||
+					block.url.startsWith(SPECIAL_MENTION_URL_PREFIX)
+				) {
+					return undefined;
+				}
 				const extracted = extractLinksFromText(block.url)[0];
 				if (!extracted) return undefined;
 				return <LinkPreviewCard link={extracted} />;

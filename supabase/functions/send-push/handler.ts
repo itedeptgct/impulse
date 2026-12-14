@@ -169,13 +169,39 @@ export function formatPushNotificationContent(
 
 		case "mention": {
 			const mentionSource = getDataString(data, "mention_source");
+			const mentionKind = getDataString(data, "mention_kind");
+			const mentionTarget = getDataString(data, "mention_target");
+			const targetPhrase =
+				mentionKind === "everyone"
+					? "@everyone"
+					: mentionKind === "house" && mentionTarget
+						? `@${mentionTarget}`
+						: "you";
+
+			if (mentionSource === "message") {
+				const convTitle = cleanPushText(
+					getDataString(data, "conversation_title"),
+				);
+				return {
+					title: convTitle
+						? `${actorName} mentioned ${targetPhrase} in ${truncateWords(convTitle, 36)}`
+						: `${actorName} mentioned ${targetPhrase} in a group chat`,
+					subtitle: usernameSubtitle,
+					body: rawBody
+						? truncateWords(rawBody, 160)
+						: "Tap to view the message.",
+					channelId: "messages",
+					categoryId: "mention",
+				};
+			}
+
 			const inPost =
 				mentionSource === "post" ||
 				(!mentionSource &&
 					rawTitle.toLowerCase().includes("in a post"));
 			const title = inPost
-				? `${actorName} mentioned you in a post`
-				: `${actorName} mentioned you in a comment`;
+				? `${actorName} mentioned ${targetPhrase} in a post`
+				: `${actorName} mentioned ${targetPhrase} in a comment`;
 			return {
 				title,
 				subtitle: postTitle

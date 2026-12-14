@@ -773,6 +773,8 @@ export function DispatchComposerModal({
 									onChangeText={setContent}
 									maxLength={5000}
 									disabled={isSubmitting}
+									mentionScope="dispatch"
+									mentionGuild={targetGuild}
 									placeholder="Enter official statement, announcement details, or house wire updates..."
 									emptyPreviewText="Nothing to preview yet."
 								/>

@@ -291,6 +291,7 @@ export function CommentItem({
 						<View className="mt-3 border-2 border-border bg-card shadow-neo-sm">
 							<DescriptionMarkdownEditor
 								showToolbarActions={false}
+								mentionScope="comment"
 								mentionGuild={mentionGuild}
 								value={editingCommentContent}
 								onChangeText={onChangeEditingContent}

@@ -1,3 +1,4 @@
+import { useAuthStore } from "@auth/store";
 import * as Haptics from "expo-haptics";
 import { Image as ExpoImage, type ImageLoadEventData } from "expo-image";
 import { router } from "expo-router";
@@ -31,6 +32,7 @@ import {
 	getOriginalMediaUrl,
 } from "@/features/posts/utils/media-variants";
 import { parseMentionSegments } from "@/features/posts/utils/mentions";
+import { handleSpecialMentionPress } from "@/features/posts/utils/special-mention-navigation";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { useThemeColors } from "@/theme";
 
@@ -672,6 +674,61 @@ export const MessageBubble = memo(function MessageBubble({
 																	segment,
 																	index,
 																) => {
+																	if (
+																		segment.type ===
+																		"special_mention"
+																	) {
+																		const chipClass =
+																			segment.handle ===
+																			"everyone"
+																				? "bg-neo-yellow text-neo-ink font-bold"
+																				: segment.handle ===
+																					  "octagram"
+																					? isOwnMessage
+																						? "bg-surface text-foreground font-bold"
+																						: "bg-primary text-primary-foreground font-bold"
+																					: segment.handle ===
+																						  "chameleon"
+																						? "bg-neo-green text-neo-ink font-bold"
+																						: "bg-neo-cyan text-neo-ink font-bold";
+
+																		if (
+																			segment.handle ===
+																			"everyone"
+																		) {
+																			return (
+																				<Text
+																					key={`${index}-${segment.handle}`}
+																					accessibilityRole="text"
+																					className={
+																						chipClass
+																					}>
+																					{`\u00A0${segment.value}\u00A0`}
+																				</Text>
+																			);
+																		}
+
+																		return (
+																			<Text
+																				key={`${index}-${segment.handle}`}
+																				accessibilityRole="link"
+																				onPress={(
+																					e,
+																				) => {
+																					e.stopPropagation();
+																					handleSpecialMentionPress(
+																						segment.handle,
+																						useAuthStore.getState()
+																							.profile,
+																					);
+																				}}
+																				className={
+																					chipClass
+																				}>
+																				{`\u00A0${segment.value}\u00A0`}
+																			</Text>
+																		);
+																	}
 																	if (
 																		segment.type ===
 																		"mention"

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { isReservedUsername } from "@/features/posts/utils/mentions";
+
 export const signInSchema = z.object({
 	email: z
 		.string()
@@ -37,6 +39,10 @@ export const signUpIdentitySchema = z.object({
 		.regex(
 			/^[a-zA-Z0-9_]+$/,
 			"Username can only contain letters, numbers, and underscores.",
+		)
+		.refine(
+			(val) => !isReservedUsername(val),
+			"This username is reserved for a special mention.",
 		),
 });
 
@@ -133,6 +139,10 @@ export const usernameSchema = z
 	.regex(
 		/^[a-zA-Z0-9_]+$/,
 		"Username can only contain letters, numbers, and underscores.",
+	)
+	.refine(
+		(val) => !isReservedUsername(val),
+		"This username is reserved for a special mention.",
 	);
 
 export const changeUsernameSchema = z.object({

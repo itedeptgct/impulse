@@ -31,6 +31,17 @@ export function resolveNotificationRoute(
 				? `/post/${postId}?commentId=${encodeURIComponent(commentId)}`
 				: `/post/${postId}`;
 		}
+		if (type === "mention") {
+			const rawConversationId =
+				payload.conversationId ?? (payload as any).conversation_id;
+			const conversationId =
+				typeof rawConversationId === "string"
+					? rawConversationId.trim()
+					: "";
+			if (conversationId.length > 0) {
+				return `/messages/${conversationId}`;
+			}
+		}
 	}
 
 	if (type === "message" || type === "chat_message") {
@@ -77,7 +88,7 @@ export function shouldSuppressForegroundNotification(
 
 	const payload = data as PushNotificationData;
 	const type = typeof payload.type === "string" ? payload.type.trim() : "";
-	if (type !== "message" && type !== "chat_message") {
+	if (type !== "message" && type !== "chat_message" && type !== "mention") {
 		return false;
 	}
 

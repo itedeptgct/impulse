@@ -189,6 +189,7 @@ export function CommentComposer({
 					onModeChange={setMode}
 					mentionsPlacement="top"
 					showMentions={isSignedIn}
+					mentionScope="comment"
 					mentionGuild={mentionGuild}
 					value={value}
 					onChangeText={onChangeText}

@@ -22,6 +22,7 @@ import {
 
 import type { GuildId } from "@/features/guilds/types";
 import { MentionAutocomplete } from "@/features/posts/components/MentionAutocomplete";
+import type { SpecialMentionScope } from "@/features/posts/utils/mentions";
 import { useThemeColors } from "@/theme";
 
 import { MarkdownContent } from "./MarkdownContent";
@@ -40,6 +41,7 @@ export interface DescriptionMarkdownEditorProps {
 	emptyPreviewText?: string;
 	showMentions?: boolean;
 	mentionGuild?: GuildId | null;
+	mentionScope?: Exclude<SpecialMentionScope, "group_chat" | "direct_chat">;
 	mentionsPlacement?: "inline" | "top";
 	showToolbarActions?: boolean;
 	hideHeader?: boolean;
@@ -90,6 +92,7 @@ export const DescriptionMarkdownEditor = forwardRef<
 		emptyPreviewText = "Nothing to preview yet.",
 		showMentions = true,
 		mentionGuild = null,
+		mentionScope = "post",
 		mentionsPlacement = "inline",
 		showToolbarActions = true,
 		hideHeader = false,
@@ -160,6 +163,7 @@ export const DescriptionMarkdownEditor = forwardRef<
 				text={value}
 				cursorIndex={cursorIndex}
 				guild={mentionGuild}
+				scope={mentionScope}
 				onSelectText={(next) => {
 					onChangeText(next);
 					setCursorIndex(undefined);
