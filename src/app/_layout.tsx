@@ -217,8 +217,8 @@ export default function RootLayout() {
 		CourierPrime_700Bold_Italic,
 		JetBrainsMono_400Regular,
 		JetBrainsMono_400Regular_Italic,
-		Ndot57: require("../assets/fonts/Ndot57-Regular.otf"),
-		Ndot57Caps: require("../assets/fonts/Ndot57Caps-Regular.otf"),
+		Ndot57: require("../../assets/fonts/Ndot57-Regular.otf"),
+		Ndot57Caps: require("../../assets/fonts/Ndot57Caps-Regular.otf"),
 	});
 
 	useEffect(() => {

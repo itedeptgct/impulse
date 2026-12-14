@@ -43,11 +43,13 @@ yarn-error.*
 /android
 
 # agentic
-.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/pr/
 .claude/
 .gemini/
 .superpowers/
-skills/
 skills-lock.json
 DESIGN.*
 CLAUDE.*

@@ -1,0 +1,48 @@
+name: Task
+description: Track an engineering, maintenance, refactor, documentation, or infrastructure task
+labels: ["Status: Unconfirmed"]
+body:
+    - type: markdown
+      attributes:
+          value: |
+              Use this template for scoped implementation work, refactors, documentation updates, CI/tooling changes, or infrastructure tasks.
+    - type: input
+      id: goal
+      attributes:
+          label: Goal
+          placeholder: Concise summary of what needs to be done
+      validations:
+          required: true
+    - type: textarea
+      id: context
+      attributes:
+          label: Context (optional)
+          placeholder: Background, constraints, or links to relevant code/docs
+    - type: textarea
+      id: acceptance_criteria
+      attributes:
+          label: Acceptance criteria
+          placeholder: |
+              - [ ] Concrete, verifiable outcome 1
+              - [ ] Concrete, verifiable outcome 2
+      validations:
+          required: true
+    - type: dropdown
+      id: surface
+      attributes:
+          label: Affected surface
+          description: Pick every area this task touches. (iOS is not yet supported.)
+          multiple: true
+          options:
+              - Android
+              - Web
+              - Supabase (DB / RLS / Edge Functions)
+              - Cloudflare R2 Worker
+              - CI / Tooling / Docs
+      validations:
+          required: false
+    - type: input
+      id: related_issues
+      attributes:
+          label: Related issues or PRs (optional)
+          placeholder: "#123, #456"

@@ -22,6 +22,7 @@ import {
 } from "@/features/notifications/hooks";
 import { registerForPushNotificationsAsync } from "@/features/notifications/push";
 import type { NotificationPreferencesPatch } from "@/features/notifications/types";
+import { useThemeColors } from "@/theme";
 
 export interface NotificationPreferencesModalProps {
 	open: boolean;
@@ -86,6 +87,7 @@ export function NotificationPreferencesModal({
 	onOpenChange,
 	userId,
 }: NotificationPreferencesModalProps) {
+	const colors = useThemeColors();
 	const {
 		data: preferences,
 		isLoading,
@@ -358,7 +360,7 @@ export function NotificationPreferencesModal({
 												className="rounded-none border-2 border-border bg-card">
 												<Icon
 													size={14}
-													color="#000000"
+													color={colors.foreground}
 													strokeWidth={2.5}
 												/>
 											</Item.Media>

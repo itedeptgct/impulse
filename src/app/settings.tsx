@@ -253,7 +253,7 @@ export default function SettingsScreen() {
 								<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-neo-green">
 									<ShieldCheck
 										size={16}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.4}
 									/>
 								</View>
@@ -339,7 +339,7 @@ export default function SettingsScreen() {
 							<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-neo-yellow">
 								<Compass
 									size={16}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.3}
 								/>
 							</View>
@@ -414,7 +414,7 @@ export default function SettingsScreen() {
 						THEME
 					</Text>
 					<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
-						Switch between light paper, Nexus dark, or match your
+						Switch between paper light, nexus dark, or match your
 						device appearance.
 					</Text>
 

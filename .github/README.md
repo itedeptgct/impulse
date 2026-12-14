@@ -1,111 +1,110 @@
-<!--- TITLE --->
+<p align="center">
+  <img src="../assets/icon.png" alt="Impulse icon" width="112" height="112" />
+</p>
 
-# <samp>impulse</samp>
+<h1 align="center">Impulse</h1>
 
-<!--- SHORT DESCRIPTION --->
+<p align="center">
+  A student network for the GCT Information Technology Education (ITE) Department
+</p>
 
-<img align="right" src="../assets/icon.png" width="96" alt="Impulse Icon" />
+<p align="center">
+  <a href="https://github.com/itedeptgct/impulse/blob/master/LICENSE.md"><img alt="License" src="https://img.shields.io/github/license/itedeptgct/impulse?style=flat-square" /></a>
+  <a href="https://github.com/itedeptgct/impulse/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/itedeptgct/impulse?style=flat-square" /></a>
+  <a href="https://github.com/itedeptgct/impulse/actions/workflows/check.yml"><img alt="CI check" src="https://img.shields.io/github/actions/workflow/status/itedeptgct/impulse/check.yml?style=flat-square&label=check" /></a>
+  <a href="https://github.com/itedeptgct/impulse/actions/workflows/android-build.yml"><img alt="Android build" src="https://img.shields.io/github/actions/workflow/status/itedeptgct/impulse/android-build.yml?style=flat-square&label=android%20build" /></a>
+</p>
 
-![GitHub License](https://img.shields.io/github/license/itedeptgct/impulse?style=for-the-badge)
-![GitHub Repo stars](https://img.shields.io/github/stars/itedeptgct/impulse?style=for-the-badge)
-[![Check](https://img.shields.io/github/actions/workflow/status/itedeptgct/impulse/check.yml?style=for-the-badge&label=check)](https://github.com/itedeptgct/impulse/actions/workflows/check.yml)
-[![Android Build](https://img.shields.io/github/actions/workflow/status/itedeptgct/impulse/android-build.yml?style=for-the-badge&label=android%20build)](https://github.com/itedeptgct/impulse/actions/workflows/android-build.yml)
+<p align="center">
+  <a href="#downloads"><b>Download</b></a>
+  &nbsp;·&nbsp;
+  <a href="#features">Features</a>
+  &nbsp;·&nbsp;
+  <a href="#setup">Setup</a>
+  &nbsp;·&nbsp;
+  <a href="#contributing">Contributing</a>
+  &nbsp;·&nbsp;
+  <a href="#credits">Credits</a>
+</p>
 
-> A student network for the Information Technology Education (ITE) Department.
+Impulse is a cross-platform mobile and web app built for BSIT and BSCS students of the Garcia College of Technology's Information Technology Education (ITE) Department. It brings together a departmental feed, three disciplinary guilds (Octagram, Chameleon, and Blue Jays), official dispatches and event schedules, real-time direct messaging, and role-based moderation.
 
-<!--- OVERVIEW --->
+Built with Expo, React Native, Supabase, and a Cloudflare R2 media worker. Runs on Android and Web (iOS is not yet supported).
 
-## <samp>OVERVIEW</samp>
+## Downloads
 
-Impulse is a mobile app built for BSIT and BSCS students of the Information Technology Education (ITE) Department. It brings together a departmental feed, three disciplinary guilds (Octagram, Chameleon, and Blue Jays), official dispatches and event schedules, real-time direct messaging, and role-based moderation.
-
-<!--- DOWNLOADS --->
-
-## <samp>DOWNLOADS</samp>
-
-- **Stable**: [Latest Release](https://github.com/itedeptgct/impulse/releases/latest)
-- **Nightly**: [Nightly Build](https://github.com/itedeptgct/impulse/releases/tag/nightly) (built automatically from `master`)
+- **Web**: [impulse.rocks](https://impulse.rocks)
+- **Android (Stable)**: [Latest Release](https://github.com/itedeptgct/impulse/releases/latest)
+- **Android (Nightly)**: [Nightly Build](https://github.com/itedeptgct/impulse/releases/tag/nightly) — built automatically from `master` with the latest fixes and limited testing.
 
 > [!TIP]
-> **Volunteers wanted:** Help test nightly builds and report crashes, regressions, or broken patches. Use the debug build when reporting issues. Your feedback helps us catch issues before release and improve the quality of stable builds.
+> **Volunteers wanted:** Help test [nightly builds](https://github.com/itedeptgct/impulse/releases/tag/nightly) and [report crashes or regressions](https://github.com/itedeptgct/impulse/issues/new/choose). Use a debug or nightly build when reporting issues so we can catch problems before stable releases.
 
-<!--- SETUP --->
+## Features
 
-## <samp>SETUP</samp>
+- **Departmental Feed**: posts with rich Markdown, code syntax highlighting, math rendering, link previews, and media attachments.
+- **Guilds**: three disciplinary houses — Octagram, Chameleon, and Blue Jays — with house overviews and membership.
+- **Dispatches**: official departmental announcements and event schedules.
+- **Real-time Messaging**: direct and group conversations with media uploads and live presence.
+- **Notifications & Updates**: push notifications, granular notification preferences, and built-in release/OTA update checks.
+- **Moderation & Admin**: student verification, role-based moderation, and administrative controls.
+
+## Setup
 
 ### Prerequisites
 
-- [mise](https://mise.jdx.dev/)
-- [Bun](https://bun.sh)
+- [mise](https://mise.jdx.dev/) (manages `bun` and `node` via `mise.toml`)
 - A [Supabase](https://supabase.com) project
 - A [Cloudflare R2](https://developers.cloudflare.com/r2/) bucket and Worker (for media uploads)
 
-### Installation
+### Local development
 
-1. **Clone the repository**
+```sh
+git clone https://github.com/itedeptgct/impulse.git
+cd impulse
+mise install
+bun install
+cp .env.example .env
+```
 
-   ```bash
-   git clone https://github.com/itedeptgct/impulse.git
-   cd impulse
-   ```
+Fill in `.env` with your Supabase and Cloudflare R2 configuration:
 
-2. **Install Bun and Node with mise**
-   (Skip to #3 if already installed)
+```env
+EXPO_PUBLIC_SUPABASE_URL="your-supabase-url"
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="your-supabase-publishable-key"
+EXPO_PUBLIC_R2_WORKER_URL="your-r2-worker-url"
+# Optional: HTTPS domain for Android App Links (falls back to impulse:// if unset)
+EXPO_PUBLIC_APP_LINK_DOMAIN=""
+```
 
-   ```bash
-   mise install
-   ```
+Start the app:
 
-3. **Install dependencies**
+```sh
+bun run dev         # Expo dev server (APP_VARIANT=development)
+bun run dev:tunnel  # Expo dev server with tunnel for physical devices
+bun run android     # Launch on Android
+bun run web         # Launch on Web
+bun run build:web   # Export production web bundle to dist/
+```
 
-   ```bash
-   bun install
-   ```
+### Cloudflare R2 worker (optional)
 
-4. **Configure environment variables**
+```sh
+cd workers/r2-storage
+bunx wrangler login
+bunx wrangler deploy
+```
 
-   Create a `.env` file in the root directory:
+## Contributing
 
-   ```bash
-   cp .env.example .env
-   ```
+[CI](./workflows/check.yml) runs `bun run fmt:check`, `bun run lint`, and `bun run typecheck` on every push to `master` and every pull request.
 
-   Edit `.env` and fill in your Supabase and Cloudflare R2 values:
+- Contribution guidelines and commit conventions: [CONTRIBUTING.md](./CONTRIBUTING.md)
+- Security vulnerabilities: [SECURITY.md](./SECURITY.md)
+- Community standards: [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)
+- Bugs, feature requests, and tasks: [Open an issue](https://github.com/itedeptgct/impulse/issues/new/choose)
 
-   ```env
-   EXPO_PUBLIC_SUPABASE_URL="your-supabase-url"
-   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY="your-supabase-publishable-key"
-   EXPO_PUBLIC_R2_WORKER_URL="your-r2-worker-url"
-   # Optional: HTTPS domain for Android App Links (falls back to impulse:// if unset)
-   EXPO_PUBLIC_APP_LINK_DOMAIN=""
-   ```
-
-5. **Deploy the Cloudflare R2 worker (optional)**
-
-   ```bash
-   cd workers/r2-storage
-   bunx wrangler login
-   bunx wrangler deploy
-   ```
-
-6. **Run the app**
-
-   ```bash
-   bun dev         # Start the Expo dev server
-   bun dev:tunnel  # Start with tunnel for physical devices
-   bun android     # Start on Android
-   bun web         # Start on web
-   ```
-
-<!--- CONTRIBUTING --->
-
-## <samp>CONTRIBUTING</samp>
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for development standards, commit conventions, and pull request guidelines.
-
-<!--- CREDITS --->
-
-## <samp>CREDITS</samp>
+## Credits
 
 |                                           Avatar                                           | Name                 | Role                   | GitHub                                   |
 | :----------------------------------------------------------------------------------------: | :------------------- | :--------------------- | :--------------------------------------- |
@@ -113,8 +112,12 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for development standards, commit conve
 | <img src="https://github.com/KiraZue.png" width="48" height="48" alt="Lord Adam Sualog" /> | **Lord Adam Sualog** | Developer              | [@KiraZue](https://github.com/KiraZue)   |
 |    <img src="https://github.com/kayx2-gt.png" width="48" height="48" alt="kayx2-gt" />     | **kayx2-gt**         | README Original Author | [@kayx2-gt](https://github.com/kayx2-gt) |
 
-<!--- LICENSE --->
+## OSS Contributors
 
-## <samp>LICENSE</samp>
+<a href="https://github.com/itedeptgct/impulse/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=itedeptgct/impulse" alt="Impulse contributors" />
+</a>
 
-This project is licensed under the [MIT](../LICENSE.md) license.
+## License
+
+Licensed under the [MIT](../LICENSE.md) license. See also our [Privacy Policy](../docs/legal/privacy-policy.md) and [Terms of Service](../docs/legal/terms-of-service.md).

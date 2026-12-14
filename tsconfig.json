@@ -14,8 +14,8 @@
 		"types": ["node", "bun"]
 	},
 	"include": [
-		"app/**/*.ts",
-		"app/**/*.tsx",
+		"src/app/**/*.ts",
+		"src/app/**/*.tsx",
 		"src/**/*.ts",
 		"src/**/*.tsx",
 		"src/**/*.d.ts",

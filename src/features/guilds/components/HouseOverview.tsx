@@ -13,6 +13,7 @@ import { Alert, Skeleton } from "panelui-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { NeoButton, NeoCard } from "@/components/ui";
+import { useThemeColors } from "@/theme";
 
 import type { GuildMetricsCounts } from "../api";
 import { GUILD_LIST } from "../constants";
@@ -29,6 +30,8 @@ function HouseStatusAlerts({
 	isPending,
 	verificationIdLabel,
 }: StatusAlertsProps) {
+	const colors = useThemeColors();
+
 	return (
 		<>
 			{isSwitchLocked ? (
@@ -55,7 +58,11 @@ function HouseStatusAlerts({
 					variant="default"
 					className="mt-3.5 rounded-none border-2 border-border bg-neo-yellow/25 shadow-neo-xs">
 					<Alert.Indicator>
-						<Clock size={16} color="#000000" strokeWidth={2.2} />
+						<Clock
+							size={16}
+							color={colors.foreground}
+							strokeWidth={2.2}
+						/>
 					</Alert.Indicator>
 					<Alert.Content>
 						<Alert.Title className="font-bold text-xs tracking-wider text-foreground uppercase">
@@ -102,6 +109,7 @@ export function CurrentHouseView({
 	onStartRetake,
 	onLeaveHouse,
 }: CurrentHouseViewProps) {
+	const colors = useThemeColors();
 	const { HeroIcon } = guild;
 	const isAlignmentLocked = isPending || isSwitchLocked;
 
@@ -165,7 +173,11 @@ export function CurrentHouseView({
 					</View>
 
 					<View className="flex-row items-center gap-1 border-2 border-border bg-neo-green px-2 py-0.5">
-						<Check size={11} color="#000000" strokeWidth={3} />
+						<Check
+							size={11}
+							color={colors.foreground}
+							strokeWidth={3}
+						/>
 						<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
 							ALIGNED
 						</Text>
@@ -186,7 +198,11 @@ export function CurrentHouseView({
 
 			{/* Tagline Strip */}
 			<View className="flex-row items-center gap-2 border-t-2 border-border bg-surface px-4 py-2.5">
-				<HeroIcon size={14} color="#000000" strokeWidth={2.4} />
+				<HeroIcon
+					size={14}
+					color={colors.foreground}
+					strokeWidth={2.4}
+				/>
 				<Text
 					numberOfLines={1}
 					className="min-w-0 flex-1 font-bold text-2xs tracking-widest text-foreground uppercase">
@@ -239,7 +255,11 @@ export function CurrentHouseView({
 				<Text className="font-bold text-xs tracking-widest text-foreground uppercase">
 					{`OPEN ${guild.name} FEED`}
 				</Text>
-				<ArrowRight size={16} color="#000000" strokeWidth={2.5} />
+				<ArrowRight
+					size={16}
+					color={colors.foreground}
+					strokeWidth={2.5}
+				/>
 			</Pressable>
 		</View>
 	);
@@ -261,13 +281,17 @@ export function CurrentHouseView({
 						isAlignmentLocked ? (
 							<Lock
 								size={15}
-								color={isSwitchLocked ? "#ff2a00" : "#000000"}
+								color={
+									isSwitchLocked
+										? "#ff2a00"
+										: colors.foreground
+								}
 								strokeWidth={2.4}
 							/>
 						) : (
 							<RotateCcw
 								size={15}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.4}
 							/>
 						)
@@ -351,6 +375,7 @@ export function UnalignedHouseView({
 	showDesktopNav,
 	onStartQuiz,
 }: UnalignedHouseViewProps) {
+	const colors = useThemeColors();
 	const isQuizLocked = isPending || isSwitchLocked;
 
 	return (
@@ -451,7 +476,9 @@ export function UnalignedHouseView({
 								<Lock
 									size={16}
 									color={
-										isSwitchLocked ? "#ff2a00" : "#000000"
+										isSwitchLocked
+											? "#ff2a00"
+											: colors.foreground
 									}
 									strokeWidth={2.5}
 								/>
