@@ -295,7 +295,7 @@ export function EditProfileModal({
 						keyboardShouldPersistTaps="handled"
 						className="flex-1 px-4 pt-4">
 						<View className="mx-auto w-full max-w-xl gap-5">
-							{/* Section 1: Live Operator Identity Preview & Avatar */}
+							{/* Section 1: Live User Identity Preview & Avatar */}
 							<View className="bg-card shadow-neo">
 								<View className="overflow-hidden border-2 border-border bg-card">
 									<ProfileSurfaceEffect

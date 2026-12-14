@@ -3,6 +3,7 @@ import * as Haptics from "expo-haptics";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FeedColumn } from "@/components/layout";
 import { MobileAlertSheet, MobileTopBar } from "@/components/ui";
@@ -35,6 +36,7 @@ const triggerHaptic = () => {
 
 export default function GuildsScreen() {
 	const { isDesktopWeb, showDesktopNav } = useResponsiveLayout();
+	const insets = useSafeAreaInsets();
 	const scrollRef = useRef<ScrollView>(null);
 
 	const user = useAuthStore((state) => state.user);
@@ -295,7 +297,9 @@ export default function GuildsScreen() {
 				contentContainerStyle={{
 					paddingTop: showDesktopNav ? 20 : 12,
 					paddingHorizontal: showDesktopNav ? 24 : 16,
-					paddingBottom: 40,
+					paddingBottom: showDesktopNav
+						? 40
+						: Math.max(insets.bottom, 10) + 96,
 				}}
 				showsVerticalScrollIndicator={false}>
 				<FeedColumn>

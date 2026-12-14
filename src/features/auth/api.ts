@@ -68,7 +68,7 @@ export async function signOut() {
 	} catch (e) {
 		console.warn("Failed to unregister push token during sign out:", e);
 	}
-	const { error } = await supabase.auth.signOut();
+	const { error } = await supabase.auth.signOut({ scope: "local" });
 	if (error) throw error;
 }
 

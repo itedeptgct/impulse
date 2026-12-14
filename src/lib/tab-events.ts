@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-export type TabReselectKey = "index" | "dispatch" | "messages";
+export type TabReselectKey = "index" | "dispatch" | "alerts" | "messages";
 
 type Listener = () => void;
 

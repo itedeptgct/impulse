@@ -52,7 +52,7 @@ export function resolveNotificationRoute(
 	}
 
 	if (type === "moderation") {
-		return "/notifications";
+		return "/(tabs)/alerts";
 	}
 
 	if (type === "profile") {

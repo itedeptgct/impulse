@@ -139,6 +139,7 @@ module.exports = {
 			"@react-native-community/datetimepicker",
 		],
 		extra: {
+			appVariant: IS_DEV ? "development" : "production",
 			router: {},
 			eas: {
 				projectId: "9a4799d7-c269-4a7c-93b8-09fec77e0b50",

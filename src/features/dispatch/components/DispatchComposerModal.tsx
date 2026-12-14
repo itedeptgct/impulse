@@ -300,9 +300,7 @@ export function DispatchComposerModal({
 			const authorObj = {
 				id: user.id,
 				username:
-					profile?.username ||
-					user.email?.split("@")[0] ||
-					"operator",
+					profile?.username || user.email?.split("@")[0] || "user",
 				display_name: profile?.display_name || null,
 				avatar_url: profile?.avatar_url || null,
 				email: profile?.email || user.email,

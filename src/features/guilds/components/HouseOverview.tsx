@@ -342,7 +342,7 @@ export function CurrentHouseView({
 					YOUR HOUSE
 				</Text>
 				<Text className="max-w-xl font-mono text-xs leading-relaxed tracking-wide text-foreground/75 uppercase">
-					ALIGNED OPERATOR DOSSIER · HOUSE-ENCRYPTED ACCESS ACTIVE.
+					ALIGNED USER DOSSIER · HOUSE-ENCRYPTED ACCESS ACTIVE.
 				</Text>
 
 				<HouseStatusAlerts
@@ -415,8 +415,8 @@ export function UnalignedHouseView({
 							DISCOVER YOUR HOUSE
 						</Text>
 						<Text className="font-sans text-sm leading-relaxed text-foreground/85">
-							Every Impulse operator belongs to one of three
-							Houses. Take the quick 6-question scenario quiz and
+							Every Impulse user belongs to one of three Houses.
+							Take the quick 6-question scenario quiz and
 							we&apos;ll automatically match you to the House that
 							fits your craft. You can retake the quiz anytime.
 						</Text>

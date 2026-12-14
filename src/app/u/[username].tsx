@@ -32,11 +32,13 @@ import { PostCard } from "@/features/posts/components/PostCard";
 import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLightboxModal";
 import type { Post } from "@/features/posts/types";
 import { ActiveDot } from "@/features/presence";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 export default function UserProfileScreen() {
 	const insets = useSafeAreaInsets();
+	const { isWideViewport } = useResponsiveLayout();
 	const colors = useThemeColors();
 	const { username } = useLocalSearchParams<{ username: string }>();
 	const currentUser = useAuthStore((state) => state.user);
@@ -255,17 +257,27 @@ export default function UserProfileScreen() {
 
 	const renderItem = useCallback(
 		({ item }: { item: Post }) => (
-			<View className="mx-auto w-full max-w-3xl px-4 sm:px-6">
+			<View
+				className={
+					isWideViewport ? "mx-auto w-full max-w-3xl px-6" : "w-full"
+				}>
 				<PostCard
 					post={item}
 					onVote={handleVote}
 					onOpenComments={handleOpenComments}
 					onPostUpdated={handlePostUpdated}
 					onPostDeleted={handlePostDeleted}
+					fullBleed={!isWideViewport}
 				/>
 			</View>
 		),
-		[handleVote, handleOpenComments, handlePostUpdated, handlePostDeleted],
+		[
+			handleVote,
+			handleOpenComments,
+			handlePostUpdated,
+			handlePostDeleted,
+			isWideViewport,
+		],
 	);
 
 	const isOwnProfile =
@@ -336,7 +348,12 @@ export default function UserProfileScreen() {
 				keyExtractor={(item) => item.id}
 				renderItem={renderItem}
 				ListHeaderComponent={
-					<View className="mx-auto w-full max-w-3xl px-4 sm:px-6">
+					<View
+						className={
+							isWideViewport
+								? "mx-auto w-full max-w-3xl px-6"
+								: "w-full"
+						}>
 						{isLoading ? (
 							<View className="items-center justify-center py-20">
 								<ActivityIndicator
@@ -346,9 +363,19 @@ export default function UserProfileScreen() {
 							</View>
 						) : (
 							<>
-								{/* Unified Operator Dossier Card */}
-								<View className="mb-6 bg-card shadow-neo">
-									<View className="overflow-hidden border-2 border-border bg-card">
+								{/* Unified User Dossier Card */}
+								<View
+									className={
+										isWideViewport
+											? "mb-6 bg-card shadow-neo"
+											: "bg-surface"
+									}>
+									<View
+										className={
+											isWideViewport
+												? "overflow-hidden border-2 border-border bg-card"
+												: "overflow-hidden border-b-2 border-border bg-surface"
+										}>
 										{/* Animated Surface Effect Cover */}
 										<View className="relative h-28 w-full bg-[#0A0A0A]">
 											<ProfileSurfaceEffect
@@ -360,7 +387,12 @@ export default function UserProfileScreen() {
 											/>
 
 											{/* Top Banner Stamps */}
-											<View className="absolute inset-x-3 top-3 flex-row items-center justify-between gap-2">
+											<View
+												className={`absolute top-3 flex-row items-center justify-between gap-2 ${
+													isWideViewport
+														? "inset-x-3"
+														: "inset-x-4"
+												}`}>
 												<View className="flex-row items-center gap-1.5 border border-white/30 bg-black/80 px-2 py-1">
 													<Text className="font-bold text-2xs tracking-widest text-white uppercase">
 														{guildData
@@ -388,7 +420,12 @@ export default function UserProfileScreen() {
 										</View>
 
 										{/* Avatar Seam & Identity */}
-										<View className="border-t-2 border-border bg-card px-4 pb-4">
+										<View
+											className={`border-t-2 border-border px-4 pb-4 ${
+												isWideViewport
+													? "bg-card"
+													: "bg-surface"
+											}`}>
 											<View className="flex-row items-end justify-between">
 												<View className="relative -mt-9">
 													{targetProfile?.avatar_url?.startsWith(
@@ -414,13 +451,20 @@ export default function UserProfileScreen() {
 																	borderColor:
 																		colors.border,
 																	backgroundColor:
-																		colors.card,
+																		isWideViewport
+																			? colors.card
+																			: colors.surface,
 																}}
 																contentFit="cover"
 															/>
 														</Pressable>
 													) : (
-														<View className="size-18 items-center justify-center border-2 border-border bg-surface">
+														<View
+															className={`size-18 items-center justify-center border-2 border-border ${
+																isWideViewport
+																	? "bg-surface"
+																	: "bg-card"
+															}`}>
 															<Text className="font-display text-2xl text-foreground uppercase">
 																{initials}
 															</Text>
@@ -447,7 +491,11 @@ export default function UserProfileScreen() {
 																true,
 															)
 														}
-														className="mt-2.5 flex-row items-center gap-1.5 border-2 border-border bg-surface px-3 py-1.5 active:bg-neo-green">
+														className={`mt-2.5 flex-row items-center gap-1.5 px-3 py-1.5 active:bg-neo-green ${
+															isWideViewport
+																? "border-2 border-border bg-surface"
+																: "border border-border bg-card"
+														}`}>
 														<PenSquare
 															size={13}
 															color={
@@ -534,8 +582,18 @@ export default function UserProfileScreen() {
 										</View>
 
 										{/* Docked 3-Column Telemetry Strip */}
-										<View className="flex-row border-t-2 border-border bg-surface">
-											<View className="flex-1 items-center justify-center border-r-2 border-border py-3">
+										<View
+											className={`flex-row ${
+												isWideViewport
+													? "border-t-2 border-border bg-surface"
+													: "border-t border-border bg-card"
+											}`}>
+											<View
+												className={`flex-1 items-center justify-center py-3 ${
+													isWideViewport
+														? "border-r-2 border-border"
+														: "border-r border-border"
+												}`}>
 												<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
 													POSTS
 												</Text>
@@ -544,7 +602,12 @@ export default function UserProfileScreen() {
 												</Text>
 											</View>
 
-											<View className="flex-1 items-center justify-center border-r-2 border-border py-3">
+											<View
+												className={`flex-1 items-center justify-center py-3 ${
+													isWideViewport
+														? "border-r-2 border-border"
+														: "border-r border-border"
+												}`}>
 												<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
 													KARMA
 												</Text>
@@ -568,11 +631,21 @@ export default function UserProfileScreen() {
 								</View>
 
 								{/* Archive Section Header */}
-								<View className="mb-4 flex-row items-center justify-between border-b-2 border-border pb-2.5">
+								<View
+									className={`flex-row items-center justify-between ${
+										isWideViewport
+											? "mb-4 border-b-2 border-border pb-2.5"
+											: "border-b-2 border-border bg-card px-4 py-2.5"
+									}`}>
 									<Text className="font-ndot-caps text-base tracking-wider text-foreground uppercase">
 										POST ARCHIVE
 									</Text>
-									<View className="border-2 border-border bg-primary px-2 py-0.5">
+									<View
+										className={`bg-primary px-2 py-0.5 ${
+											isWideViewport
+												? "border-2 border-border"
+												: "border border-border"
+										}`}>
 										<Text className="font-mono text-2xs text-primary-foreground tabular-nums">
 											{posts.length}
 										</Text>
@@ -584,7 +657,12 @@ export default function UserProfileScreen() {
 				}
 				ListEmptyComponent={
 					isLoading ? null : (
-						<View className="mx-auto w-full max-w-3xl px-4 sm:px-6">
+						<View
+							className={
+								isWideViewport
+									? "mx-auto w-full max-w-3xl px-6"
+									: "w-full px-4 py-2"
+							}>
 							<View className="bg-card shadow-neo">
 								<View className="items-center justify-center border-2 border-border bg-card p-8">
 									<Flame
@@ -617,7 +695,7 @@ export default function UserProfileScreen() {
 				onEndReachedThreshold={0.5}
 				contentContainerStyle={{
 					flexGrow: 1,
-					paddingTop: 16,
+					paddingTop: isWideViewport ? 16 : 0,
 					paddingBottom: Math.max(insets.bottom, 12) + 20,
 					maxWidth: 768,
 					width: "100%",

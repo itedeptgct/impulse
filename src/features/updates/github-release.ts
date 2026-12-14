@@ -41,7 +41,14 @@ const NIGHTLY_VERSION_REGEX = /^v?(\d+\.\d+\.\d+)-preview\.([0-9a-f]{7,40})$/i;
 const DEV_VERSION_REGEX = /^v?(\d+\.\d+\.\d+)-dev\.([0-9a-f]{7,40})$/i;
 const STABLE_SEMVER_REGEX = /^v?(\d+)\.(\d+)\.(\d+)$/i;
 
-export function parseAppBuildInfo(version: string): AppBuildInfo {
+export interface ParseAppBuildOptions {
+	isDevelopment?: boolean;
+}
+
+export function parseAppBuildInfo(
+	version: string,
+	options?: ParseAppBuildOptions,
+): AppBuildInfo {
 	const trimmed = version.trim();
 
 	const nightlyMatch = trimmed.match(NIGHTLY_VERSION_REGEX);
@@ -64,10 +71,14 @@ export function parseAppBuildInfo(version: string): AppBuildInfo {
 		};
 	}
 
+	const fallbackChannel: AppReleaseChannel = options?.isDevelopment
+		? "development"
+		: "stable";
+
 	const stableMatch = trimmed.match(STABLE_SEMVER_REGEX);
 	if (stableMatch) {
 		return {
-			channel: "stable",
+			channel: fallbackChannel,
 			version: trimmed,
 			semver: `${stableMatch[1]}.${stableMatch[2]}.${stableMatch[3]}`,
 			commitSha: null,
@@ -75,7 +86,7 @@ export function parseAppBuildInfo(version: string): AppBuildInfo {
 	}
 
 	return {
-		channel: "stable",
+		channel: fallbackChannel,
 		version: trimmed,
 		semver: null,
 		commitSha: null,
@@ -164,8 +175,9 @@ async function fetchGitHubRelease(
 
 export async function checkGitHubReleaseUpdate(
 	currentVersion: string,
+	options?: ParseAppBuildOptions,
 ): Promise<GitHubReleaseUpdateInfo | null> {
-	const build = parseAppBuildInfo(currentVersion);
+	const build = parseAppBuildInfo(currentVersion, options);
 	if (build.channel === "development") {
 		return null;
 	}

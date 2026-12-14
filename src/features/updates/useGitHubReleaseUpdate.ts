@@ -34,10 +34,24 @@ export interface UseGitHubReleaseUpdateResult {
 export function useGitHubReleaseUpdate(
 	autoCheck = true,
 ): UseGitHubReleaseUpdateResult {
-	const currentVersion = Constants.expoConfig?.version ?? "1.0.1";
+	const expoConfig = Constants.expoConfig;
+	const currentVersion = expoConfig?.version ?? "1.0.1";
+	const extra = expoConfig?.extra as { appVariant?: string } | undefined;
+	const scheme = expoConfig?.scheme;
+	const isDevScheme = Array.isArray(scheme)
+		? scheme.includes("impulse-dev")
+		: scheme === "impulse-dev";
+	const isDevelopmentBuild =
+		__DEV__ ||
+		extra?.appVariant === "development" ||
+		isDevScheme ||
+		expoConfig?.android?.package === "com.janleigh.impulse.dev";
 	const buildInfo = useMemo(
-		() => parseAppBuildInfo(currentVersion),
-		[currentVersion],
+		() =>
+			parseAppBuildInfo(currentVersion, {
+				isDevelopment: isDevelopmentBuild,
+			}),
+		[currentVersion, isDevelopmentBuild],
 	);
 
 	const [update, setUpdate] = useState<GitHubReleaseUpdateInfo | null>(null);
@@ -91,7 +105,9 @@ export function useGitHubReleaseUpdate(
 			setIsChecking(true);
 
 			try {
-				const found = await checkGitHubReleaseUpdate(currentVersion);
+				const found = await checkGitHubReleaseUpdate(currentVersion, {
+					isDevelopment: isDevelopmentBuild,
+				});
 				setUpdate(found);
 				if (force && found) {
 					setDismissedKey((prev) =>
@@ -106,7 +122,7 @@ export function useGitHubReleaseUpdate(
 				setIsChecking(false);
 			}
 		},
-		[buildInfo.channel, currentVersion, update],
+		[buildInfo.channel, currentVersion, isDevelopmentBuild, update],
 	);
 
 	useEffect(() => {
@@ -124,7 +140,9 @@ export function useGitHubReleaseUpdate(
 			}
 			isCheckingRef.current = true;
 			lastCheckAtRef.current = Date.now();
-			void checkGitHubReleaseUpdate(currentVersion)
+			void checkGitHubReleaseUpdate(currentVersion, {
+				isDevelopment: isDevelopmentBuild,
+			})
 				.then((found) => {
 					if (!cancelled) {
 						setUpdate(found);
@@ -157,7 +175,7 @@ export function useGitHubReleaseUpdate(
 			cancelled = true;
 			subscription.remove();
 		};
-	}, [buildInfo.channel, canAutoCheck, currentVersion]);
+	}, [buildInfo.channel, canAutoCheck, currentVersion, isDevelopmentBuild]);
 
 	const dismiss = useCallback(async () => {
 		if (!update) return;

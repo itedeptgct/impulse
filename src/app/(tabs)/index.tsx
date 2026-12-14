@@ -4,25 +4,29 @@ import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import {
 	AlertCircle,
+	Check,
 	Clock,
 	Flame,
 	Globe,
 	Plus,
+	Search,
+	SlidersHorizontal,
 	Star,
 	X,
 	Zap,
 } from "lucide-react-native";
-import { Tour } from "panelui-native";
+import { Drawer, Tour } from "panelui-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Platform,
 	Pressable,
 	RefreshControl,
-	ScrollView,
 	Text,
+	TextInput,
 	View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FeedColumn } from "@/components/layout";
 import { MobileTopBar, NetworkErrorCard } from "@/components/ui";
@@ -83,6 +87,7 @@ export default function FeedScreen() {
 		(state) => state.pendingAutoStartTour,
 	);
 	const { isWideViewport, showDesktopNav } = useResponsiveLayout();
+	const insets = useSafeAreaInsets();
 	const themeColors = useThemeColors();
 	const listRef = useRef<FlashListRef<Post>>(null);
 	const isRefreshingRef = useRef(false);
@@ -94,6 +99,8 @@ export default function FeedScreen() {
 	const [selectedGuild, setSelectedGuild] = useState<FeedGuildFilter>("all");
 	const [selectedSort, setSelectedSort] = useState<FeedSort>("hot");
 	const [isRetrying, setIsRetrying] = useState(false);
+	const [isFeedDrawerOpen, setIsFeedDrawerOpen] = useState(false);
+	const [feedSearchQuery, setFeedSearchQuery] = useState("");
 
 	const PAGE_SIZE = 20;
 
@@ -272,6 +279,19 @@ export default function FeedScreen() {
 		removePostFromFeedCaches(deletedId);
 	}, []);
 
+	const handleFeedSearchSubmit = useCallback(() => {
+		const trimmed = feedSearchQuery.trim();
+		triggerHaptic();
+		if (trimmed.length > 0) {
+			router.push({
+				pathname: "/(tabs)/search",
+				params: { q: trimmed },
+			} as any);
+		} else {
+			router.push("/(tabs)/search");
+		}
+	}, [feedSearchQuery]);
+
 	const getItemType = useCallback((item: Post) => {
 		const hasMedia = Boolean(
 			item.image_url || (item.image_urls && item.image_urls.length > 0),
@@ -290,10 +310,17 @@ export default function FeedScreen() {
 					onOpenComments={handleOpenComments}
 					onPostUpdated={handlePostUpdated}
 					onPostDeleted={handlePostDeleted}
+					fullBleed={!isWideViewport}
 				/>
 			</FeedColumn>
 		),
-		[handleVote, handleOpenComments, handlePostUpdated, handlePostDeleted],
+		[
+			handleVote,
+			handleOpenComments,
+			handlePostUpdated,
+			handlePostDeleted,
+			isWideViewport,
+		],
 	);
 
 	const renderHeader = () => {
@@ -468,9 +495,11 @@ export default function FeedScreen() {
 		return (
 			<FeedColumn>
 				<View
-					className={`border-b border-border/25 ${
-						isWideViewport ? "mb-5 pb-3.5" : "mb-3 pb-2.5"
-					}`}>
+					className={
+						isWideViewport
+							? "mb-5 border-b border-border/25 pb-3.5"
+							: "border-b-2 border-border px-4 pb-3"
+					}>
 					{showVerificationNotice && (
 						<View
 							className={`mb-3 flex-row items-start gap-2.5 border-2 p-3 shadow-neo-sm ${
@@ -545,20 +574,76 @@ export default function FeedScreen() {
 							</View>
 						</View>
 					) : (
-						<>
-							{scopeSwitcher}
-							<ScrollView
-								horizontal
-								showsHorizontalScrollIndicator={false}
-								contentContainerStyle={{
-									flexGrow: 1,
-									gap: 6,
-									paddingVertical: 1,
-								}}
-								className="mt-2 w-full">
-								{sortButtons}
-							</ScrollView>
-						</>
+						<View className="flex-row items-center gap-2">
+							<Tour.Step
+								order={0}
+								title="FEED CONTROLS"
+								description="Open the feed drawer to switch between Public and House streams or sort by Hot, New, and Top."
+								placement="bottom"
+								className="shrink-0">
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Open feed controls"
+									onPress={() => {
+										triggerHaptic();
+										setIsFeedDrawerOpen(true);
+									}}
+									className="h-11 cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-surface px-3 shadow-neo-xs active:translate-x-px active:translate-y-px">
+									<SlidersHorizontal
+										size={15}
+										color={themeColors.foreground}
+										strokeWidth={2.5}
+									/>
+									{activeFilter !== "all" ? (
+										<View
+											className={`size-2 border border-border ${HOUSE_META[activeFilter].dotClass}`}
+										/>
+									) : null}
+									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+										{SORT_TABS.find(
+											(t) => t.key === selectedSort,
+										)?.label.trim() ?? "HOT"}
+									</Text>
+								</Pressable>
+							</Tour.Step>
+
+							<View className="h-11 flex-1 flex-row items-center gap-2 border-2 border-border bg-surface px-3 shadow-neo-xs">
+								<Search
+									size={15}
+									color={themeColors.mutedForeground}
+									strokeWidth={2.5}
+								/>
+								<TextInput
+									value={feedSearchQuery}
+									onChangeText={setFeedSearchQuery}
+									onSubmitEditing={handleFeedSearchSubmit}
+									returnKeyType="search"
+									accessibilityLabel="Search posts, tags, or users"
+									placeholder="Search posts, #tags, @users..."
+									placeholderTextColor={
+										themeColors.placeholder
+									}
+									className="flex-1 font-mono text-xs text-foreground"
+								/>
+								{feedSearchQuery.length > 0 ? (
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel="Clear search query"
+										hitSlop={6}
+										onPress={() => {
+											triggerHaptic();
+											setFeedSearchQuery("");
+										}}
+										className="cursor-pointer border border-border bg-card p-1 active:bg-secondary">
+										<X
+											size={12}
+											color={themeColors.foreground}
+											strokeWidth={2.5}
+										/>
+									</Pressable>
+								) : null}
+							</View>
+						</View>
 					)}
 
 					{error && posts.length > 0 && (
@@ -580,7 +665,7 @@ export default function FeedScreen() {
 		if (isLoading) {
 			return (
 				<FeedColumn>
-					<FeedSkeleton count={3} />
+					<FeedSkeleton count={3} fullBleed={!isWideViewport} />
 				</FeedColumn>
 			);
 		}
@@ -588,7 +673,7 @@ export default function FeedScreen() {
 		if (error) {
 			return (
 				<FeedColumn>
-					<View className="py-4">
+					<View className={isWideViewport ? "py-4" : "px-4 py-4"}>
 						<NetworkErrorCard
 							message={error}
 							onRetry={handleRetry}
@@ -601,38 +686,40 @@ export default function FeedScreen() {
 
 		return (
 			<FeedColumn>
-				<View className="my-6 items-center justify-center border-2 border-border bg-surface p-8 shadow-neo">
-					<View className="size-12 items-center justify-center border-2 border-border bg-secondary shadow-neo-xs">
-						<Flame
-							size={24}
-							color={themeColors.foreground}
-							strokeWidth={2.5}
-						/>
-					</View>
-					<Text className="mt-4 font-display text-lg tracking-tight text-foreground uppercase">
-						NO POSTS YET
-					</Text>
-					<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-foreground/70">
-						yo, its ur chance to say &quot;first&quot; like a yt
-						comment HAHAHAHA
-					</Text>
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Create first post"
-						onPress={() => {
-							triggerHaptic();
-							openComposer();
-						}}
-						className="mt-5 cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-4 py-2.5 shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5">
-						<Plus
-							size={14}
-							color={themeColors.inkOnAccent}
-							strokeWidth={3}
-						/>
-						<Text className="font-bold text-xs text-neo-ink uppercase">
-							[ CREATE FIRST POST ]
+				<View className={isWideViewport ? undefined : "px-4"}>
+					<View className="my-6 items-center justify-center border-2 border-border bg-surface p-8 shadow-neo">
+						<View className="size-12 items-center justify-center border-2 border-border bg-secondary shadow-neo-xs">
+							<Flame
+								size={24}
+								color={themeColors.foreground}
+								strokeWidth={2.5}
+							/>
+						</View>
+						<Text className="mt-4 font-display text-lg tracking-tight text-foreground uppercase">
+							NO POSTS YET
 						</Text>
-					</Pressable>
+						<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-foreground/70">
+							yo, its ur chance to say &quot;first&quot; like a yt
+							comment HAHAHAHA
+						</Text>
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Create first post"
+							onPress={() => {
+								triggerHaptic();
+								openComposer();
+							}}
+							className="mt-5 cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-4 py-2.5 shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5">
+							<Plus
+								size={14}
+								color={themeColors.inkOnAccent}
+								strokeWidth={3}
+							/>
+							<Text className="font-bold text-xs text-neo-ink uppercase">
+								[ CREATE FIRST POST ]
+							</Text>
+						</Pressable>
+					</View>
 				</View>
 			</FeedColumn>
 		);
@@ -671,8 +758,10 @@ export default function FeedScreen() {
 				onEndReachedThreshold={0.5}
 				contentContainerStyle={{
 					paddingTop: isWideViewport ? 16 : 8,
-					paddingBottom: showDesktopNav ? 40 : 92,
-					paddingHorizontal: isWideViewport ? 24 : 16,
+					paddingBottom: showDesktopNav
+						? 40
+						: Math.max(insets.bottom, 10) + 150,
+					paddingHorizontal: isWideViewport ? 24 : 0,
 				}}
 				refreshControl={
 					<RefreshControl
@@ -690,7 +779,8 @@ export default function FeedScreen() {
 					title="CREATE A POST"
 					description="Share code snippets, ask questions, or post campus updates with Markdown."
 					placement="top"
-					className="absolute right-4 bottom-4 z-20">
+					style={{ bottom: Math.max(insets.bottom, 10) + 84 }}
+					className="absolute right-4 z-20">
 					<Pressable
 						accessibilityRole="button"
 						accessibilityLabel="Create new post"
@@ -710,6 +800,205 @@ export default function FeedScreen() {
 					</Pressable>
 				</Tour.Step>
 			)}
+
+			<Drawer open={isFeedDrawerOpen} onOpenChange={setIsFeedDrawerOpen}>
+				<Drawer.Content
+					side="start"
+					size="md"
+					className="rounded-none border-e-2 border-border bg-background">
+					<Drawer.Header
+						title="FEED CONTROLS"
+						description="Switch stream scope and sort order."
+						className="border-b-2 border-border pb-3"
+					/>
+					<Drawer.Body className="py-4">
+						<Text className="mb-2 font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+							FEED STREAM
+						</Text>
+						<View className="mb-5 border-2 border-border bg-surface shadow-neo-xs">
+							<Pressable
+								accessibilityRole="tab"
+								accessibilityState={{
+									selected: activeFilter === "all",
+								}}
+								onPress={() => {
+									triggerHaptic();
+									setSelectedGuild("all");
+									setIsFeedDrawerOpen(false);
+								}}
+								className={`min-h-12 flex-row items-center justify-between px-3.5 py-3 ${
+									isAdmin || Boolean(currentHouse)
+										? "border-b-2 border-border"
+										: ""
+								} ${
+									activeFilter === "all"
+										? "bg-primary"
+										: "bg-surface active:bg-secondary"
+								}`}>
+								<View className="flex-row items-center gap-2.5">
+									<Globe
+										size={15}
+										color={
+											activeFilter === "all"
+												? themeColors.primaryForeground
+												: themeColors.foreground
+										}
+										strokeWidth={2.5}
+									/>
+									<Text
+										className={`font-bold text-xs tracking-wider uppercase ${
+											activeFilter === "all"
+												? "text-primary-foreground"
+												: "text-foreground"
+										}`}>
+										PUBLIC
+									</Text>
+								</View>
+								{activeFilter === "all" ? (
+									<Check
+										size={15}
+										color={themeColors.green}
+										strokeWidth={2.8}
+									/>
+								) : null}
+							</Pressable>
+
+							{(isAdmin
+								? ALL_HOUSES
+								: currentHouse
+									? [currentHouse]
+									: []
+							).map((houseId, idx, list) => {
+								const meta = HOUSE_META[houseId];
+								const isSelected = activeFilter === houseId;
+								const label = isAdmin
+									? meta.label
+									: houseMeta
+										? "HOUSE FEED"
+										: "NO HOUSE";
+								return (
+									<Pressable
+										key={houseId}
+										accessibilityRole="tab"
+										accessibilityState={{
+											selected: isSelected,
+										}}
+										onPress={() => {
+											triggerHaptic();
+											setSelectedGuild(houseId);
+											setIsFeedDrawerOpen(false);
+										}}
+										className={`min-h-12 flex-row items-center justify-between px-3.5 py-3 ${
+											idx < list.length - 1
+												? "border-b-2 border-border"
+												: ""
+										} ${
+											isSelected
+												? "bg-primary"
+												: "bg-surface active:bg-secondary"
+										}`}>
+										<View className="flex-row items-center gap-2.5">
+											<View
+												className={`size-2.5 border ${
+													isSelected
+														? "border-primary-foreground/60"
+														: "border-border"
+												} ${meta.dotClass}`}
+											/>
+											<Text
+												className={`font-bold text-xs tracking-wider uppercase ${
+													isSelected
+														? "text-primary-foreground"
+														: "text-foreground"
+												}`}>
+												{label}
+											</Text>
+										</View>
+										{isSelected ? (
+											<Check
+												size={15}
+												color={themeColors.green}
+												strokeWidth={2.8}
+											/>
+										) : null}
+									</Pressable>
+								);
+							})}
+						</View>
+
+						<Text className="mb-2 font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+							SORT BY
+						</Text>
+						<View className="border-2 border-border bg-surface shadow-neo-xs">
+							{SORT_TABS.map((tab, idx) => {
+								const active = selectedSort === tab.key;
+								const Icon = tab.icon;
+								return (
+									<Pressable
+										key={tab.key}
+										accessibilityRole="tab"
+										accessibilityState={{
+											selected: active,
+										}}
+										onPress={() => {
+											triggerHaptic();
+											setSelectedSort(tab.key);
+											setIsFeedDrawerOpen(false);
+										}}
+										className={`min-h-12 flex-row items-center justify-between px-3.5 py-3 ${
+											idx < SORT_TABS.length - 1
+												? "border-b-2 border-border"
+												: ""
+										} ${
+											active
+												? "bg-primary"
+												: "bg-surface active:bg-secondary"
+										}`}>
+										<View className="flex-row items-center gap-2.5">
+											<Icon
+												size={15}
+												color={
+													active
+														? themeColors.green
+														: themeColors.foreground
+												}
+												strokeWidth={2.5}
+											/>
+											<Text
+												className={`font-bold text-xs tracking-wider uppercase ${
+													active
+														? "text-primary-foreground"
+														: "text-foreground"
+												}`}>
+												{tab.label}
+											</Text>
+										</View>
+										{active ? (
+											<Check
+												size={15}
+												color={themeColors.green}
+												strokeWidth={2.8}
+											/>
+										) : null}
+									</Pressable>
+								);
+							})}
+						</View>
+					</Drawer.Body>
+					<Drawer.Footer className="border-t-2 border-border pt-3">
+						<Drawer.Close>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Close feed controls"
+								className="h-11 w-full items-center justify-center border-2 border-border bg-primary shadow-neo-xs active:translate-x-px active:translate-y-px">
+								<Text className="font-bold text-xs tracking-wider text-primary-foreground uppercase">
+									DONE
+								</Text>
+							</Pressable>
+						</Drawer.Close>
+					</Drawer.Footer>
+				</Drawer.Content>
+			</Drawer>
 		</View>
 	);
 }

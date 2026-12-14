@@ -152,7 +152,7 @@ export function NotificationPreferencesModal({
 		<MobileSheet
 			open={open}
 			onOpenChange={onOpenChange}
-			title="NOTIFICATION PREFERENCES"
+			title="ALERT PREFERENCES"
 			subtitle="Control push and in-app alert delivery">
 			<MobileSheet.Body className="gap-4 pb-2">
 				{isLoading ? (
@@ -160,7 +160,7 @@ export function NotificationPreferencesModal({
 						<View className="flex-row items-center justify-between border-2 border-border bg-card p-3.5 shadow-neo-xs">
 							<View className="flex-1 gap-2 pr-4">
 								<Skeleton
-									label="Loading notification preferences"
+									label="Loading alert preferences"
 									className="h-3.5 w-36"
 								/>
 								<Skeleton className="h-3 w-52" />
@@ -198,8 +198,8 @@ export function NotificationPreferencesModal({
 									FAILED TO LOAD PREFERENCES
 								</Alert.Title>
 								<Alert.Description className="mt-1 font-mono text-xs leading-relaxed text-foreground">
-									Unable to sync your notification settings
-									right now.
+									Unable to sync your alert settings right
+									now.
 								</Alert.Description>
 							</Alert.Content>
 						</View>
@@ -240,7 +240,7 @@ export function NotificationPreferencesModal({
 								</View>
 								<View className="min-w-0 flex-1">
 									<Text className="font-bold text-xs tracking-wide text-foreground uppercase">
-										Push Notifications
+										Push Alerts
 									</Text>
 									<Text className="mt-0.5 font-mono text-xs leading-snug text-muted-foreground">
 										{pushEnabled
@@ -257,7 +257,7 @@ export function NotificationPreferencesModal({
 									true: "#00ff66",
 								}}
 								thumbColor="#000000"
-								accessibilityLabel="Push Notifications"
+								accessibilityLabel="Push Alerts"
 								onValueChange={(nextValue) =>
 									handleToggle("push_enabled", nextValue)
 								}
@@ -278,13 +278,13 @@ export function NotificationPreferencesModal({
 										/>
 										<Alert.Content className="min-w-0 flex-1">
 											<Alert.Title className="font-bold text-xs tracking-wide text-destructive uppercase">
-												SYSTEM NOTIFICATIONS BLOCKED
+												SYSTEM ALERTS BLOCKED
 											</Alert.Title>
 											<Alert.Description className="mt-1 font-mono text-2xs leading-relaxed text-foreground">
-												Notifications are disabled in
-												your device settings. Enable
-												them to receive alerts when the
-												app is closed.
+												Alerts are disabled in your
+												device settings. Enable them to
+												receive alerts when the app is
+												closed.
 											</Alert.Description>
 										</Alert.Content>
 									</View>

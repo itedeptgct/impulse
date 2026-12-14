@@ -66,9 +66,9 @@ import { toast } from "@/lib/toast";
 import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 export default function ProfileScreen() {
-	const params = useLocalSearchParams<{ resubmit?: string }>();
+	const params = useLocalSearchParams<{ resubmit?: string; tab?: string }>();
 	const insets = useSafeAreaInsets();
-	const { showDesktopNav } = useResponsiveLayout();
+	const { isWideViewport, showDesktopNav } = useResponsiveLayout();
 	const colors = useThemeColors();
 	const queryClient = useQueryClient();
 	const user = useAuthStore((state) => state.user);
@@ -251,6 +251,14 @@ export default function ProfileScreen() {
 		});
 	}, [params.resubmit, openResubmitSheet]);
 
+	useEffect(() => {
+		if (params.tab !== "saved") return;
+		queueMicrotask(() => {
+			setProfileTab("saved");
+			router.setParams({ tab: undefined });
+		});
+	}, [params.tab]);
+
 	const handleConfirmDeleteAccount = async () => {
 		setIsDeletingAccount(true);
 		setDeleteAccountError(null);
@@ -418,17 +426,27 @@ export default function ProfileScreen() {
 
 	const renderItem = useCallback(
 		({ item }: { item: Post }) => (
-			<View className="mx-auto w-full max-w-2xl px-4 sm:px-6">
+			<View
+				className={
+					isWideViewport ? "mx-auto w-full max-w-2xl px-6" : "w-full"
+				}>
 				<PostCard
 					post={item}
 					onVote={handleVote}
 					onOpenComments={handleOpenComments}
 					onPostUpdated={handlePostUpdated}
 					onPostDeleted={handlePostDeleted}
+					fullBleed={!isWideViewport}
 				/>
 			</View>
 		),
-		[handleVote, handleOpenComments, handlePostUpdated, handlePostDeleted],
+		[
+			handleVote,
+			handleOpenComments,
+			handlePostUpdated,
+			handlePostDeleted,
+			isWideViewport,
+		],
 	);
 
 	const initials = displayName
@@ -473,10 +491,25 @@ export default function ProfileScreen() {
 				keyExtractor={(item) => item.id}
 				renderItem={renderItem}
 				ListHeaderComponent={
-					<View className="mx-auto w-full max-w-2xl px-4 sm:px-6">
-						{/* Unified Operator Dossier Card */}
-						<View className="mb-5 bg-card shadow-neo">
-							<View className="overflow-hidden border-2 border-border bg-card">
+					<View
+						className={
+							isWideViewport
+								? "mx-auto w-full max-w-2xl px-6"
+								: "w-full"
+						}>
+						{/* Unified User Dossier Card */}
+						<View
+							className={
+								isWideViewport
+									? "mb-5 bg-card shadow-neo"
+									: "bg-surface"
+							}>
+							<View
+								className={
+									isWideViewport
+										? "overflow-hidden border-2 border-border bg-card"
+										: "overflow-hidden border-b-2 border-border bg-surface"
+								}>
 								{/* Animated Surface Effect Cover */}
 								<View className="relative h-28 w-full bg-[#0A0A0A]">
 									<ProfileSurfaceEffect
@@ -486,7 +519,12 @@ export default function ProfileScreen() {
 									/>
 
 									{/* Top Banner Stamps */}
-									<View className="absolute inset-x-3 top-3 flex-row items-center justify-between gap-2">
+									<View
+										className={`absolute top-3 flex-row items-center justify-between gap-2 ${
+											isWideViewport
+												? "inset-x-3"
+												: "inset-x-4"
+										}`}>
 										{guildData ? (
 											<View className="flex-row items-center gap-1.5 border border-white/30 bg-black/80 px-2 py-1">
 												<Text className="font-bold text-2xs tracking-widest text-white uppercase">
@@ -580,7 +618,12 @@ export default function ProfileScreen() {
 								</View>
 
 								{/* Avatar Seam & Identity */}
-								<View className="border-t-2 border-border bg-card px-4 pb-4">
+								<View
+									className={`border-t-2 border-border px-4 pb-4 ${
+										isWideViewport
+											? "bg-card"
+											: "bg-surface"
+									}`}>
 									<View className="flex-row items-end justify-between">
 										<View className="relative -mt-9">
 											{profile.avatar_url &&
@@ -607,13 +650,20 @@ export default function ProfileScreen() {
 															borderColor:
 																colors.border,
 															backgroundColor:
-																colors.card,
+																isWideViewport
+																	? colors.card
+																	: colors.surface,
 														}}
 														contentFit="cover"
 													/>
 												</Pressable>
 											) : (
-												<View className="size-18 items-center justify-center border-2 border-border bg-surface">
+												<View
+													className={`size-18 items-center justify-center border-2 border-border ${
+														isWideViewport
+															? "bg-surface"
+															: "bg-card"
+													}`}>
 													<Text className="font-display text-2xl text-foreground uppercase">
 														{initials}
 													</Text>
@@ -636,7 +686,11 @@ export default function ProfileScreen() {
 												onPress={() =>
 													router.push("/settings")
 												}
-												className="mt-2.5 flex-row items-center gap-1.5 border-2 border-border bg-surface px-3 py-1.5 active:bg-secondary">
+												className={`mt-2.5 flex-row items-center gap-1.5 px-3 py-1.5 active:bg-secondary ${
+													isWideViewport
+														? "border-2 border-border bg-surface"
+														: "border border-border bg-card"
+												}`}>
 												<Settings
 													size={13}
 													color={colors.foreground}
@@ -720,8 +774,18 @@ export default function ProfileScreen() {
 								</View>
 
 								{/* Docked 3-Column Telemetry Strip */}
-								<View className="flex-row border-t-2 border-border bg-surface">
-									<View className="flex-1 items-center justify-center border-r-2 border-border py-3">
+								<View
+									className={`flex-row ${
+										isWideViewport
+											? "border-t-2 border-border bg-surface"
+											: "border-t border-border bg-card"
+									}`}>
+									<View
+										className={`flex-1 items-center justify-center py-3 ${
+											isWideViewport
+												? "border-r-2 border-border"
+												: "border-r border-border"
+										}`}>
 										<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
 											POSTS
 										</Text>
@@ -730,7 +794,12 @@ export default function ProfileScreen() {
 										</Text>
 									</View>
 
-									<View className="flex-1 items-center justify-center border-r-2 border-border py-3">
+									<View
+										className={`flex-1 items-center justify-center py-3 ${
+											isWideViewport
+												? "border-r-2 border-border"
+												: "border-r border-border"
+										}`}>
 										<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
 											KARMA
 										</Text>
@@ -750,14 +819,23 @@ export default function ProfileScreen() {
 								</View>
 
 								{/* Docked 2-Column Action Footer */}
-								<View className="flex-row border-t-2 border-border bg-surface">
+								<View
+									className={`flex-row bg-surface ${
+										isWideViewport
+											? "border-t-2 border-border"
+											: "border-t border-border"
+									}`}>
 									<Pressable
 										accessibilityRole="button"
 										accessibilityLabel="Edit profile"
 										onPress={() =>
 											setIsEditProfileOpen(true)
 										}
-										className="h-11 flex-1 flex-row items-center justify-center gap-1.5 border-r-2 border-border active:bg-secondary">
+										className={`h-11 flex-1 flex-row items-center justify-center gap-1.5 active:bg-secondary ${
+											isWideViewport
+												? "border-r-2 border-border"
+												: "border-r border-border"
+										}`}>
 										<PenSquare
 											size={13}
 											color={colors.foreground}
@@ -789,41 +867,48 @@ export default function ProfileScreen() {
 						</View>
 
 						{verificationStatus === "rejected" && (
-							<View className="mb-5 bg-destructive/10 shadow-neo-sm">
-								<View className="border-2 border-destructive bg-card p-4">
-									<View className="flex-row items-start gap-3">
-										<AlertCircle
-											size={18}
-											color={colors.destructive}
-											strokeWidth={2.4}
-											className="mt-0.5"
-										/>
-										<View className="flex-1">
-											<Text className="font-ndot-caps text-sm text-destructive uppercase">
-												{isFacultyVerification
-													? "FACULTY ID RESUBMISSION REQUIRED"
-													: "STUDENT ID RESUBMISSION REQUIRED"}
-											</Text>
-											<Text className="mt-1 font-mono text-xs leading-relaxed text-foreground">
-												{verification?.rejection_reason ||
-													(isFacultyVerification
-														? "Your faculty credentials could not be verified. Please provide a clear, valid Garcia College of Technology (GCT) Faculty ID."
-														: "Your student credentials could not be verified. Please provide a clear, valid Garcia College of Technology (GCT) Student ID.")}
-											</Text>
-											<NeoButton
-												size="sm"
-												variant="destructive"
-												className="mt-3 self-start"
-												startContent={
-													<UploadCloud
-														size={14}
-														color="#ffffff"
-														strokeWidth={2.2}
-													/>
-												}
-												onPress={openResubmitSheet}>
-												UPLOAD NEW ID
-											</NeoButton>
+							<View
+								className={
+									isWideViewport
+										? "mb-5"
+										: "border-b-2 border-border bg-background px-4 py-3"
+								}>
+								<View className="bg-destructive/10 shadow-neo-sm">
+									<View className="border-2 border-destructive bg-card p-4">
+										<View className="flex-row items-start gap-3">
+											<AlertCircle
+												size={18}
+												color={colors.destructive}
+												strokeWidth={2.4}
+												className="mt-0.5"
+											/>
+											<View className="flex-1">
+												<Text className="font-ndot-caps text-sm text-destructive uppercase">
+													{isFacultyVerification
+														? "FACULTY ID RESUBMISSION REQUIRED"
+														: "STUDENT ID RESUBMISSION REQUIRED"}
+												</Text>
+												<Text className="mt-1 font-mono text-xs leading-relaxed text-foreground">
+													{verification?.rejection_reason ||
+														(isFacultyVerification
+															? "Your faculty credentials could not be verified. Please provide a clear, valid Garcia College of Technology (GCT) Faculty ID."
+															: "Your student credentials could not be verified. Please provide a clear, valid Garcia College of Technology (GCT) Student ID.")}
+												</Text>
+												<NeoButton
+													size="sm"
+													variant="destructive"
+													className="mt-3 self-start"
+													startContent={
+														<UploadCloud
+															size={14}
+															color="#ffffff"
+															strokeWidth={2.2}
+														/>
+													}
+													onPress={openResubmitSheet}>
+													UPLOAD NEW ID
+												</NeoButton>
+											</View>
 										</View>
 									</View>
 								</View>
@@ -831,15 +916,29 @@ export default function ProfileScreen() {
 						)}
 
 						{/* Unified Segmented Tabs & New Post Bar */}
-						<View className="mb-5 bg-surface shadow-neo-sm">
-							<View className="flex-row items-stretch overflow-hidden border-2 border-border bg-surface">
+						<View
+							className={
+								isWideViewport
+									? "mb-5 bg-surface shadow-neo-sm"
+									: "border-b-2 border-border bg-surface"
+							}>
+							<View
+								className={`flex-row items-stretch overflow-hidden bg-surface ${
+									isWideViewport
+										? "border-2 border-border"
+										: ""
+								}`}>
 								<Pressable
 									accessibilityRole="tab"
 									accessibilityState={{
 										selected: profileTab === "posts",
 									}}
 									onPress={() => setProfileTab("posts")}
-									className={`h-11 flex-1 flex-row items-center justify-center gap-1.5 border-r-2 border-border ${
+									className={`h-11 flex-1 flex-row items-center justify-center gap-1.5 ${
+										isWideViewport
+											? "border-r-2 border-border"
+											: "border-r border-border"
+									} ${
 										profileTab === "posts"
 											? "bg-primary"
 											: "bg-surface active:bg-secondary"
@@ -860,7 +959,11 @@ export default function ProfileScreen() {
 										selected: profileTab === "saved",
 									}}
 									onPress={() => setProfileTab("saved")}
-									className={`h-11 flex-1 flex-row items-center justify-center gap-1.5 border-r-2 border-border ${
+									className={`h-11 flex-1 flex-row items-center justify-center gap-1.5 ${
+										isWideViewport
+											? "border-r-2 border-border"
+											: "border-r border-border"
+									} ${
 										profileTab === "saved"
 											? "bg-neo-yellow"
 											: "bg-surface active:bg-secondary"
@@ -908,7 +1011,12 @@ export default function ProfileScreen() {
 					</View>
 				}
 				ListEmptyComponent={
-					<View className="mx-auto w-full max-w-2xl px-4 sm:px-6">
+					<View
+						className={
+							isWideViewport
+								? "mx-auto w-full max-w-2xl px-6"
+								: "w-full px-4 py-2"
+						}>
 						<View className="bg-card shadow-neo">
 							<View className="items-center justify-center border-2 border-border bg-card p-8">
 								{profileTab === "saved" ? (
@@ -1003,8 +1111,10 @@ export default function ProfileScreen() {
 				onEndReachedThreshold={0.5}
 				contentContainerStyle={{
 					flexGrow: 1,
-					paddingTop: 14,
-					paddingBottom: Math.max(insets.bottom, 16) + 32,
+					paddingTop: isWideViewport ? 14 : 0,
+					paddingBottom: showDesktopNav
+						? Math.max(insets.bottom, 16) + 32
+						: Math.max(insets.bottom, 10) + 96,
 					maxWidth: 672,
 					width: "100%",
 					alignSelf: "center",

@@ -842,7 +842,7 @@ export default function SearchScreen() {
 					contentContainerStyle={{
 						flexGrow: 1,
 						padding: 16,
-						paddingBottom: insets.bottom + 32,
+						paddingBottom: Math.max(insets.bottom, 10) + 92,
 					}}
 					keyboardShouldPersistTaps="handled"
 					showsVerticalScrollIndicator={false}>
@@ -989,7 +989,7 @@ export default function SearchScreen() {
 						renderItem={renderItem}
 						contentContainerStyle={{
 							padding: 16,
-							paddingBottom: insets.bottom + 32,
+							paddingBottom: Math.max(insets.bottom, 10) + 92,
 						}}
 						showsVerticalScrollIndicator={false}
 						keyboardShouldPersistTaps="handled"

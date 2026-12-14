@@ -3,9 +3,27 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { Calendar, Globe, Plus, Radio } from "lucide-react-native";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Platform, Pressable, RefreshControl, Text, View } from "react-native";
+import {
+	Calendar,
+	Check,
+	Globe,
+	Plus,
+	Radio,
+	Search,
+	SlidersHorizontal,
+	X,
+} from "lucide-react-native";
+import { Drawer } from "panelui-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	Platform,
+	Pressable,
+	RefreshControl,
+	Text,
+	TextInput,
+	View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FeedColumn } from "@/components/layout";
 import { MobileTopBar, NetworkErrorCard } from "@/components/ui";
@@ -49,6 +67,7 @@ export default function DispatchScreen() {
 	const profile = useAuthStore((state) => state.profile);
 	const refreshUserData = useAuthStore((state) => state.refreshUserData);
 	const { isWideViewport, showDesktopNav } = useResponsiveLayout();
+	const insets = useSafeAreaInsets();
 	const listRef = useRef<FlashListRef<Post>>(null);
 
 	const [posts, setPosts] = useState<Post[]>([]);
@@ -68,6 +87,8 @@ export default function DispatchScreen() {
 	);
 	const [error, setError] = useState<string | null>(null);
 	const [isRetrying, setIsRetrying] = useState(false);
+	const [isDispatchDrawerOpen, setIsDispatchDrawerOpen] = useState(false);
+	const [dispatchSearchQuery, setDispatchSearchQuery] = useState("");
 
 	const userId = user?.id;
 	const userRole = profile?.role;
@@ -264,15 +285,55 @@ export default function DispatchScreen() {
 				? "all"
 				: selectedFilter;
 
-	const filteredPosts = filterDispatches(
-		posts,
-		effectiveFilter,
-		eventsOnly,
-		userGuild,
+	const scopedPosts = useMemo(
+		() => filterDispatches(posts, effectiveFilter, eventsOnly, userGuild),
+		[posts, effectiveFilter, eventsOnly, userGuild],
 	);
+
+	const trimmedSearchQuery = dispatchSearchQuery.trim().toLowerCase();
+	const filteredPosts = useMemo(() => {
+		if (!trimmedSearchQuery) return scopedPosts;
+		return scopedPosts.filter((post) => {
+			if (post.title.toLowerCase().includes(trimmedSearchQuery)) {
+				return true;
+			}
+			if (post.content.toLowerCase().includes(trimmedSearchQuery)) {
+				return true;
+			}
+			if (
+				post.event_location &&
+				post.event_location.toLowerCase().includes(trimmedSearchQuery)
+			) {
+				return true;
+			}
+			if (
+				post.author?.username &&
+				post.author.username.toLowerCase().includes(trimmedSearchQuery)
+			) {
+				return true;
+			}
+			if (
+				Array.isArray(post.tags) &&
+				post.tags.some((t) =>
+					t.toLowerCase().includes(trimmedSearchQuery),
+				)
+			) {
+				return true;
+			}
+			return false;
+		});
+	}, [scopedPosts, trimmedSearchQuery]);
 
 	// Get empty state title and subtitle
 	const getEmptyState = () => {
+		if (trimmedSearchQuery.length > 0) {
+			return {
+				title: "NO MATCHING DISPATCHES",
+				subtitle:
+					"No broadcasts match your search query. Try another keyword or clear filters.",
+			};
+		}
+
 		if (eventsOnly) {
 			return {
 				title: "NO UPCOMING CAMPUS EVENTS SCHEDULED",
@@ -324,7 +385,7 @@ export default function DispatchScreen() {
 		if (isLoading) {
 			return (
 				<FeedColumn>
-					<FeedSkeleton count={3} />
+					<FeedSkeleton count={3} fullBleed={!isWideViewport} />
 				</FeedColumn>
 			);
 		}
@@ -332,7 +393,7 @@ export default function DispatchScreen() {
 		if (error) {
 			return (
 				<FeedColumn>
-					<View className="py-4">
+					<View className={isWideViewport ? "py-4" : "px-4 py-4"}>
 						<NetworkErrorCard
 							message={error}
 							onRetry={handleRetry}
@@ -347,48 +408,50 @@ export default function DispatchScreen() {
 
 		return (
 			<FeedColumn>
-				<View className="my-8 items-center border-2 border-border bg-surface p-6 text-center shadow-neo">
-					<View className="mb-3.5 size-12 items-center justify-center border-2 border-border bg-neo-yellow shadow-neo-xs">
-						{eventsOnly ? (
-							<Calendar
-								size={22}
-								color={themeColors.inkOnAccent}
-								strokeWidth={2.4}
-							/>
-						) : (
-							<Radio
-								size={22}
-								color={themeColors.inkOnAccent}
-								strokeWidth={2.4}
-							/>
+				<View className={isWideViewport ? undefined : "px-4"}>
+					<View className="my-8 items-center border-2 border-border bg-surface p-6 text-center shadow-neo">
+						<View className="mb-3.5 size-12 items-center justify-center border-2 border-border bg-neo-yellow shadow-neo-xs">
+							{eventsOnly ? (
+								<Calendar
+									size={22}
+									color={themeColors.inkOnAccent}
+									strokeWidth={2.4}
+								/>
+							) : (
+								<Radio
+									size={22}
+									color={themeColors.inkOnAccent}
+									strokeWidth={2.4}
+								/>
+							)}
+						</View>
+						<Text className="mb-2 text-center font-display text-base tracking-tight text-foreground uppercase">
+							{emptyState.title}
+						</Text>
+						<Text className="mb-4 text-center font-mono text-xs leading-relaxed text-foreground/70">
+							{emptyState.subtitle}
+						</Text>
+
+						{canAuthor && trimmedSearchQuery.length === 0 && (
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Issue official dispatch"
+								onPress={() => {
+									triggerHaptic();
+									openComposer();
+								}}
+								className="cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-4 py-2.5 shadow-neo-xs hover:opacity-95 active:translate-x-px active:translate-y-px">
+								<Plus
+									size={14}
+									color={themeColors.inkOnAccent}
+									strokeWidth={2.8}
+								/>
+								<Text className="font-bold text-xs tracking-wider text-neo-ink uppercase">
+									ISSUE FIRST DISPATCH
+								</Text>
+							</Pressable>
 						)}
 					</View>
-					<Text className="mb-2 text-center font-display text-base tracking-tight text-foreground uppercase">
-						{emptyState.title}
-					</Text>
-					<Text className="mb-4 text-center font-mono text-xs leading-relaxed text-foreground/70">
-						{emptyState.subtitle}
-					</Text>
-
-					{canAuthor && (
-						<Pressable
-							accessibilityRole="button"
-							accessibilityLabel="Issue official dispatch"
-							onPress={() => {
-								triggerHaptic();
-								openComposer();
-							}}
-							className="cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-yellow px-4 py-2.5 shadow-neo-xs hover:opacity-95 active:translate-x-px active:translate-y-px">
-							<Plus
-								size={14}
-								color={themeColors.inkOnAccent}
-								strokeWidth={2.8}
-							/>
-							<Text className="font-bold text-xs tracking-wider text-neo-ink uppercase">
-								ISSUE FIRST DISPATCH
-							</Text>
-						</Pressable>
-					)}
 				</View>
 			</FeedColumn>
 		);
@@ -597,36 +660,102 @@ export default function DispatchScreen() {
 			</Pressable>
 		);
 
+		const activeHouseId: GuildId | null =
+			effectiveFilter === "my_house"
+				? userGuild
+				: isGuildFilter(effectiveFilter)
+					? effectiveFilter
+					: null;
+		const activeScopeLabel =
+			effectiveFilter === "global"
+				? "GLOBAL"
+				: activeHouseId
+					? HOUSE_META[activeHouseId].label
+					: "ALL";
+
 		return (
 			<FeedColumn>
 				<View
-					className={`border-b border-border/25 ${
-						isWideViewport ? "mb-5 pb-3.5" : "mb-3 pb-2.5"
-					}`}>
+					className={
+						isWideViewport
+							? "mb-5 border-b border-border/25 pb-3.5"
+							: "border-b-2 border-border px-4 pb-3"
+					}>
 					{isWideViewport ? (
 						<View className="flex-row flex-wrap items-center justify-between gap-3">
 							{scopeSwitcher}
 							{eventsChip}
 						</View>
-					) : isAdmin ? (
-						<>
-							<View className="flex-row items-stretch gap-2">
-								{scopeSwitcher}
-								{eventsChip}
-							</View>
-							<View className="mt-2 flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs">
-								{ALL_HOUSES.map((houseId) =>
-									renderHouseTab(houseId, true),
-								)}
-							</View>
-						</>
 					) : (
-						<>
-							{scopeSwitcher}
-							<View className="mt-2 self-start">
-								{eventsChip}
+						<View className="flex-row items-center gap-2">
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Open dispatch controls"
+								onPress={() => {
+									triggerHaptic();
+									setIsDispatchDrawerOpen(true);
+								}}
+								className="h-11 shrink-0 cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-surface px-3 shadow-neo-xs active:translate-x-px active:translate-y-px">
+								<SlidersHorizontal
+									size={15}
+									color={themeColors.foreground}
+									strokeWidth={2.5}
+								/>
+								{activeHouseId ? (
+									<View
+										className={`size-2 border border-border ${HOUSE_META[activeHouseId].dotClass}`}
+									/>
+								) : null}
+								<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+									{activeScopeLabel}
+								</Text>
+								{eventsOnly ? (
+									<View className="border border-border bg-neo-yellow p-0.5">
+										<Calendar
+											size={10}
+											color={themeColors.inkOnAccent}
+											strokeWidth={2.6}
+										/>
+									</View>
+								) : null}
+							</Pressable>
+
+							<View className="h-11 flex-1 flex-row items-center gap-2 border-2 border-border bg-surface px-3 shadow-neo-xs">
+								<Search
+									size={15}
+									color={themeColors.mutedForeground}
+									strokeWidth={2.5}
+								/>
+								<TextInput
+									value={dispatchSearchQuery}
+									onChangeText={setDispatchSearchQuery}
+									returnKeyType="search"
+									accessibilityLabel="Search dispatches and events"
+									placeholder="Search dispatches, events..."
+									placeholderTextColor={
+										themeColors.placeholder
+									}
+									className="flex-1 font-mono text-xs text-foreground"
+								/>
+								{dispatchSearchQuery.length > 0 ? (
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel="Clear dispatch search"
+										hitSlop={6}
+										onPress={() => {
+											triggerHaptic();
+											setDispatchSearchQuery("");
+										}}
+										className="cursor-pointer border border-border bg-card p-1 active:bg-secondary">
+										<X
+											size={12}
+											color={themeColors.foreground}
+											strokeWidth={2.5}
+										/>
+									</Pressable>
+								) : null}
 							</View>
-						</>
+						</View>
 					)}
 
 					{error && posts.length > 0 && (
@@ -661,6 +790,7 @@ export default function DispatchScreen() {
 							onOpenComments={handleOpenComments}
 							onPostUpdated={handlePostUpdated}
 							onPostDeleted={handlePostDeleted}
+							fullBleed={!isWideViewport}
 						/>
 					</FeedColumn>
 				)}
@@ -668,8 +798,10 @@ export default function DispatchScreen() {
 				ListEmptyComponent={renderEmpty}
 				contentContainerStyle={{
 					paddingTop: isWideViewport ? 16 : 8,
-					paddingBottom: showDesktopNav ? 40 : 92,
-					paddingHorizontal: isWideViewport ? 24 : 16,
+					paddingBottom: showDesktopNav
+						? 40
+						: Math.max(insets.bottom, 10) + 150,
+					paddingHorizontal: isWideViewport ? 24 : 0,
 				}}
 				refreshControl={
 					<RefreshControl
@@ -682,7 +814,9 @@ export default function DispatchScreen() {
 			/>
 
 			{canAuthor && !showDesktopNav && (
-				<View className="absolute right-4 bottom-4 z-20">
+				<View
+					style={{ bottom: Math.max(insets.bottom, 10) + 84 }}
+					className="absolute right-4 z-20">
 					<Pressable
 						accessibilityRole="button"
 						accessibilityLabel="Create official dispatch"
@@ -702,6 +836,271 @@ export default function DispatchScreen() {
 					</Pressable>
 				</View>
 			)}
+
+			<Drawer
+				open={isDispatchDrawerOpen}
+				onOpenChange={setIsDispatchDrawerOpen}>
+				<Drawer.Content
+					side="start"
+					size="md"
+					className="rounded-none border-e-2 border-border bg-background">
+					<Drawer.Header
+						title="DISPATCH CONTROLS"
+						description="Filter official broadcasts and events."
+						className="border-b-2 border-border pb-3"
+					/>
+					<Drawer.Body className="py-4">
+						<Text className="mb-2 font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+							BROADCAST CHANNEL
+						</Text>
+						<View className="mb-5 border-2 border-border bg-surface shadow-neo-xs">
+							<Pressable
+								accessibilityRole="tab"
+								accessibilityState={{
+									selected: effectiveFilter === "all",
+								}}
+								onPress={() => {
+									triggerHaptic();
+									setSelectedFilter("all");
+									setIsDispatchDrawerOpen(false);
+								}}
+								className={`min-h-12 flex-row items-center justify-between border-b-2 border-border px-3.5 py-3 ${
+									effectiveFilter === "all"
+										? "bg-primary"
+										: "bg-surface active:bg-secondary"
+								}`}>
+								<View className="flex-row items-center gap-2.5">
+									<Radio
+										size={15}
+										color={
+											effectiveFilter === "all"
+												? themeColors.primaryForeground
+												: themeColors.foreground
+										}
+										strokeWidth={2.5}
+									/>
+									<Text
+										className={`font-bold text-xs tracking-wider uppercase ${
+											effectiveFilter === "all"
+												? "text-primary-foreground"
+												: "text-foreground"
+										}`}>
+										ALL DISPATCHES
+									</Text>
+								</View>
+								{effectiveFilter === "all" ? (
+									<Check
+										size={15}
+										color={themeColors.green}
+										strokeWidth={2.8}
+									/>
+								) : null}
+							</Pressable>
+
+							<Pressable
+								accessibilityRole="tab"
+								accessibilityState={{
+									selected: effectiveFilter === "global",
+								}}
+								onPress={() => {
+									triggerHaptic();
+									setSelectedFilter("global");
+									setIsDispatchDrawerOpen(false);
+								}}
+								className={`min-h-12 flex-row items-center justify-between px-3.5 py-3 ${
+									isAdmin || Boolean(userGuild && houseMeta)
+										? "border-b-2 border-border"
+										: ""
+								} ${
+									effectiveFilter === "global"
+										? "bg-primary"
+										: "bg-surface active:bg-secondary"
+								}`}>
+								<View className="flex-row items-center gap-2.5">
+									<Globe
+										size={15}
+										color={
+											effectiveFilter === "global"
+												? themeColors.primaryForeground
+												: themeColors.foreground
+										}
+										strokeWidth={2.5}
+									/>
+									<Text
+										className={`font-bold text-xs tracking-wider uppercase ${
+											effectiveFilter === "global"
+												? "text-primary-foreground"
+												: "text-foreground"
+										}`}>
+										GLOBAL
+									</Text>
+								</View>
+								{effectiveFilter === "global" ? (
+									<Check
+										size={15}
+										color={themeColors.green}
+										strokeWidth={2.8}
+									/>
+								) : null}
+							</Pressable>
+
+							{isAdmin ? (
+								ALL_HOUSES.map((houseId, idx) => {
+									const meta = HOUSE_META[houseId];
+									const isSelected =
+										effectiveFilter === houseId;
+									return (
+										<Pressable
+											key={houseId}
+											accessibilityRole="tab"
+											accessibilityState={{
+												selected: isSelected,
+											}}
+											onPress={() => {
+												triggerHaptic();
+												setSelectedFilter(houseId);
+												setIsDispatchDrawerOpen(false);
+											}}
+											className={`min-h-12 flex-row items-center justify-between px-3.5 py-3 ${
+												idx < ALL_HOUSES.length - 1
+													? "border-b-2 border-border"
+													: ""
+											} ${
+												isSelected
+													? "bg-primary"
+													: "bg-surface active:bg-secondary"
+											}`}>
+											<View className="flex-row items-center gap-2.5">
+												<View
+													className={`size-2.5 border ${
+														isSelected
+															? "border-primary-foreground/60"
+															: "border-border"
+													} ${meta.dotClass}`}
+												/>
+												<Text
+													className={`font-bold text-xs tracking-wider uppercase ${
+														isSelected
+															? "text-primary-foreground"
+															: "text-foreground"
+													}`}>
+													{meta.label}
+												</Text>
+											</View>
+											{isSelected ? (
+												<Check
+													size={15}
+													color={themeColors.green}
+													strokeWidth={2.8}
+												/>
+											) : null}
+										</Pressable>
+									);
+								})
+							) : userGuild && houseMeta ? (
+								<Pressable
+									accessibilityRole="tab"
+									accessibilityState={{
+										selected:
+											effectiveFilter === "my_house",
+									}}
+									onPress={() => {
+										triggerHaptic();
+										setSelectedFilter("my_house");
+										setIsDispatchDrawerOpen(false);
+									}}
+									className={`min-h-12 flex-row items-center justify-between px-3.5 py-3 ${
+										effectiveFilter === "my_house"
+											? "bg-primary"
+											: "bg-surface active:bg-secondary"
+									}`}>
+									<View className="flex-row items-center gap-2.5">
+										<View
+											className={`size-2.5 border ${
+												effectiveFilter === "my_house"
+													? "border-primary-foreground/60"
+													: "border-border"
+											} ${houseMeta.dotClass}`}
+										/>
+										<Text
+											className={`font-bold text-xs tracking-wider uppercase ${
+												effectiveFilter === "my_house"
+													? "text-primary-foreground"
+													: "text-foreground"
+											}`}>
+											{houseMeta.label}
+										</Text>
+									</View>
+									{effectiveFilter === "my_house" ? (
+										<Check
+											size={15}
+											color={themeColors.green}
+											strokeWidth={2.8}
+										/>
+									) : null}
+								</Pressable>
+							) : null}
+						</View>
+
+						<Text className="mb-2 font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+							EVENT FILTER
+						</Text>
+						<View className="border-2 border-border bg-surface shadow-neo-xs">
+							<Pressable
+								accessibilityRole="button"
+								accessibilityState={{ selected: eventsOnly }}
+								onPress={() => {
+									triggerHaptic();
+									setEventsOnly((prev) => !prev);
+								}}
+								className={`min-h-12 flex-row items-center justify-between px-3.5 py-3 ${
+									eventsOnly
+										? "bg-neo-yellow"
+										: "bg-surface active:bg-secondary"
+								}`}>
+								<View className="flex-row items-center gap-2.5">
+									<Calendar
+										size={15}
+										color={
+											eventsOnly
+												? themeColors.inkOnAccent
+												: themeColors.foreground
+										}
+										strokeWidth={2.5}
+									/>
+									<Text
+										className={`font-bold text-xs tracking-wider uppercase ${
+											eventsOnly
+												? "text-neo-ink"
+												: "text-foreground"
+										}`}>
+										EVENTS ONLY
+									</Text>
+								</View>
+								{eventsOnly ? (
+									<Check
+										size={15}
+										color={themeColors.inkOnAccent}
+										strokeWidth={2.8}
+									/>
+								) : null}
+							</Pressable>
+						</View>
+					</Drawer.Body>
+					<Drawer.Footer className="border-t-2 border-border pt-3">
+						<Drawer.Close>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Close dispatch controls"
+								className="h-11 w-full items-center justify-center border-2 border-border bg-primary shadow-neo-xs active:translate-x-px active:translate-y-px">
+								<Text className="font-bold text-xs tracking-wider text-primary-foreground uppercase">
+									DONE
+								</Text>
+							</Pressable>
+						</Drawer.Close>
+					</Drawer.Footer>
+				</Drawer.Content>
+			</Drawer>
 		</View>
 	);
 }

@@ -77,7 +77,7 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 		profile?.display_name ||
 		profile?.username ||
 		user?.email?.split("@")[0] ||
-		"Operator";
+		"User";
 	const handle = profile?.username ? `@${profile.username}` : user?.email;
 	const initials = displayName.slice(0, 2).toUpperCase();
 
@@ -91,8 +91,10 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 	const isMessagesActive =
 		pathname.startsWith("/messages") && !isAnyComposerOpen;
 	const isSearchActive = pathname.startsWith("/search") && !isAnyComposerOpen;
-	const isNotificationsActive =
-		pathname.startsWith("/notifications") && !isAnyComposerOpen;
+	const isAlertsActive =
+		(pathname.startsWith("/alerts") ||
+			pathname.startsWith("/notifications")) &&
+		!isAnyComposerOpen;
 	const isProfileActive =
 		pathname.startsWith("/profile") && !isAnyComposerOpen;
 	const isSettingsActive =
@@ -150,14 +152,15 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 			barClass: "bg-neo-green",
 		},
 		{
-			key: "notifications",
+			key: "alerts",
 			label: "ALERTS",
-			a11yLabel: "Notifications",
-			href: "/notifications",
+			a11yLabel: "Alerts",
+			href: "/(tabs)/alerts",
 			icon: Bell,
-			active: isNotificationsActive,
+			active: isAlertsActive,
 			barClass: "bg-destructive",
 			badgeCount: unreadNotifications,
+			reselectKey: "alerts",
 		},
 	];
 
@@ -392,11 +395,11 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 				</View>
 			</ScrollView>
 
-			{/* Operator Footer */}
+			{/* User Footer */}
 			<Tour.Step
 				order={5}
 				title="PROFILE & SETTINGS"
-				description="Open your operator dossier, adjust preferences, or replay this tour anytime in Settings."
+				description="Open your user dossier, adjust preferences, or replay this tour anytime in Settings."
 				placement="top">
 				<View
 					className={`border-t-2 border-border bg-background ${

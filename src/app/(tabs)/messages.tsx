@@ -288,9 +288,7 @@ export default function MessagesScreen() {
 				nextMuted,
 			);
 			toast.success(
-				nextMuted
-					? "Notifications muted for this chat"
-					: "Notifications unmuted",
+				nextMuted ? "Alerts muted for this chat" : "Alerts unmuted",
 			);
 		} catch (err: unknown) {
 			toggleMuteConversationLocally(
@@ -299,7 +297,7 @@ export default function MessagesScreen() {
 				userId,
 			);
 			const e = err as Error;
-			toast.error(e?.message || "Failed to update notification mute.");
+			toast.error(e?.message || "Failed to update alert mute.");
 		}
 	}, [selectedConversation, userId, toggleMuteConversationLocally]);
 
@@ -540,7 +538,7 @@ export default function MessagesScreen() {
 						/>
 					}
 					contentContainerStyle={{
-						paddingBottom: insets.bottom + 24,
+						paddingBottom: Math.max(insets.bottom, 10) + 92,
 					}}
 					ListEmptyComponent={
 						<InboxEmptyState
@@ -623,8 +621,8 @@ export default function MessagesScreen() {
 							)}
 							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
 								{selectedConversation?.is_muted
-									? "UNMUTE NOTIFICATIONS"
-									: "MUTE NOTIFICATIONS"}
+									? "UNMUTE ALERTS"
+									: "MUTE ALERTS"}
 							</Text>
 						</Pressable>
 
