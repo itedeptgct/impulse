@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const BASE_VERSION = "1.1.1";
+const BASE_VERSION = "1.2.0";
 const RUNTIME_VERSION = process.env.IMPULSE_RUNTIME_VERSION?.trim() || "1.1";
 const IS_DEV = process.env.APP_VARIANT === "development";
 const APP_VERSION = process.env.IMPULSE_APP_VERSION?.trim() || BASE_VERSION;
