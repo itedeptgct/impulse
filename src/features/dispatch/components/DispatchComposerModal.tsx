@@ -38,10 +38,12 @@ import {
 import type { GuildId } from "@/features/guilds/types";
 import {
 	createPost,
+	normalizePollOptionsInput,
 	normalizePostMedia,
 	serializePostMediaUrl,
 	updatePost,
 } from "@/features/posts/api";
+import { PollComposerSection } from "@/features/posts/components/PollComposerSection";
 import type { Post } from "@/features/posts/types";
 import { formatEventDateTime } from "@/lib/date";
 import { validateUploadFileSize } from "@/lib/media-validation";
@@ -116,6 +118,9 @@ export function DispatchComposerModal({
 	const [mediaUrls, setMediaUrls] = useState<string[]>([]);
 	const [eventLocation, setEventLocation] = useState("");
 	const [sendPush, setSendPush] = useState(true);
+	const [pollEnabled, setPollEnabled] = useState(false);
+	const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
+	const [pollAllowCustomChoices, setPollAllowCustomChoices] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -129,6 +134,9 @@ export function DispatchComposerModal({
 		setMediaUrls([]);
 		setEventLocation("");
 		setSendPush(true);
+		setPollEnabled(false);
+		setPollOptions(["", ""]);
+		setPollAllowCustomChoices(false);
 		setError(null);
 		setIsSubmitting(false);
 	};
@@ -163,6 +171,9 @@ export function DispatchComposerModal({
 				setMediaUrls(normalizePostMedia(editingPost));
 				setEventLocation(editingPost.event_location || "");
 				setSendPush(false);
+				setPollEnabled(false);
+				setPollOptions(["", ""]);
+				setPollAllowCustomChoices(false);
 				setError(null);
 				setIsSubmitting(false);
 				return;
@@ -176,6 +187,9 @@ export function DispatchComposerModal({
 			setMediaUrls([]);
 			setEventLocation("");
 			setSendPush(true);
+			setPollEnabled(false);
+			setPollOptions(["", ""]);
+			setPollAllowCustomChoices(false);
 			setError(null);
 			setIsSubmitting(false);
 		});
@@ -282,13 +296,24 @@ export function DispatchComposerModal({
 		}
 	};
 
+	const normalizedPollOptions = pollEnabled
+		? normalizePollOptionsInput(pollOptions)
+		: [];
+	const hasInvalidPoll =
+		!isEditing && pollEnabled && normalizedPollOptions.length < 2;
+
 	const isValid =
 		title.trim().length > 0 &&
 		title.length <= 120 &&
 		content.trim().length > 0 &&
-		content.length <= 5000;
+		content.length <= 5000 &&
+		!hasInvalidPoll;
 
 	const handleSubmit = async () => {
+		if (hasInvalidPoll) {
+			setError("Polls require at least 2 unique non-empty choices.");
+			return;
+		}
 		if (!isValid || isSubmitting) return;
 		if (!user?.id) {
 			setError("Authentication required to broadcast dispatches");
@@ -373,6 +398,15 @@ export function DispatchComposerModal({
 					image_url: serializePostMediaUrl(mediaUrls),
 					image_urls: mediaUrls,
 					send_push: sendPush,
+					...(pollEnabled
+						? {
+								poll: {
+									options: normalizedPollOptions,
+									allow_custom_choices:
+										pollAllowCustomChoices,
+								},
+							}
+						: {}),
 				},
 				authorObj,
 			);
@@ -842,6 +876,26 @@ export function DispatchComposerModal({
 								</Pressable>
 							</View>
 						</View>
+
+						{!isEditing && (
+							<PollComposerSection
+								enabled={pollEnabled}
+								onToggleEnabled={(next) => {
+									setPollEnabled(next);
+									if (next && pollOptions.length < 2) {
+										setPollOptions(["", ""]);
+									}
+								}}
+								options={pollOptions}
+								onChangeOptions={setPollOptions}
+								allowCustomChoices={pollAllowCustomChoices}
+								onToggleAllowCustomChoices={
+									setPollAllowCustomChoices
+								}
+								disabled={isSubmitting}
+								fullBleed={fullBleed}
+							/>
+						)}
 
 						{/* Card 3: Event Schedule & Venue (Optional) */}
 						<View

@@ -782,6 +782,7 @@ export default function DispatchScreen() {
 				ref={listRef}
 				data={isLoading ? [] : filteredPosts}
 				keyExtractor={(item) => item.id}
+				maintainVisibleContentPosition={{ disabled: true }}
 				renderItem={({ item }) => (
 					<FeedColumn>
 						<DispatchCard

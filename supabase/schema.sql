@@ -761,14 +761,285 @@ CREATE POLICY "Users can delete own bookmarks"
     ON public.post_bookmarks FOR DELETE
     USING (auth.uid() = user_id);
 
+-- Post Polls tables and policies
+CREATE TABLE IF NOT EXISTS public.post_polls (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    post_id UUID NOT NULL UNIQUE REFERENCES public.posts(id) ON DELETE CASCADE,
+    allow_custom_choices BOOLEAN NOT NULL DEFAULT false,
+    expires_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
+);
+
+ALTER TABLE public.post_polls ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Post polls are viewable for accessible posts"
+    ON public.post_polls FOR SELECT
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.posts
+            WHERE posts.id = post_polls.post_id
+        )
+    );
+
+CREATE POLICY "Post authors can create polls"
+    ON public.post_polls FOR INSERT
+    TO authenticated
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.posts
+            WHERE posts.id = post_polls.post_id
+              AND posts.author_id = auth.uid()
+        )
+    );
+
+CREATE POLICY "Post authors and mods can update polls"
+    ON public.post_polls FOR UPDATE
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.posts
+            WHERE posts.id = post_polls.post_id
+              AND posts.author_id = auth.uid()
+        )
+        OR EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role IN ('admin', 'mod')
+        )
+    )
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.posts
+            WHERE posts.id = post_polls.post_id
+              AND posts.author_id = auth.uid()
+        )
+        OR EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role IN ('admin', 'mod')
+        )
+    );
+
+CREATE POLICY "Post authors and mods can delete polls"
+    ON public.post_polls FOR DELETE
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.posts
+            WHERE posts.id = post_polls.post_id
+              AND posts.author_id = auth.uid()
+        )
+        OR EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role IN ('admin', 'mod')
+        )
+    );
+
+CREATE TABLE IF NOT EXISTS public.post_poll_options (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    poll_id UUID NOT NULL REFERENCES public.post_polls(id) ON DELETE CASCADE,
+    label TEXT NOT NULL CHECK (char_length(trim(label)) BETWEEN 1 AND 80),
+    position INT NOT NULL DEFAULT 0,
+    created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    is_custom BOOLEAN NOT NULL DEFAULT false,
+    votes_count INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_poll_options_poll_id
+    ON public.post_poll_options(poll_id, position, created_at);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_post_poll_options_unique_label
+    ON public.post_poll_options(poll_id, lower(trim(label)));
+
+CREATE OR REPLACE FUNCTION public.enforce_poll_option_limit()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_count INT;
+BEGIN
+    SELECT COUNT(*) INTO v_count
+    FROM public.post_poll_options
+    WHERE poll_id = NEW.poll_id;
+
+    IF v_count >= 20 THEN
+        RAISE EXCEPTION 'Poll has reached the maximum of 20 choices.';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_enforce_poll_option_limit ON public.post_poll_options;
+CREATE TRIGGER trg_enforce_poll_option_limit
+    BEFORE INSERT ON public.post_poll_options
+    FOR EACH ROW
+    EXECUTE FUNCTION public.enforce_poll_option_limit();
+
+ALTER TABLE public.post_poll_options ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Poll options are viewable for accessible polls"
+    ON public.post_poll_options FOR SELECT
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.post_polls
+            WHERE post_polls.id = post_poll_options.poll_id
+        )
+    );
+
+CREATE POLICY "Authors and voters can add poll options"
+    ON public.post_poll_options FOR INSERT
+    TO authenticated
+    WITH CHECK (
+        EXISTS (
+            SELECT 1
+            FROM public.post_polls pp
+            JOIN public.posts po ON po.id = pp.post_id
+            WHERE pp.id = post_poll_options.poll_id
+              AND (
+                  po.author_id = auth.uid()
+                  OR (
+                      pp.allow_custom_choices = true
+                      AND (pp.expires_at IS NULL OR pp.expires_at > NOW())
+                      AND post_poll_options.is_custom = true
+                      AND post_poll_options.created_by = auth.uid()
+                  )
+              )
+        )
+    );
+
+CREATE POLICY "Authors, creators, and mods can delete poll options"
+    ON public.post_poll_options FOR DELETE
+    TO authenticated
+    USING (
+        created_by = auth.uid()
+        OR EXISTS (
+            SELECT 1
+            FROM public.post_polls pp
+            JOIN public.posts po ON po.id = pp.post_id
+            WHERE pp.id = post_poll_options.poll_id
+              AND po.author_id = auth.uid()
+        )
+        OR EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role IN ('admin', 'mod')
+        )
+    );
+
+CREATE TABLE IF NOT EXISTS public.post_poll_votes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    poll_id UUID NOT NULL REFERENCES public.post_polls(id) ON DELETE CASCADE,
+    option_id UUID NOT NULL REFERENCES public.post_poll_options(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
+    UNIQUE (poll_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_poll_votes_option_id
+    ON public.post_poll_votes(option_id);
+
+ALTER TABLE public.post_poll_votes ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view own poll votes"
+    ON public.post_poll_votes FOR SELECT
+    TO authenticated
+    USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can insert own poll vote"
+    ON public.post_poll_votes FOR INSERT
+    TO authenticated
+    WITH CHECK (
+        auth.uid() = user_id
+        AND EXISTS (
+            SELECT 1
+            FROM public.post_polls pp
+            JOIN public.post_poll_options o ON o.poll_id = pp.id
+            WHERE pp.id = post_poll_votes.poll_id
+              AND o.id = post_poll_votes.option_id
+              AND (pp.expires_at IS NULL OR pp.expires_at > NOW())
+        )
+    );
+
+CREATE POLICY "Users can update own poll vote"
+    ON public.post_poll_votes FOR UPDATE
+    TO authenticated
+    USING (auth.uid() = user_id)
+    WITH CHECK (
+        auth.uid() = user_id
+        AND EXISTS (
+            SELECT 1
+            FROM public.post_polls pp
+            JOIN public.post_poll_options o ON o.poll_id = pp.id
+            WHERE pp.id = post_poll_votes.poll_id
+              AND o.id = post_poll_votes.option_id
+              AND (pp.expires_at IS NULL OR pp.expires_at > NOW())
+        )
+    );
+
+CREATE POLICY "Users can delete own poll vote"
+    ON public.post_poll_votes FOR DELETE
+    TO authenticated
+    USING (auth.uid() = user_id);
+
+CREATE OR REPLACE FUNCTION public.handle_post_poll_vote_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        UPDATE public.post_poll_options
+        SET votes_count = COALESCE((
+            SELECT COUNT(*) FROM public.post_poll_votes WHERE option_id = OLD.option_id
+        ), 0)
+        WHERE id = OLD.option_id;
+        RETURN OLD;
+    ELSIF TG_OP = 'UPDATE' THEN
+        IF OLD.option_id IS DISTINCT FROM NEW.option_id THEN
+            UPDATE public.post_poll_options
+            SET votes_count = COALESCE((
+                SELECT COUNT(*) FROM public.post_poll_votes WHERE option_id = OLD.option_id
+            ), 0)
+            WHERE id = OLD.option_id;
+        END IF;
+        UPDATE public.post_poll_options
+        SET votes_count = COALESCE((
+            SELECT COUNT(*) FROM public.post_poll_votes WHERE option_id = NEW.option_id
+        ), 0)
+        WHERE id = NEW.option_id;
+        RETURN NEW;
+    ELSE
+        UPDATE public.post_poll_options
+        SET votes_count = COALESCE((
+            SELECT COUNT(*) FROM public.post_poll_votes WHERE option_id = NEW.option_id
+        ), 0)
+        WHERE id = NEW.option_id;
+        RETURN NEW;
+    END IF;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_post_poll_vote_change ON public.post_poll_votes;
+CREATE TRIGGER on_post_poll_vote_change
+    AFTER INSERT OR UPDATE OR DELETE ON public.post_poll_votes
+    FOR EACH ROW
+    EXECUTE FUNCTION public.handle_post_poll_vote_change();
+
 -- Comments table and policies
 CREATE TABLE IF NOT EXISTS public.comments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     post_id UUID NOT NULL REFERENCES public.posts(id) ON DELETE CASCADE,
     author_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     content TEXT NOT NULL,
+    image_url TEXT,
     parent_id UUID REFERENCES public.comments(id) ON DELETE CASCADE,
     reply_to_username TEXT,
+    upvotes_count INT NOT NULL DEFAULT 0,
+    downvotes_count INT NOT NULL DEFAULT 0,
     is_deleted BOOLEAN NOT NULL DEFAULT false,
     updated_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
@@ -902,6 +1173,143 @@ DROP TRIGGER IF EXISTS on_comment_count_change ON public.comments;
 CREATE TRIGGER on_comment_count_change
     AFTER INSERT OR UPDATE OR DELETE ON public.comments
     FOR EACH ROW EXECUTE FUNCTION public.handle_comment_count_change();
+
+-- Comment votes table and policies
+CREATE TABLE IF NOT EXISTS public.comment_votes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    comment_id UUID NOT NULL REFERENCES public.comments(id) ON DELETE CASCADE,
+    vote INT NOT NULL CHECK (vote IN (-1, 1)),
+    created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
+    UNIQUE (user_id, comment_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_comment_votes_comment_id
+    ON public.comment_votes(comment_id);
+
+ALTER TABLE public.comment_votes ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view comment votes"
+    ON public.comment_votes FOR SELECT
+    TO authenticated
+    USING (true);
+
+CREATE POLICY "Users can cast or change own comment vote"
+    ON public.comment_votes FOR ALL
+    TO authenticated
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
+
+CREATE OR REPLACE FUNCTION public.handle_comment_vote_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        UPDATE public.comments
+        SET upvotes_count = COALESCE((SELECT COUNT(*) FROM public.comment_votes WHERE comment_id = OLD.comment_id AND vote = 1), 0),
+            downvotes_count = COALESCE((SELECT COUNT(*) FROM public.comment_votes WHERE comment_id = OLD.comment_id AND vote = -1), 0)
+        WHERE id = OLD.comment_id;
+        RETURN OLD;
+    ELSE
+        UPDATE public.comments
+        SET upvotes_count = COALESCE((SELECT COUNT(*) FROM public.comment_votes WHERE comment_id = NEW.comment_id AND vote = 1), 0),
+            downvotes_count = COALESCE((SELECT COUNT(*) FROM public.comment_votes WHERE comment_id = NEW.comment_id AND vote = -1), 0)
+        WHERE id = NEW.comment_id;
+        RETURN NEW;
+    END IF;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_comment_vote_change ON public.comment_votes;
+CREATE TRIGGER on_comment_vote_change
+    AFTER INSERT OR UPDATE OR DELETE ON public.comment_votes
+    FOR EACH ROW EXECUTE FUNCTION public.handle_comment_vote_change();
+
+CREATE OR REPLACE FUNCTION public.sync_author_karma_from_comment_vote()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_author_id UUID;
+    v_old_author_id UUID;
+    v_delta INT;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        SELECT author_id INTO v_author_id
+        FROM public.comments
+        WHERE id = NEW.comment_id;
+
+        IF v_author_id IS NOT NULL AND NEW.user_id <> v_author_id THEN
+            UPDATE public.profiles
+            SET karma = COALESCE(karma, 0) + NEW.vote
+            WHERE id = v_author_id;
+        END IF;
+        RETURN NEW;
+
+    ELSIF TG_OP = 'DELETE' THEN
+        SELECT author_id INTO v_author_id
+        FROM public.comments
+        WHERE id = OLD.comment_id;
+
+        IF v_author_id IS NOT NULL AND OLD.user_id <> v_author_id THEN
+            UPDATE public.profiles
+            SET karma = COALESCE(karma, 0) - OLD.vote
+            WHERE id = v_author_id;
+        END IF;
+        RETURN OLD;
+
+    ELSIF TG_OP = 'UPDATE' THEN
+        IF NEW.comment_id = OLD.comment_id THEN
+            SELECT author_id INTO v_author_id
+            FROM public.comments
+            WHERE id = NEW.comment_id;
+
+            IF v_author_id IS NOT NULL AND NEW.user_id <> v_author_id THEN
+                v_delta := NEW.vote - OLD.vote;
+                IF v_delta <> 0 THEN
+                    UPDATE public.profiles
+                    SET karma = COALESCE(karma, 0) + v_delta
+                    WHERE id = v_author_id;
+                END IF;
+            END IF;
+        ELSE
+            SELECT author_id INTO v_old_author_id
+            FROM public.comments
+            WHERE id = OLD.comment_id;
+
+            IF v_old_author_id IS NOT NULL AND OLD.user_id <> v_old_author_id THEN
+                UPDATE public.profiles
+                SET karma = COALESCE(karma, 0) - OLD.vote
+                WHERE id = v_old_author_id;
+            END IF;
+
+            SELECT author_id INTO v_author_id
+            FROM public.comments
+            WHERE id = NEW.comment_id;
+
+            IF v_author_id IS NOT NULL AND NEW.user_id <> v_author_id THEN
+                UPDATE public.profiles
+                SET karma = COALESCE(karma, 0) + NEW.vote
+                WHERE id = v_author_id;
+            END IF;
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_sync_author_karma_from_comment_vote ON public.comment_votes;
+CREATE TRIGGER trg_sync_author_karma_from_comment_vote
+    AFTER INSERT OR UPDATE OR DELETE ON public.comment_votes
+    FOR EACH ROW
+    EXECUTE FUNCTION public.sync_author_karma_from_comment_vote();
 
 -- ID Verification table and policies
 CREATE TABLE IF NOT EXISTS public.id_verifications (

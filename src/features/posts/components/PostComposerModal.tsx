@@ -37,6 +37,7 @@ import { useThemeColors } from "@/theme";
 import {
 	createPost,
 	isAllowedPostMediaAsset,
+	normalizePollOptionsInput,
 	normalizePostMedia,
 	normalizePostTags,
 	resolvePostGuild,
@@ -53,6 +54,7 @@ import {
 	savePostDraft,
 } from "../utils/drafts";
 import { formatHashtag } from "../utils/search-filter";
+import { PollComposerSection } from "./PollComposerSection";
 
 export interface PostComposerModalProps {
 	open?: boolean;
@@ -173,6 +175,9 @@ export function PostComposerModal({
 	const [tagInput, setTagInput] = useState("");
 	const [isAddingTag, setIsAddingTag] = useState(false);
 	const [mediaUrls, setMediaUrls] = useState<string[]>([]);
+	const [pollEnabled, setPollEnabled] = useState(false);
+	const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
+	const [pollAllowCustomChoices, setPollAllowCustomChoices] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [draftRestored, setDraftRestored] = useState(false);
@@ -198,6 +203,9 @@ export function PostComposerModal({
 		setActiveTray(tray);
 		setSelectedTags([]);
 		setMediaUrls([]);
+		setPollEnabled(false);
+		setPollOptions(["", ""]);
+		setPollAllowCustomChoices(false);
 		setTagInput("");
 		setIsAddingTag(false);
 		setDraftRestored(false);
@@ -250,6 +258,15 @@ export function PostComposerModal({
 					setSelectedTags(saved.selectedTags);
 					setMediaUrls(saved.mediaUrls);
 					setActiveTray(saved.activeTray ?? initialTray);
+					setPollEnabled(Boolean(saved.pollEnabled));
+					setPollOptions(
+						saved.pollOptions && saved.pollOptions.length >= 2
+							? saved.pollOptions
+							: ["", ""],
+					);
+					setPollAllowCustomChoices(
+						Boolean(saved.pollAllowCustomChoices),
+					);
 					setDraftRestored(true);
 				} else {
 					resetComposerFields(initialTray);
@@ -277,6 +294,9 @@ export function PostComposerModal({
 				selectedTags,
 				mediaUrls,
 				activeTray,
+				pollEnabled,
+				pollOptions,
+				pollAllowCustomChoices,
 			});
 		}, 400);
 
@@ -295,6 +315,9 @@ export function PostComposerModal({
 		selectedTags,
 		mediaUrls,
 		activeTray,
+		pollEnabled,
+		pollOptions,
+		pollAllowCustomChoices,
 	]);
 
 	const handleRequestClose = () => {
@@ -323,6 +346,8 @@ export function PostComposerModal({
 			content,
 			selectedTags,
 			mediaUrls,
+			pollEnabled,
+			pollOptions,
 		});
 		if (hasContent) {
 			setCloseConfirmOpen(true);
@@ -348,6 +373,9 @@ export function PostComposerModal({
 			selectedTags,
 			mediaUrls,
 			activeTray,
+			pollEnabled,
+			pollOptions,
+			pollAllowCustomChoices,
 		});
 		setCloseConfirmOpen(false);
 		handleClose();
@@ -465,6 +493,14 @@ export function PostComposerModal({
 			return;
 		}
 
+		const normalizedPollOptions = pollEnabled
+			? normalizePollOptionsInput(pollOptions)
+			: [];
+		if (pollEnabled && normalizedPollOptions.length < 2) {
+			setError("Polls require at least 2 unique non-empty choices.");
+			return;
+		}
+
 		setIsSubmitting(true);
 		setError(null);
 
@@ -481,6 +517,14 @@ export function PostComposerModal({
 			image_url: serializePostMediaUrl(mediaUrls),
 			image_urls: mediaUrls,
 			tags: selectedTags,
+			...(!isEditing && pollEnabled
+				? {
+						poll: {
+							options: normalizedPollOptions,
+							allow_custom_choices: pollAllowCustomChoices,
+						},
+					}
+				: {}),
 		};
 
 		try {
@@ -554,12 +598,18 @@ export function PostComposerModal({
 		},
 	];
 
+	const hasInvalidPoll =
+		!isEditing &&
+		pollEnabled &&
+		normalizePollOptionsInput(pollOptions).length < 2;
+
 	const isSubmitDisabled =
 		isSubmitting ||
 		!title.trim() ||
 		!content.trim() ||
 		title.length > 120 ||
-		content.length > 5000;
+		content.length > 5000 ||
+		hasInvalidPoll;
 
 	return (
 		<Modal
@@ -902,6 +952,26 @@ export function PostComposerModal({
 								</View>
 							</View>
 						</View>
+
+						{!isEditing && (
+							<PollComposerSection
+								enabled={pollEnabled}
+								onToggleEnabled={(next) => {
+									setPollEnabled(next);
+									if (next && pollOptions.length < 2) {
+										setPollOptions(["", ""]);
+									}
+								}}
+								options={pollOptions}
+								onChangeOptions={setPollOptions}
+								allowCustomChoices={pollAllowCustomChoices}
+								onToggleAllowCustomChoices={
+									setPollAllowCustomChoices
+								}
+								disabled={isSubmitting}
+								fullBleed={fullBleed}
+							/>
+						)}
 
 						{/* Tags Card */}
 						<View

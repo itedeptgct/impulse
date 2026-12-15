@@ -93,7 +93,12 @@ export function sortCommentTree(
 		if (sort === "old") {
 			return timeA - timeB;
 		}
-		// "top": prioritize threads with more replies, then newest
+		// "top": prioritize net vote score, then threads with more replies, then newest
+		const scoreA =
+			(a.comment.upvotes_count ?? 0) - (a.comment.downvotes_count ?? 0);
+		const scoreB =
+			(b.comment.upvotes_count ?? 0) - (b.comment.downvotes_count ?? 0);
+		if (scoreB !== scoreA) return scoreB - scoreA;
 		const repliesDiff = countSubtreeReplies(b) - countSubtreeReplies(a);
 		if (repliesDiff !== 0) return repliesDiff;
 		return timeB - timeA;

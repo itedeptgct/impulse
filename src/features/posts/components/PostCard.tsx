@@ -46,6 +46,7 @@ import { isLongPostContent } from "../utils/truncation";
 import { PostComposerModal } from "./PostComposerModal";
 import { PostMediaCarousel } from "./PostMediaCarousel";
 import { PostMediaLightboxModal } from "./PostMediaLightboxModal";
+import { PostPollCard } from "./PostPollCard";
 
 interface PostCardProps {
 	post: Post;
@@ -81,6 +82,22 @@ const GUILD_META: Record<
 	},
 };
 
+const MAX_OVERFLOW_CACHE = 500;
+const measuredOverflowCache = new Set<string>();
+
+function rememberOverflowKey(key: string): void {
+	if (
+		!measuredOverflowCache.has(key) &&
+		measuredOverflowCache.size >= MAX_OVERFLOW_CACHE
+	) {
+		const oldest = measuredOverflowCache.values().next().value;
+		if (oldest !== undefined) {
+			measuredOverflowCache.delete(oldest);
+		}
+	}
+	measuredOverflowCache.add(key);
+}
+
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
 		Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -98,7 +115,7 @@ function PostCardComponent({
 }: PostCardProps) {
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
-	const { isWideViewport } = useResponsiveLayout();
+	const { isWideViewport, width: viewportWidth } = useResponsiveLayout();
 	const colors = useThemeColors();
 	const isBookmarked = useBookmarksStore((s) =>
 		Boolean(s.bookmarkedIds[post.id]),
@@ -128,8 +145,10 @@ function PostCardComponent({
 		enableLinkPreviews && hasStandaloneMarkdownLink(post.content);
 
 	const isExpanded = expandedPostId === post.id;
+	const overflowCacheKey = `${post.id}:${post.content.length}:${Math.round(viewportWidth / 40)}`;
 	const isTruncatable =
 		measuredOverflowPostId === post.id ||
+		measuredOverflowCache.has(overflowCacheKey) ||
 		isLongPostContent(post.content, {
 			hideStandaloneUrls: showLinkPreview && !hasInlineLinkPreview,
 			compactInlineLinks: true,
@@ -348,15 +367,14 @@ function PostCardComponent({
 							selectable={false}
 							maxHeight={isExpanded ? undefined : 132}
 							onOverflowChange={(overflows) => {
-								if (
-									!isExpanded &&
-									overflows &&
-									measuredOverflowPostId !== post.id
-								) {
-									setMeasuredOverflowPostId(post.id);
+								if (!isExpanded && overflows) {
+									rememberOverflowKey(overflowCacheKey);
+									if (measuredOverflowPostId !== post.id) {
+										setMeasuredOverflowPostId(post.id);
+									}
 								}
 							}}
-							className={isTruncatable ? "mb-2" : "mb-3"}
+							className="mb-3"
 						/>
 
 						{isTruncatable && (
@@ -410,6 +428,19 @@ function PostCardComponent({
 								}
 								onMediaPress={(index) =>
 									setLightboxIndex(index)
+								}
+								className="mb-3"
+							/>
+						)}
+
+						{post.poll && (
+							<PostPollCard
+								poll={post.poll}
+								onPollUpdated={(updatedPoll) =>
+									onPostUpdated?.({
+										...post,
+										poll: updatedPoll,
+									})
 								}
 								className="mb-3"
 							/>
@@ -914,6 +945,7 @@ function areEqual(prevProps: PostCardProps, nextProps: PostCardProps): boolean {
 		p.downvotes_count !== n.downvotes_count ||
 		p.comments_count !== n.comments_count ||
 		p.user_vote !== n.user_vote ||
+		p.poll !== n.poll ||
 		p.is_edited !== n.is_edited ||
 		p.created_at !== n.created_at ||
 		p.updated_at !== n.updated_at

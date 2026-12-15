@@ -489,6 +489,7 @@ export default function ProfileScreen() {
 			<FlashList
 				data={profileTab === "saved" ? savedPosts : myPosts}
 				keyExtractor={(item) => item.id}
+				maintainVisibleContentPosition={{ disabled: true }}
 				renderItem={renderItem}
 				ListHeaderComponent={
 					<View

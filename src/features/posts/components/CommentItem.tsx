@@ -3,6 +3,8 @@ import * as Haptics from "expo-haptics";
 import { Image as ExpoImage } from "expo-image";
 import { router } from "expo-router";
 import {
+	ArrowDown,
+	ArrowUp,
 	CornerDownRight,
 	Flag,
 	MoreHorizontal,
@@ -23,6 +25,7 @@ import { DescriptionMarkdownEditor, MarkdownContent } from "@/components/ui";
 import { UserRoleBadge } from "@/features/auth/components/UserRoleBadge";
 import { GuildBadge } from "@/features/guilds/components/GuildBadge";
 import type { GuildId } from "@/features/guilds/types";
+import { normalizePostMedia } from "@/features/posts/api";
 import type { Comment } from "@/features/posts/types";
 import {
 	type CommentTreeNode,
@@ -30,6 +33,8 @@ import {
 	MAX_VISUAL_DEPTH,
 } from "@/features/posts/utils/comment-tree";
 import { useThemeColors } from "@/theme";
+
+import { PostMediaCarousel } from "./PostMediaCarousel";
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -55,6 +60,8 @@ export interface CommentItemProps {
 	onReply: (target: { id: string; username: string }) => void;
 	onRequestDelete: (comment: Comment) => void;
 	onRequestReport: (comment: Comment) => void;
+	onVoteComment: (comment: Comment, vote: 1 | -1) => void;
+	onOpenMedia: (mediaUrls: string[], index: number) => void;
 	targetCommentId?: string;
 	highlightedCommentId: string | null;
 	targetCommentRef: RefObject<View | null>;
@@ -85,6 +92,8 @@ export function CommentItem({
 	onReply,
 	onRequestDelete,
 	onRequestReport,
+	onVoteComment,
+	onOpenMedia,
 	targetCommentId,
 	highlightedCommentId,
 	targetCommentRef,
@@ -118,6 +127,10 @@ export function CommentItem({
 		comment.updated_at &&
 		comment.updated_at !== comment.created_at,
 	);
+	const mediaUrls = isDeleted ? [] : normalizePostMedia(comment);
+	const score = (comment.upvotes_count ?? 0) - (comment.downvotes_count ?? 0);
+	const isUpvoted = comment.user_vote === 1;
+	const isDownvoted = comment.user_vote === -1;
 
 	const handleAuthorPress = () => {
 		if (!comment.author?.username) return;
@@ -291,6 +304,8 @@ export function CommentItem({
 						<View className="mt-3 border-2 border-border bg-card shadow-neo-sm">
 							<DescriptionMarkdownEditor
 								showToolbarActions={false}
+								hideHeader
+								mode="write"
 								mentionScope="comment"
 								mentionGuild={mentionGuild}
 								value={editingCommentContent}
@@ -300,10 +315,7 @@ export function CommentItem({
 								autoGrow
 								maxLength={2000}
 								enableLinkPreviews={false}
-								previewFontSize={14}
-								previewMinHeightClassName="min-h-24"
 								placeholder="Edit your comment..."
-								emptyPreviewText="Nothing to preview yet."
 								autoFocus
 								disabled={isSavingCommentEdit}
 							/>
@@ -330,11 +342,13 @@ export function CommentItem({
 										accessibilityLabel="Save comment edit"
 										disabled={
 											isSavingCommentEdit ||
-											!editingCommentContent.trim()
+											(!editingCommentContent.trim() &&
+												mediaUrls.length === 0)
 										}
 										onPress={onSaveEdit}
 										className={`min-h-8 items-center justify-center border border-border bg-primary px-3.5 py-1.5 active:opacity-75 ${
-											!editingCommentContent.trim() ||
+											(!editingCommentContent.trim() &&
+												mediaUrls.length === 0) ||
 											isSavingCommentEdit
 												? "opacity-50"
 												: ""
@@ -355,51 +369,179 @@ export function CommentItem({
 						</View>
 					) : (
 						<>
-							<View className="mt-3">
-								<MarkdownContent
-									content={comment.content}
-									fontSize={14}
-									enableLinkPreviews={false}
-									selectable
+							{comment.content.trim().length > 0 && (
+								<View className="mt-3">
+									<MarkdownContent
+										content={comment.content}
+										fontSize={14}
+										enableLinkPreviews={false}
+										selectable
+									/>
+								</View>
+							)}
+
+							{mediaUrls.length > 0 && (
+								<PostMediaCarousel
+									mediaUrls={mediaUrls}
+									height={180}
+									maxHeight={300}
+									onMediaPress={(index) =>
+										onOpenMedia(mediaUrls, index)
+									}
+									className="mt-2.5"
 								/>
-							</View>
+							)}
 
-							<View className="mt-3 flex-row flex-wrap items-center justify-end gap-1">
-								{hasMenuOptions && (
-									<Menu
-										open={menuOpen}
-										onOpenChange={setMenuOpen}>
-										<Menu.Trigger>
-											<Pressable
-												accessibilityRole="button"
-												accessibilityLabel="Comment options"
-												hitSlop={6}
-												className="min-h-8 items-center justify-center px-2 py-1.5 active:bg-secondary">
-												<MoreHorizontal
-													size={15}
-													color={
-														colors.mutedForeground
-													}
-													strokeWidth={2.3}
-												/>
-											</Pressable>
-										</Menu.Trigger>
-										<Menu.Content
-											align="end"
-											width={176}
-											scrollable={false}
-											className="rounded-none p-1.5 shadow-neo">
-											<Menu.Background className="rounded-none border-2 border-border bg-surface" />
+							<View className="mt-3 flex-row flex-wrap items-center justify-between gap-2">
+								<View
+									className={`flex-row items-center border border-border bg-surface ${
+										!isSignedIn ? "opacity-60" : ""
+									}`}>
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel="Upvote comment"
+										disabled={!isSignedIn}
+										onPress={() => {
+											triggerHaptic();
+											onVoteComment(comment, 1);
+										}}
+										className={`h-7 w-7 cursor-pointer items-center justify-center ${
+											isUpvoted
+												? "bg-neo-green hover:opacity-90"
+												: "hover:bg-secondary active:bg-secondary"
+										}`}>
+										<ArrowUp
+											size={13}
+											color={
+												isUpvoted
+													? colors.inkOnAccent
+													: colors.foreground
+											}
+											strokeWidth={isUpvoted ? 3 : 2.2}
+										/>
+									</Pressable>
 
-											{isAuthor && (
-												<>
+									<View className="h-7 min-w-8 items-center justify-center border-x border-border bg-card px-1.5">
+										<Text className="font-display text-xs text-foreground tabular-nums">
+											{score}
+										</Text>
+									</View>
+
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel="Downvote comment"
+										disabled={!isSignedIn}
+										onPress={() => {
+											triggerHaptic();
+											onVoteComment(comment, -1);
+										}}
+										className={`h-7 w-7 cursor-pointer items-center justify-center ${
+											isDownvoted
+												? "bg-primary hover:opacity-90"
+												: "hover:bg-secondary active:bg-secondary"
+										}`}>
+										<ArrowDown
+											size={13}
+											color={
+												isDownvoted
+													? colors.primaryForeground
+													: colors.foreground
+											}
+											strokeWidth={isDownvoted ? 3 : 2.2}
+										/>
+									</Pressable>
+								</View>
+
+								<View className="flex-row items-center gap-1">
+									{hasMenuOptions && (
+										<Menu
+											open={menuOpen}
+											onOpenChange={setMenuOpen}>
+											<Menu.Trigger>
+												<Pressable
+													accessibilityRole="button"
+													accessibilityLabel="Comment options"
+													hitSlop={6}
+													className="min-h-8 items-center justify-center px-2 py-1.5 active:bg-secondary">
+													<MoreHorizontal
+														size={15}
+														color={
+															colors.mutedForeground
+														}
+														strokeWidth={2.3}
+													/>
+												</Pressable>
+											</Menu.Trigger>
+											<Menu.Content
+												align="end"
+												width={176}
+												scrollable={false}
+												className="rounded-none p-1.5 shadow-neo">
+												<Menu.Background className="rounded-none border-2 border-border bg-surface" />
+
+												{isAuthor && (
+													<>
+														<Menu.Item
+															className="rounded-none py-2"
+															icon={
+																<Pencil
+																	size={14}
+																	color={
+																		colors.foreground
+																	}
+																	strokeWidth={
+																		2.3
+																	}
+																/>
+															}
+															onSelect={() => {
+																triggerHaptic();
+																onStartEdit(
+																	comment,
+																);
+															}}>
+															<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+																Edit
+															</Text>
+														</Menu.Item>
+
+														<Menu.Separator className="my-1 bg-border/25" />
+
+														<Menu.Item
+															variant="destructive"
+															className="rounded-none py-2"
+															icon={
+																<Trash2
+																	size={14}
+																	color={
+																		colors.destructive
+																	}
+																	strokeWidth={
+																		2.3
+																	}
+																/>
+															}
+															onSelect={() => {
+																triggerHaptic();
+																onRequestDelete(
+																	comment,
+																);
+															}}>
+															<Text className="font-bold text-xs tracking-wider text-destructive uppercase">
+																Delete
+															</Text>
+														</Menu.Item>
+													</>
+												)}
+
+												{isSignedIn && !isAuthor && (
 													<Menu.Item
 														className="rounded-none py-2"
 														icon={
-															<Pencil
+															<Flag
 																size={14}
 																color={
-																	colors.foreground
+																	colors.accent
 																}
 																strokeWidth={
 																	2.3
@@ -408,92 +550,41 @@ export function CommentItem({
 														}
 														onSelect={() => {
 															triggerHaptic();
-															onStartEdit(
+															onRequestReport(
 																comment,
 															);
 														}}>
 														<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-															Edit
+															Report
 														</Text>
 													</Menu.Item>
+												)}
+											</Menu.Content>
+										</Menu>
+									)}
 
-													<Menu.Separator className="my-1 bg-border/25" />
-
-													<Menu.Item
-														variant="destructive"
-														className="rounded-none py-2"
-														icon={
-															<Trash2
-																size={14}
-																color={
-																	colors.destructive
-																}
-																strokeWidth={
-																	2.3
-																}
-															/>
-														}
-														onSelect={() => {
-															triggerHaptic();
-															onRequestDelete(
-																comment,
-															);
-														}}>
-														<Text className="font-bold text-xs tracking-wider text-destructive uppercase">
-															Delete
-														</Text>
-													</Menu.Item>
-												</>
-											)}
-
-											{isSignedIn && !isAuthor && (
-												<Menu.Item
-													className="rounded-none py-2"
-													icon={
-														<Flag
-															size={14}
-															color={
-																colors.accent
-															}
-															strokeWidth={2.3}
-														/>
-													}
-													onSelect={() => {
-														triggerHaptic();
-														onRequestReport(
-															comment,
-														);
-													}}>
-													<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-														Report
-													</Text>
-												</Menu.Item>
-											)}
-										</Menu.Content>
-									</Menu>
-								)}
-
-								<Pressable
-									accessibilityRole="button"
-									accessibilityLabel={`Reply to @${comment.author?.username || "member"}`}
-									onPress={() => {
-										triggerHaptic();
-										onReply({
-											id: comment.id,
-											username:
-												comment.author?.username ||
-												"member",
-										});
-									}}
-									className="min-h-8 flex-row items-center gap-1.5 px-2.5 py-1.5 active:bg-secondary">
-									<CornerDownRight
-										size={12}
-										color={colors.foreground}
-									/>
-									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
-										REPLY
-									</Text>
-								</Pressable>
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel={`Reply to @${comment.author?.username || "member"}`}
+										onPress={() => {
+											triggerHaptic();
+											onReply({
+												id: comment.id,
+												username:
+													comment.author?.username ||
+													"member",
+											});
+										}}
+										className="min-h-8 flex-row items-center gap-1.5 px-2.5 py-1.5 active:bg-secondary">
+										<CornerDownRight
+											size={12}
+											color={colors.foreground}
+										/>
+										<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+											REPLY
+										</Text>
+									</Pressable>
+								</View>
 							</View>
 						</>
 					)}
@@ -539,6 +630,8 @@ export function CommentItem({
 								onReply={onReply}
 								onRequestDelete={onRequestDelete}
 								onRequestReport={onRequestReport}
+								onVoteComment={onVoteComment}
+								onOpenMedia={onOpenMedia}
 								targetCommentId={targetCommentId}
 								highlightedCommentId={highlightedCommentId}
 								targetCommentRef={targetCommentRef}

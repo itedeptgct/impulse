@@ -346,6 +346,7 @@ export default function UserProfileScreen() {
 			<FlashList
 				data={posts}
 				keyExtractor={(item) => item.id}
+				maintainVisibleContentPosition={{ disabled: true }}
 				renderItem={renderItem}
 				ListHeaderComponent={
 					<View

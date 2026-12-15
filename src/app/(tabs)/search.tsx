@@ -986,6 +986,7 @@ export default function SearchScreen() {
 						data={searchRows}
 						keyExtractor={keyExtractor}
 						getItemType={(item) => item.type}
+						maintainVisibleContentPosition={{ disabled: true }}
 						renderItem={renderItem}
 						contentContainerStyle={{
 							padding: 16,

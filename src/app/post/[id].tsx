@@ -64,6 +64,7 @@ import {
 	normalizePostMedia,
 	normalizePostTags,
 	type PostAccessStatus,
+	voteComment,
 	votePost,
 } from "@/features/posts/api";
 import { useBookmarksStore } from "@/features/posts/bookmarks";
@@ -72,6 +73,7 @@ import { CommentItem } from "@/features/posts/components/CommentItem";
 import { PostComposerModal } from "@/features/posts/components/PostComposerModal";
 import { PostMediaCarousel } from "@/features/posts/components/PostMediaCarousel";
 import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLightboxModal";
+import { PostPollCard } from "@/features/posts/components/PostPollCard";
 import {
 	patchPostInFeedCaches,
 	removePostFromFeedCaches,
@@ -148,11 +150,16 @@ export default function PostDetailScreen() {
 
 	const [post, setPost] = useState<Post | null>(null);
 	const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+	const [commentLightbox, setCommentLightbox] = useState<{
+		urls: string[];
+		index: number;
+	} | null>(null);
 	const [comments, setComments] = useState<Comment[]>([]);
 	const [isLoading, setIsLoading] = useState(true);
 	const [accessStatus, setAccessStatus] =
 		useState<PostAccessStatus>("accessible");
 	const [replyText, setReplyText] = useState("");
+	const [replyMediaUrls, setReplyMediaUrls] = useState<string[]>([]);
 	const [isSubmittingReply, setIsSubmittingReply] = useState(false);
 	const [replyingTo, setReplyingTo] = useState<{
 		id: string;
@@ -313,7 +320,7 @@ export default function PostDetailScreen() {
 			setAccessStatus(res.accessStatus);
 			if (res.post) {
 				setPost(res.post);
-				const comms = await fetchPostComments(id);
+				const comms = await fetchPostComments(id, userId);
 				setComments(comms);
 			}
 		} catch (err: unknown) {
@@ -337,7 +344,7 @@ export default function PostDetailScreen() {
 				setAccessStatus(res.accessStatus);
 				if (res.post) {
 					setPost(res.post);
-					const comms = await fetchPostComments(id);
+					const comms = await fetchPostComments(id, userId);
 					if (cancelled) return;
 					setComments(comms);
 				} else {
@@ -436,7 +443,13 @@ export default function PostDetailScreen() {
 	};
 
 	const handleSendReply = async () => {
-		if (!replyText.trim() || !post || !user?.id) return;
+		if (
+			(!replyText.trim() && replyMediaUrls.length === 0) ||
+			!post ||
+			!user?.id
+		) {
+			return;
+		}
 		triggerHaptic();
 		setIsSubmittingReply(true);
 
@@ -460,6 +473,7 @@ export default function PostDetailScreen() {
 				replyText.trim(),
 				replyingTo?.id,
 				replyingTo?.username,
+				replyMediaUrls,
 			);
 			setComments((prev) => [...prev, created]);
 			setPost((prev) =>
@@ -468,8 +482,8 @@ export default function PostDetailScreen() {
 					: null,
 			);
 			setReplyText("");
+			setReplyMediaUrls([]);
 			setReplyingTo(null);
-			composerEditorRef.current?.setMode("write");
 			setTimeout(() => {
 				scrollViewRef.current?.scrollToEnd({ animated: true });
 			}, 100);
@@ -481,13 +495,89 @@ export default function PostDetailScreen() {
 		}
 	};
 
+	const handleVoteComment = useCallback(
+		async (targetComment: Comment, targetVote: 1 | -1) => {
+			if (!userId) return;
+			triggerHaptic();
+
+			const currentVote = targetComment.user_vote || 0;
+			const nextVote = currentVote === targetVote ? 0 : targetVote;
+			const prevUp = targetComment.upvotes_count ?? 0;
+			const prevDown = targetComment.downvotes_count ?? 0;
+			const newUp =
+				Math.max(0, prevUp - (currentVote === 1 ? 1 : 0)) +
+				(nextVote === 1 ? 1 : 0);
+			const newDown =
+				Math.max(0, prevDown - (currentVote === -1 ? 1 : 0)) +
+				(nextVote === -1 ? 1 : 0);
+
+			setComments((prev) =>
+				prev.map((c) =>
+					c.id === targetComment.id
+						? {
+								...c,
+								upvotes_count: newUp,
+								downvotes_count: newDown,
+								user_vote: nextVote,
+							}
+						: c,
+				),
+			);
+
+			try {
+				const res = await voteComment(
+					targetComment.id,
+					userId,
+					targetVote,
+				);
+				setComments((prev) =>
+					prev.map((c) =>
+						c.id === targetComment.id
+							? {
+									...c,
+									upvotes_count: res.upvotes_count,
+									downvotes_count: res.downvotes_count,
+									user_vote: res.user_vote,
+								}
+							: c,
+					),
+				);
+				if (userId === targetComment.author_id) {
+					void useAuthStore.getState().refreshUserData();
+				}
+			} catch (err: unknown) {
+				setComments((prev) =>
+					prev.map((c) =>
+						c.id === targetComment.id
+							? {
+									...c,
+									upvotes_count: prevUp,
+									downvotes_count: prevDown,
+									user_vote: currentVote,
+								}
+							: c,
+					),
+				);
+				const e = err as Error;
+				toast.error(e.message || "Failed to record comment vote.");
+			}
+		},
+		[userId],
+	);
+
 	const handleSaveCommentEdit = async () => {
-		if (!editingCommentId || !editingCommentContent.trim()) return;
+		if (!editingCommentId) return;
+		const targetComment = comments.find((c) => c.id === editingCommentId);
+		const hasMedia = targetComment
+			? normalizePostMedia(targetComment).length > 0
+			: false;
+		if (!editingCommentContent.trim() && !hasMedia) return;
 		setIsSavingCommentEdit(true);
 		try {
 			const updated = await editComment(
 				editingCommentId,
 				editingCommentContent.trim(),
+				hasMedia,
 			);
 			setComments((prev) =>
 				prev.map((c) =>
@@ -519,6 +609,8 @@ export default function PostDetailScreen() {
 									...c,
 									is_deleted: true,
 									content: "",
+									image_url: null,
+									image_urls: [],
 									updated_at: new Date().toISOString(),
 								}
 							: c,
@@ -1047,6 +1139,21 @@ export default function PostDetailScreen() {
 								/>
 							)}
 
+							{/* Poll */}
+							{post.poll && (
+								<PostPollCard
+									poll={post.poll}
+									onPollUpdated={(updatedPoll) =>
+										setPost((prev) =>
+											prev
+												? { ...prev, poll: updatedPoll }
+												: null,
+										)
+									}
+									className="my-4"
+								/>
+							)}
+
 							{/* Post Tags */}
 							{normalizedTags.length > 0 && (
 								<View className="mt-3.5 flex-row flex-wrap items-center gap-1.5">
@@ -1305,6 +1412,15 @@ export default function PostDetailScreen() {
 										}}
 										onRequestDelete={setCommentToDelete}
 										onRequestReport={setCommentToReport}
+										onVoteComment={(targetComment, vote) =>
+											void handleVoteComment(
+												targetComment,
+												vote,
+											)
+										}
+										onOpenMedia={(urls, index) =>
+											setCommentLightbox({ urls, index })
+										}
 										targetCommentId={targetCommentId}
 										highlightedCommentId={
 											highlightedCommentId
@@ -1324,6 +1440,8 @@ export default function PostDetailScreen() {
 					<CommentComposer
 						value={replyText}
 						onChangeText={setReplyText}
+						mediaUrls={replyMediaUrls}
+						onChangeMediaUrls={setReplyMediaUrls}
 						onSubmit={() => void handleSendReply()}
 						isSubmitting={isSubmittingReply}
 						isSignedIn={Boolean(user)}
@@ -1377,10 +1495,17 @@ export default function PostDetailScreen() {
 			)}
 
 			<PostMediaLightboxModal
-				visible={lightboxIndex !== null}
-				mediaUrls={mediaUrls}
-				initialIndex={lightboxIndex ?? 0}
-				onClose={() => setLightboxIndex(null)}
+				visible={lightboxIndex !== null || commentLightbox !== null}
+				mediaUrls={commentLightbox ? commentLightbox.urls : mediaUrls}
+				initialIndex={
+					commentLightbox
+						? commentLightbox.index
+						: (lightboxIndex ?? 0)
+				}
+				onClose={() => {
+					setLightboxIndex(null);
+					setCommentLightbox(null);
+				}}
 			/>
 
 			{post && (canManage || Boolean(user)) && (

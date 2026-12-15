@@ -1,11 +1,19 @@
 import * as Haptics from "expo-haptics";
-import { CornerDownRight, Eye, Pencil, Send, X } from "lucide-react-native";
-import type { MarkdownEditorHandle, MarkdownEditorMode } from "panelui-native";
+import { Image as ExpoImage } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
+import {
+	CornerDownRight,
+	Image as ImageIcon,
+	Send,
+	X,
+} from "lucide-react-native";
+import type { MarkdownEditorHandle } from "panelui-native";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Platform,
 	Pressable,
+	ScrollView,
 	Text,
 	type TextInputProps,
 	View,
@@ -13,7 +21,11 @@ import {
 
 import { DescriptionMarkdownEditor } from "@/components/ui";
 import type { GuildId } from "@/features/guilds/types";
+import { isAllowedPostMediaAsset } from "@/features/posts/api";
+import { toast } from "@/lib/toast";
 import { useThemeColors } from "@/theme";
+
+const MAX_COMMENT_MEDIA = 4;
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -24,6 +36,8 @@ const triggerHaptic = () => {
 export interface CommentComposerProps {
 	value: string;
 	onChangeText: (next: string) => void;
+	mediaUrls: string[];
+	onChangeMediaUrls: (next: string[]) => void;
 	onSubmit: () => void;
 	isSubmitting: boolean;
 	isSignedIn: boolean;
@@ -38,11 +52,13 @@ export interface CommentComposerProps {
 /**
  * Sticky bottom comment and reply composer modeled after Reddit's collapsible
  * bar: rests as a single-row "Add a comment..." trigger and expands on tap or
- * reply with input on top and a single bottom bar (`Write | Preview` + submit).
+ * reply with input on top, optional image attachments, and a bottom action bar.
  */
 export function CommentComposer({
 	value,
 	onChangeText,
+	mediaUrls,
+	onChangeMediaUrls,
 	onSubmit,
 	isSubmitting,
 	isSignedIn,
@@ -55,12 +71,18 @@ export function CommentComposer({
 }: CommentComposerProps) {
 	const colors = useThemeColors();
 	const [isExpanded, setIsExpanded] = useState(false);
-	const [mode, setMode] = useState<MarkdownEditorMode>("write");
 	const prevKeyboardVisibleRef = useRef(isKeyboardVisible);
 	const wasSubmittingRef = useRef(isSubmitting);
 
-	const expanded = isExpanded || Boolean(replyingTo) || value.length > 0;
-	const canSubmit = !isSubmitting && value.trim().length > 0 && isSignedIn;
+	const expanded =
+		isExpanded ||
+		Boolean(replyingTo) ||
+		value.length > 0 ||
+		mediaUrls.length > 0;
+	const canSubmit =
+		!isSubmitting &&
+		(value.trim().length > 0 || mediaUrls.length > 0) &&
+		isSignedIn;
 
 	useEffect(() => {
 		const wasVisible = prevKeyboardVisibleRef.current;
@@ -70,11 +92,11 @@ export function CommentComposer({
 			!isKeyboardVisible &&
 			!replyingTo &&
 			value.length === 0 &&
-			mode === "write"
+			mediaUrls.length === 0
 		) {
 			setIsExpanded(false);
 		}
-	}, [isKeyboardVisible, replyingTo, value.length, mode]);
+	}, [isKeyboardVisible, replyingTo, value.length, mediaUrls.length]);
 
 	useEffect(() => {
 		const wasSubmitting = wasSubmittingRef.current;
@@ -83,12 +105,59 @@ export function CommentComposer({
 			wasSubmitting &&
 			!isSubmitting &&
 			value.length === 0 &&
+			mediaUrls.length === 0 &&
 			!replyingTo
 		) {
 			setIsExpanded(false);
-			setMode("write");
 		}
-	}, [isSubmitting, value.length, replyingTo]);
+	}, [isSubmitting, value.length, mediaUrls.length, replyingTo]);
+
+	const handlePickMedia = async () => {
+		if (
+			!isSignedIn ||
+			isSubmitting ||
+			mediaUrls.length >= MAX_COMMENT_MEDIA
+		) {
+			return;
+		}
+		triggerHaptic();
+		try {
+			const remaining = Math.max(1, MAX_COMMENT_MEDIA - mediaUrls.length);
+			const result = await ImagePicker.launchImageLibraryAsync({
+				mediaTypes: ["images"],
+				allowsMultipleSelection: remaining > 1,
+				selectionLimit: remaining,
+			});
+			if (result.canceled || !result.assets?.length) return;
+
+			const validUris = result.assets
+				.filter((asset) => isAllowedPostMediaAsset(asset))
+				.map((asset) => asset.uri)
+				.filter(Boolean);
+
+			if (validUris.length < result.assets.length) {
+				toast.error(
+					"Only PNG, JPG, WEBP, or GIF images are supported.",
+				);
+			}
+
+			if (validUris.length > 0) {
+				const merged = Array.from(
+					new Set([...mediaUrls, ...validUris]),
+				).slice(0, MAX_COMMENT_MEDIA);
+				onChangeMediaUrls(merged);
+			}
+		} catch (err: unknown) {
+			toast.error(
+				(err as Error).message || "Unable to open media library.",
+			);
+		}
+	};
+
+	const handleRemoveMedia = (index: number) => {
+		triggerHaptic();
+		onChangeMediaUrls(mediaUrls.filter((_, idx) => idx !== index));
+	};
 
 	const handleKeyPress: NonNullable<TextInputProps["onKeyPress"]> = (e) => {
 		if (Platform.OS !== "web") return;
@@ -104,9 +173,13 @@ export function CommentComposer({
 			}
 			return;
 		}
-		if (event.key === "Escape" && !value.trim() && !replyingTo) {
+		if (
+			event.key === "Escape" &&
+			!value.trim() &&
+			mediaUrls.length === 0 &&
+			!replyingTo
+		) {
 			setIsExpanded(false);
-			setMode("write");
 		}
 	};
 
@@ -185,8 +258,7 @@ export function CommentComposer({
 					ref={editorRef}
 					showToolbarActions={false}
 					hideHeader
-					mode={mode}
-					onModeChange={setMode}
+					mode="write"
 					mentionsPlacement="top"
 					showMentions={isSignedIn}
 					mentionScope="comment"
@@ -200,81 +272,78 @@ export function CommentComposer({
 					autoFocus={isExpanded || Boolean(replyingTo)}
 					maxLength={2000}
 					enableLinkPreviews={false}
-					previewFontSize={14}
-					previewMaxHeight={180}
-					previewMinHeightClassName="min-h-16"
 					inputClassName="border-0 bg-card px-3.5 py-3 font-mono text-sm leading-relaxed text-foreground"
 					placeholder={
 						replyingTo
 							? `Reply to @${replyingTo.username}...`
 							: "Add a comment..."
 					}
-					emptyPreviewText="Nothing to preview yet."
 					onKeyPress={handleKeyPress}
 				/>
 
+				{mediaUrls.length > 0 && (
+					<ScrollView
+						horizontal
+						showsHorizontalScrollIndicator={false}
+						keyboardShouldPersistTaps="handled"
+						className="border-t border-border/20 bg-card px-3 py-2"
+						contentContainerStyle={{ gap: 8 }}>
+						{mediaUrls.map((uri, index) => (
+							<View
+								key={`${uri}-${index}`}
+								className="relative size-16 overflow-hidden border-2 border-border bg-black">
+								<ExpoImage
+									source={{ uri }}
+									style={{ width: "100%", height: "100%" }}
+									contentFit="cover"
+								/>
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel={`Remove image ${index + 1}`}
+									disabled={isSubmitting}
+									onPress={() => handleRemoveMedia(index)}
+									hitSlop={6}
+									className="absolute top-0.5 right-0.5 size-5 items-center justify-center border border-white/60 bg-black/85 active:opacity-75">
+									<X
+										size={11}
+										color="#FFFFFF"
+										strokeWidth={2.8}
+									/>
+								</Pressable>
+							</View>
+						))}
+					</ScrollView>
+				)}
+
 				<View className="flex-row items-center justify-between gap-2 border-t border-border/25 bg-surface px-3 py-2">
 					<View className="flex-row items-center gap-2.5">
-						<View className="flex-row border border-border bg-surface">
-							<Pressable
-								accessibilityRole="tab"
-								accessibilityState={{
-									selected: mode === "write",
-								}}
-								onPress={() => setMode("write")}
-								className={`flex-row items-center gap-1.5 border-r border-border px-2.5 py-1 ${
-									mode === "write"
-										? "bg-primary"
-										: "bg-surface active:bg-secondary"
-								}`}>
-								<Pencil
-									size={12}
-									color={
-										mode === "write"
-											? colors.primaryForeground
-											: colors.foreground
-									}
-									strokeWidth={2.3}
-								/>
-								<Text
-									className={`font-bold text-3xs tracking-wider uppercase ${
-										mode === "write"
-											? "text-primary-foreground"
-											: "text-foreground"
-									}`}>
-									WRITE
-								</Text>
-							</Pressable>
-							<Pressable
-								accessibilityRole="tab"
-								accessibilityState={{
-									selected: mode === "preview",
-								}}
-								onPress={() => setMode("preview")}
-								className={`flex-row items-center gap-1.5 px-2.5 py-1 ${
-									mode === "preview"
-										? "bg-primary"
-										: "bg-surface active:bg-secondary"
-								}`}>
-								<Eye
-									size={12}
-									color={
-										mode === "preview"
-											? colors.primaryForeground
-											: colors.foreground
-									}
-									strokeWidth={2.3}
-								/>
-								<Text
-									className={`font-bold text-3xs tracking-wider uppercase ${
-										mode === "preview"
-											? "text-primary-foreground"
-											: "text-foreground"
-									}`}>
-									PREVIEW
-								</Text>
-							</Pressable>
-						</View>
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Attach image"
+							disabled={
+								!isSignedIn ||
+								isSubmitting ||
+								mediaUrls.length >= MAX_COMMENT_MEDIA
+							}
+							onPress={() => void handlePickMedia()}
+							className={`min-h-8 flex-row items-center gap-1.5 border border-border bg-card px-2.5 py-1 ${
+								!isSignedIn ||
+								isSubmitting ||
+								mediaUrls.length >= MAX_COMMENT_MEDIA
+									? "opacity-45"
+									: "active:bg-secondary"
+							}`}>
+							<ImageIcon
+								size={13}
+								color={colors.foreground}
+								strokeWidth={2.3}
+							/>
+							<Text className="font-bold text-3xs tracking-wider text-foreground uppercase tabular-nums">
+								{mediaUrls.length > 0
+									? `MEDIA (${mediaUrls.length}/${MAX_COMMENT_MEDIA})`
+									: "IMAGE"}
+							</Text>
+						</Pressable>
 
 						{value.length > 0 && (
 							<Text className="font-mono text-3xs text-muted-foreground tabular-nums">
@@ -284,21 +353,22 @@ export function CommentComposer({
 					</View>
 
 					<View className="flex-row items-center gap-2">
-						{!value.trim() && !replyingTo && (
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Cancel comment"
-								onPress={() => {
-									triggerHaptic();
-									setIsExpanded(false);
-									setMode("write");
-								}}
-								className="min-h-8 items-center justify-center px-2.5 py-1 active:opacity-70">
-								<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
-									CANCEL
-								</Text>
-							</Pressable>
-						)}
+						{!value.trim() &&
+							mediaUrls.length === 0 &&
+							!replyingTo && (
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Cancel comment"
+									onPress={() => {
+										triggerHaptic();
+										setIsExpanded(false);
+									}}
+									className="min-h-8 items-center justify-center px-2.5 py-1 active:opacity-70">
+									<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+										CANCEL
+									</Text>
+								</Pressable>
+							)}
 
 						<Pressable
 							accessibilityRole="button"

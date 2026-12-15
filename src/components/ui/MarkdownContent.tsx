@@ -1,7 +1,7 @@
 import { useAuthStore } from "@auth/store";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Linking, Platform, View } from "react-native";
 import {
 	EnrichedMarkdownText,
@@ -146,6 +146,11 @@ export function MarkdownContent({
 			: content;
 		return linkifyMentionsInMarkdown(stripped);
 	}, [content, hideStandaloneUrls]);
+
+	const lastReportedOverflowRef = useRef<boolean | null>(null);
+	useEffect(() => {
+		lastReportedOverflowRef.current = null;
+	}, [processedContent, maxHeight]);
 
 	const markdownStyle = useMemo<MarkdownStyle>(() => {
 		const bodyLineHeight = Math.round(fontSize * 1.55);
@@ -478,10 +483,15 @@ export function MarkdownContent({
 				className={className}
 				style={{ maxHeight, overflow: "hidden" }}>
 				<View
+					collapsable={false}
 					onLayout={(e) => {
-						onOverflowChange?.(
-							e.nativeEvent.layout.height > maxHeight + 4,
-						);
+						const overflows =
+							e.nativeEvent.layout.height > maxHeight + 4;
+						if (lastReportedOverflowRef.current === overflows) {
+							return;
+						}
+						lastReportedOverflowRef.current = overflows;
+						onOverflowChange?.(overflows);
 					}}>
 					{markdownNode}
 				</View>

@@ -25,6 +25,7 @@ import { buildPostSearchOrFilter } from "./utils/search-filter";
 const STORAGE_POSTS_KEY = "impulse_posts_cache_v2";
 const STORAGE_COMMENTS_KEY = "impulse_comments_cache_v2";
 const STORAGE_VOTES_KEY = "impulse_votes_cache_v2";
+const STORAGE_COMMENT_VOTES_KEY = "impulse_comment_votes_cache_v1";
 const STORAGE_EDITED_POSTS_KEY = "impulse_edited_posts_v1";
 const REDDIT_HOT_EPOCH_SECONDS = 1_134_028_003;
 const REDDIT_HOT_TIME_SCALE_SECONDS = 45_000;
@@ -137,6 +138,42 @@ async function saveCachedVotes(
 	} catch {}
 }
 
+async function getCachedCommentVotes(
+	userId: string,
+): Promise<Record<string, VoteType>> {
+	try {
+		const raw = await AsyncStorage.getItem(
+			`${STORAGE_COMMENT_VOTES_KEY}_${userId}`,
+		);
+		if (raw) {
+			return JSON.parse(raw);
+		}
+	} catch {}
+	return {};
+}
+
+async function saveCachedCommentVotes(
+	userId: string,
+	votes: Record<string, VoteType>,
+): Promise<void> {
+	try {
+		await AsyncStorage.setItem(
+			`${STORAGE_COMMENT_VOTES_KEY}_${userId}`,
+			JSON.stringify(votes),
+		);
+	} catch {}
+}
+
+import {
+	addCustomPollOption,
+	createPollForPost,
+	fetchPollsForPosts,
+	MAX_POLL_OPTION_LENGTH,
+	MAX_POLL_OPTIONS,
+	MAX_TOTAL_POLL_OPTIONS,
+	normalizePollOptionsInput,
+	voteOnPoll,
+} from "./polls-api";
 import {
 	canManagePost,
 	computeNextVoteFromRemote,
@@ -164,20 +201,28 @@ import { filterPostsByQuery } from "./utils/search-filter";
 
 export type { PostAccessStatus };
 export {
+	addCustomPollOption,
 	canManagePost,
 	computeNextVoteFromRemote,
+	createPollForPost,
+	fetchPollsForPosts,
 	filterPostsByQuery,
 	filterPostsForUser,
 	isAllowedPostMediaAsset,
 	isPostEdited,
 	isPostRestricted,
 	isRemoteMediaUrl,
+	MAX_POLL_OPTION_LENGTH,
+	MAX_POLL_OPTIONS,
+	MAX_TOTAL_POLL_OPTIONS,
+	normalizePollOptionsInput,
 	normalizePostMedia,
 	normalizePostTags,
 	resolveMediaUploaderId,
 	resolvePostAccessState,
 	resolvePostGuild,
 	serializePostMediaUrl,
+	voteOnPoll,
 };
 
 export async function uploadPostMedia(
@@ -490,11 +535,17 @@ export async function fetchFeedPosts(
 		posts = posts.filter((p) => matchesPostType(p, postType));
 	}
 
-	if (userId && posts.length > 0) {
-		userVotes = await fetchUserVotesForPosts(
-			userId,
-			posts.map((p) => p.id),
-		);
+	let pollsByPostId: Record<string, Post["poll"]> = {};
+	if (posts.length > 0) {
+		const postIds = posts.map((p) => p.id);
+		const [fetchedVotes, fetchedPolls] = await Promise.all([
+			userId
+				? fetchUserVotesForPosts(userId, postIds)
+				: Promise.resolve({}),
+			fetchPollsForPosts(postIds, userId),
+		]);
+		userVotes = fetchedVotes;
+		pollsByPostId = fetchedPolls;
 	}
 
 	posts = posts.map((p) => {
@@ -505,6 +556,7 @@ export async function fetchFeedPosts(
 			image_url: mediaUrls[0] || p.image_url || null,
 			is_edited: Boolean(p.is_edited || editedMap[p.id]),
 			user_vote: userVotes[p.id] ?? p.user_vote ?? 0,
+			poll: pollsByPostId[p.id] ?? p.poll ?? null,
 		};
 	});
 
@@ -588,6 +640,15 @@ export async function createPost(
 	author: PostAuthor,
 ): Promise<Post> {
 	await ensureUserNotRestricted(author.id, "posting");
+
+	if (input.poll) {
+		const normalizedPollOptions = normalizePollOptionsInput(
+			input.poll.options,
+		);
+		if (normalizedPollOptions.length < 2) {
+			throw new Error("A poll requires at least 2 unique choices.");
+		}
+	}
 
 	const nowIso = new Date().toISOString();
 	const rawMediaUrls = normalizePostMedia({
@@ -715,6 +776,14 @@ export async function createPost(
 		{ onConflict: "user_id,post_id" },
 	);
 	if (voteError) throw voteError;
+
+	if (input.poll) {
+		newPost.poll = await createPollForPost(
+			newPost.id,
+			author.id,
+			input.poll,
+		);
+	}
 
 	const cached = await getCachedPosts();
 	await saveCachedPosts([newPost, ...cached]);
@@ -1061,8 +1130,14 @@ export async function fetchPostById(
 		};
 	}
 
+	const [fetchedVotes, pollsByPostId] = await Promise.all([
+		userId
+			? fetchUserVotesForPosts(userId, [post.id])
+			: Promise.resolve({}),
+		fetchPollsForPosts([post.id], userId),
+	]);
 	if (userId) {
-		userVotes = await fetchUserVotesForPosts(userId, [post.id]);
+		userVotes = fetchedVotes;
 	}
 
 	const postMediaUrls = normalizePostMedia(post);
@@ -1071,6 +1146,7 @@ export async function fetchPostById(
 		image_urls: postMediaUrls,
 		is_edited: Boolean(post.is_edited || editedMap[post.id]),
 		user_vote: userVotes[post.id] ?? post.user_vote ?? 0,
+		poll: pollsByPostId[post.id] ?? post.poll ?? null,
 	};
 
 	return { post, isRestricted: false, accessStatus: "accessible" };
@@ -1186,39 +1262,247 @@ export async function votePost(
 	};
 }
 
-export async function fetchPostComments(postId: string): Promise<Comment[]> {
+const COMMENT_PROJECTION =
+	"id, post_id, author_id, content, image_url, parent_id, reply_to_username, upvotes_count, downvotes_count, is_deleted, updated_at, created_at, author:author_id(id, username, display_name, avatar_url, role, account_type, guild)";
+
+const LEGACY_COMMENT_PROJECTION =
+	"id, post_id, author_id, content, parent_id, reply_to_username, is_deleted, updated_at, created_at, author:author_id(id, username, display_name, avatar_url, role, account_type, guild)";
+
+function isMissingCommentColumnError(error: {
+	code?: string;
+	message?: string;
+}): boolean {
+	return (
+		error.code === "42703" ||
+		Boolean(error.message?.includes("upvotes_count")) ||
+		Boolean(error.message?.includes("downvotes_count")) ||
+		Boolean(error.message?.includes("image_url"))
+	);
+}
+
+function mapCommentRow(item: any, userVote?: VoteType): Comment {
+	const authorObj = Array.isArray(item.author) ? item.author[0] : item.author;
+	const mediaUrls = normalizePostMedia(item);
+	return {
+		...item,
+		image_urls: mediaUrls,
+		image_url: mediaUrls[0] || item.image_url || null,
+		upvotes_count:
+			typeof item.upvotes_count === "number" ? item.upvotes_count : 0,
+		downvotes_count:
+			typeof item.downvotes_count === "number" ? item.downvotes_count : 0,
+		...(userVote !== undefined ? { user_vote: userVote } : {}),
+		is_deleted: Boolean(item.is_deleted),
+		updated_at: item.updated_at || null,
+		author: authorObj || {
+			id: item.author_id,
+			username: "User",
+			display_name: "User",
+			avatar_url: null,
+			guild: null,
+		},
+	};
+}
+
+async function fetchUserVotesForComments(
+	userId: string,
+	commentIds: string[],
+): Promise<Record<string, VoteType>> {
+	const cached = await getCachedCommentVotes(userId);
+	if (!userId || commentIds.length === 0) return cached;
+
 	try {
 		const { data, error } = await supabase
+			.from("comment_votes")
+			.select("comment_id, vote")
+			.eq("user_id", userId)
+			.in("comment_id", commentIds);
+
+		if (!error && Array.isArray(data)) {
+			const nextVotes: Record<string, VoteType> = { ...cached };
+			for (const id of commentIds) {
+				nextVotes[id] = 0;
+			}
+			for (const row of data) {
+				if (row.comment_id && (row.vote === 1 || row.vote === -1)) {
+					nextVotes[row.comment_id] = row.vote;
+				}
+			}
+			await saveCachedCommentVotes(userId, nextVotes);
+			return nextVotes;
+		}
+	} catch {}
+
+	return cached;
+}
+
+export async function fetchPostComments(
+	postId: string,
+	userId?: string,
+): Promise<Comment[]> {
+	try {
+		let { data, error } = await supabase
 			.from("comments")
-			.select(
-				"id, post_id, author_id, content, parent_id, reply_to_username, is_deleted, updated_at, created_at, author:author_id(id, username, display_name, avatar_url, role, account_type, guild)",
-			)
+			.select(COMMENT_PROJECTION)
 			.eq("post_id", postId)
 			.order("created_at", { ascending: true });
 
+		if (error && isMissingCommentColumnError(error)) {
+			const fallback = await supabase
+				.from("comments")
+				.select(LEGACY_COMMENT_PROJECTION)
+				.eq("post_id", postId)
+				.order("created_at", { ascending: true });
+			data = fallback.data as any;
+			error = fallback.error;
+		}
+
 		if (!error && data && data.length > 0) {
-			return data.map((item: any) => {
-				const authorObj = Array.isArray(item.author)
-					? item.author[0]
-					: item.author;
-				return {
-					...item,
-					is_deleted: Boolean(item.is_deleted),
-					updated_at: item.updated_at || null,
-					author: authorObj || {
-						id: item.author_id,
-						username: "User",
-						display_name: "User",
-						avatar_url: null,
-						guild: null,
-					},
-				};
-			});
+			let userVotes: Record<string, VoteType> = {};
+			if (userId) {
+				userVotes = await fetchUserVotesForComments(
+					userId,
+					data.map((item: any) => item.id),
+				);
+			}
+			return data.map((item: any) =>
+				mapCommentRow(item, userId ? (userVotes[item.id] ?? 0) : 0),
+			);
 		}
 	} catch {}
 
 	const cached = await getCachedComments();
-	return cached[postId] || [];
+	const cachedList = cached[postId] || [];
+	const cachedVotes = userId ? await getCachedCommentVotes(userId) : {};
+	return cachedList.map((item) =>
+		mapCommentRow(item, cachedVotes[item.id] ?? item.user_vote ?? 0),
+	);
+}
+
+export async function voteComment(
+	commentId: string,
+	userId: string,
+	targetVote: 1 | -1,
+): Promise<{
+	upvotes_count: number;
+	downvotes_count: number;
+	user_vote: VoteType;
+}> {
+	const userVotes = await getCachedCommentVotes(userId);
+	const { data: existingVoteRow, error: selectError } = await supabase
+		.from("comment_votes")
+		.select("vote")
+		.eq("user_id", userId)
+		.eq("comment_id", commentId)
+		.maybeSingle();
+
+	if (selectError) throw selectError;
+
+	const { currentVote, newVote } = computeNextVoteFromRemote(
+		existingVoteRow?.vote,
+		targetVote,
+	);
+
+	if (newVote === 0) {
+		const { error: deleteError } = await supabase
+			.from("comment_votes")
+			.delete()
+			.eq("user_id", userId)
+			.eq("comment_id", commentId);
+		if (deleteError) throw deleteError;
+	} else {
+		const { error: upsertError } = await supabase
+			.from("comment_votes")
+			.upsert(
+				{
+					user_id: userId,
+					comment_id: commentId,
+					vote: newVote,
+				},
+				{ onConflict: "user_id,comment_id" },
+			);
+		if (upsertError) throw upsertError;
+	}
+
+	const allComments = await getCachedComments();
+	let cachedComment: Comment | undefined;
+	let cachedPostId: string | null = null;
+	for (const [pId, list] of Object.entries(allComments)) {
+		const found = list.find((c) => c.id === commentId);
+		if (found) {
+			cachedComment = found;
+			cachedPostId = pId;
+			break;
+		}
+	}
+
+	let upCount = cachedComment?.upvotes_count ?? 0;
+	let downCount = cachedComment?.downvotes_count ?? 0;
+
+	if (currentVote === 1) upCount = Math.max(0, upCount - 1);
+	if (currentVote === -1) downCount = Math.max(0, downCount - 1);
+
+	if (newVote === 1) upCount += 1;
+	if (newVote === -1) downCount += 1;
+
+	const { data: remoteCounts } = await supabase
+		.from("comments")
+		.select("upvotes_count, downvotes_count, author_id, post_id")
+		.eq("id", commentId)
+		.maybeSingle();
+
+	if (remoteCounts) {
+		if (typeof remoteCounts.upvotes_count === "number") {
+			upCount = remoteCounts.upvotes_count;
+		}
+		if (typeof remoteCounts.downvotes_count === "number") {
+			downCount = remoteCounts.downvotes_count;
+		}
+	}
+
+	userVotes[commentId] = newVote;
+	await saveCachedCommentVotes(userId, userVotes);
+
+	if (cachedComment && cachedPostId) {
+		allComments[cachedPostId] = allComments[cachedPostId].map((c) =>
+			c.id === commentId
+				? {
+						...c,
+						upvotes_count: upCount,
+						downvotes_count: downCount,
+						user_vote: newVote,
+					}
+				: c,
+		);
+		await saveCachedComments(allComments);
+	}
+
+	try {
+		const { queryClient } = require("@/lib/queryClient");
+		void queryClient.invalidateQueries({ queryKey: ["profile"] });
+		void queryClient.invalidateQueries({ queryKey: ["profiles"] });
+		void queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
+		void queryClient.invalidateQueries({ queryKey: ["admin", "stats"] });
+	} catch {}
+
+	try {
+		const authorId = remoteCounts?.author_id || cachedComment?.author_id;
+		const { useAuthStore } = require("@/features/auth/store");
+		const currentAuthUser = useAuthStore?.getState?.()?.user;
+		if (
+			currentAuthUser?.id &&
+			authorId === currentAuthUser.id &&
+			userId !== authorId
+		) {
+			void useAuthStore.getState?.().refreshUserData?.();
+		}
+	} catch {}
+
+	return {
+		upvotes_count: upCount,
+		downvotes_count: downCount,
+		user_vote: newVote,
+	};
 }
 
 export async function addPostComment(
@@ -1227,17 +1511,39 @@ export async function addPostComment(
 	content: string,
 	parentId?: string | null,
 	replyToUsername?: string | null,
+	mediaUrls?: string[],
 ): Promise<Comment> {
 	await ensureUserNotRestricted(author.id, "commenting");
+
+	const trimmedContent = content.trim();
+	const rawMediaUrls = normalizePostMedia({ image_urls: mediaUrls });
+	const uploadedMediaUrls =
+		rawMediaUrls.length > 0
+			? await resolveUploadedMediaUrls(author.id, rawMediaUrls)
+			: [];
+
+	if (!trimmedContent && uploadedMediaUrls.length === 0) {
+		throw new Error("Comment cannot be empty");
+	}
+
+	const serializedImageUrl = serializePostMediaUrl(
+		uploadedMediaUrls,
+		uploadedMediaUrls[0] || null,
+	);
 
 	const newComment: Comment = {
 		id: `comment-${Date.now()}`,
 		post_id: postId,
 		author_id: author.id,
 		author,
-		content: content.trim(),
+		content: trimmedContent,
+		image_url: serializedImageUrl,
+		image_urls: uploadedMediaUrls,
 		parent_id: parentId || null,
 		reply_to_username: replyToUsername || null,
+		upvotes_count: 0,
+		downvotes_count: 0,
+		user_vote: 0,
 		created_at: new Date().toISOString(),
 		is_deleted: false,
 		updated_at: null,
@@ -1248,6 +1554,9 @@ export async function addPostComment(
 		author_id: author.id,
 		content: newComment.content,
 	};
+	if (serializedImageUrl) {
+		insertPayload.image_url = serializedImageUrl;
+	}
 	if (parentId) {
 		insertPayload.parent_id = parentId;
 	}
@@ -1286,44 +1595,45 @@ export async function addPostComment(
 export async function editComment(
 	commentId: string,
 	content: string,
+	allowEmptyWithMedia = false,
 ): Promise<Comment> {
 	const trimmed = content.trim();
-	if (!trimmed) {
+	if (!trimmed && !allowEmptyWithMedia) {
 		throw new Error("Comment cannot be empty");
 	}
 
 	const updatedAt = new Date().toISOString();
 
-	const { data, error } = await supabase
+	let { data, error } = await supabase
 		.from("comments")
 		.update({
 			content: trimmed,
 			updated_at: updatedAt,
 		})
 		.eq("id", commentId)
-		.select(
-			"id, post_id, author_id, content, parent_id, reply_to_username, is_deleted, updated_at, created_at, author:author_id(id, username, display_name, avatar_url, role, account_type, guild)",
-		)
+		.select(COMMENT_PROJECTION)
 		.single();
+
+	if (error && isMissingCommentColumnError(error)) {
+		const fallback = await supabase
+			.from("comments")
+			.update({
+				content: trimmed,
+				updated_at: updatedAt,
+			})
+			.eq("id", commentId)
+			.select(LEGACY_COMMENT_PROJECTION)
+			.single();
+		data = fallback.data as any;
+		error = fallback.error;
+	}
 
 	if (error) throw error;
 
-	const authorObj = Array.isArray((data as any)?.author)
-		? (data as any).author[0]
-		: (data as any)?.author;
-
-	const updatedComment: Comment = {
+	const updatedComment = mapCommentRow({
 		...(data as any),
-		is_deleted: Boolean((data as any)?.is_deleted),
 		updated_at: (data as any)?.updated_at || updatedAt,
-		author: authorObj || {
-			id: (data as any).author_id,
-			username: "User",
-			display_name: "User",
-			avatar_url: null,
-			guild: null,
-		},
-	};
+	});
 
 	const allComments = await getCachedComments();
 	const postId = updatedComment.post_id;
@@ -1352,15 +1662,31 @@ export async function deleteComment(
 	const mode: "hard" | "soft" = hasReplies ? "soft" : "hard";
 
 	if (hasReplies) {
-		const { data, error: updateError } = await supabase
+		const updatedAt = new Date().toISOString();
+		let { data, error: updateError } = await supabase
 			.from("comments")
 			.update({
 				is_deleted: true,
 				content: "",
-				updated_at: new Date().toISOString(),
+				image_url: null,
+				updated_at: updatedAt,
 			})
 			.eq("id", commentId)
 			.select("id");
+
+		if (updateError && isMissingCommentColumnError(updateError)) {
+			const fallback = await supabase
+				.from("comments")
+				.update({
+					is_deleted: true,
+					content: "",
+					updated_at: updatedAt,
+				})
+				.eq("id", commentId)
+				.select("id");
+			data = fallback.data;
+			updateError = fallback.error;
+		}
 
 		if (updateError) throw updateError;
 		if (!data || data.length === 0) {
@@ -1397,6 +1723,8 @@ export async function deleteComment(
 								...c,
 								is_deleted: true,
 								content: "",
+								image_url: null,
+								image_urls: [],
 								updated_at: new Date().toISOString(),
 							}
 						: c,
@@ -1572,11 +1900,19 @@ export async function fetchUserPosts(
 		);
 	}
 
-	if (activeViewerId && posts.length > 0) {
-		userVotes = await fetchUserVotesForPosts(
-			activeViewerId,
-			posts.map((p) => p.id),
-		);
+	let pollsByPostId: Record<string, Post["poll"]> = {};
+	if (posts.length > 0) {
+		const postIds = posts.map((p) => p.id);
+		const [fetchedVotes, fetchedPolls] = await Promise.all([
+			activeViewerId
+				? fetchUserVotesForPosts(activeViewerId, postIds)
+				: Promise.resolve({}),
+			fetchPollsForPosts(postIds, viewerId ?? activeViewerId),
+		]);
+		if (activeViewerId) {
+			userVotes = fetchedVotes;
+		}
+		pollsByPostId = fetchedPolls;
 	}
 
 	posts = posts.map((p) => {
@@ -1587,6 +1923,7 @@ export async function fetchUserPosts(
 			image_url: mediaUrls[0] || p.image_url || null,
 			is_edited: Boolean(p.is_edited || editedMap[p.id]),
 			user_vote: userVotes[p.id] ?? p.user_vote ?? 0,
+			poll: pollsByPostId[p.id] ?? p.poll ?? null,
 		};
 	});
 
@@ -1674,11 +2011,19 @@ export async function searchPosts(
 		userId,
 		isAdmin,
 	);
-	if (userId && filtered.length > 0) {
-		userVotes = await fetchUserVotesForPosts(
-			userId,
-			filtered.map((p) => p.id),
-		);
+	let pollsByPostId: Record<string, Post["poll"]> = {};
+	if (filtered.length > 0) {
+		const postIds = filtered.map((p) => p.id);
+		const [fetchedVotes, fetchedPolls] = await Promise.all([
+			userId
+				? fetchUserVotesForPosts(userId, postIds)
+				: Promise.resolve({}),
+			fetchPollsForPosts(postIds, userId),
+		]);
+		if (userId) {
+			userVotes = fetchedVotes;
+		}
+		pollsByPostId = fetchedPolls;
 	}
 
 	return filtered.map((p) => ({
@@ -1686,5 +2031,6 @@ export async function searchPosts(
 		image_urls: normalizePostMedia(p),
 		is_edited: Boolean(p.is_edited || editedMap[p.id]),
 		user_vote: userVotes[p.id] ?? p.user_vote ?? 0,
+		poll: pollsByPostId[p.id] ?? p.poll ?? null,
 	}));
 }
