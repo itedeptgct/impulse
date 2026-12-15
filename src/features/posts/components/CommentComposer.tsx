@@ -23,6 +23,7 @@ import { DescriptionMarkdownEditor } from "@/components/ui";
 import type { GuildId } from "@/features/guilds/types";
 import { isAllowedPostMediaAsset } from "@/features/posts/api";
 import { toast } from "@/lib/toast";
+import { useWebImagePaste } from "@/lib/use-web-image-paste";
 import { useThemeColors } from "@/theme";
 
 const MAX_COMMENT_MEDIA = 4;
@@ -158,6 +159,30 @@ export function CommentComposer({
 		triggerHaptic();
 		onChangeMediaUrls(mediaUrls.filter((_, idx) => idx !== index));
 	};
+
+	useWebImagePaste({
+		enabled:
+			expanded &&
+			isSignedIn &&
+			!isSubmitting &&
+			mediaUrls.length < MAX_COMMENT_MEDIA,
+		onPasteImages: (images) => {
+			const validUris = images
+				.filter((asset) => isAllowedPostMediaAsset(asset))
+				.map((asset) => asset.uri)
+				.filter(Boolean);
+			if (validUris.length === 0) return;
+			const merged = Array.from(
+				new Set([...mediaUrls, ...validUris]),
+			).slice(0, MAX_COMMENT_MEDIA);
+			onChangeMediaUrls(merged);
+			toast.success(
+				validUris.length === 1
+					? "Image pasted"
+					: `${validUris.length} images pasted`,
+			);
+		},
+	});
 
 	const handleKeyPress: NonNullable<TextInputProps["onKeyPress"]> = (e) => {
 		if (Platform.OS !== "web") return;

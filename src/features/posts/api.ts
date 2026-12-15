@@ -177,11 +177,13 @@ import {
 import {
 	canManagePost,
 	computeNextVoteFromRemote,
+	extractHashtagsFromText,
 	filterPostsForUser,
 	isAllowedPostMediaAsset,
 	isPostEdited,
 	isPostRestricted,
 	isRemoteMediaUrl,
+	mergePostTagsWithHashtags,
 	normalizePostMedia,
 	normalizePostTags,
 	resolveMediaUploaderId,
@@ -205,6 +207,7 @@ export {
 	canManagePost,
 	computeNextVoteFromRemote,
 	createPollForPost,
+	extractHashtagsFromText,
 	fetchPollsForPosts,
 	filterPostsByQuery,
 	filterPostsForUser,
@@ -215,6 +218,7 @@ export {
 	MAX_POLL_OPTION_LENGTH,
 	MAX_POLL_OPTIONS,
 	MAX_TOTAL_POLL_OPTIONS,
+	mergePostTagsWithHashtags,
 	normalizePollOptionsInput,
 	normalizePostMedia,
 	normalizePostTags,
@@ -225,22 +229,47 @@ export {
 	voteOnPoll,
 };
 
+function extensionFromMimeType(contentType?: string | null): string | null {
+	const mime = (contentType || "").split(";")[0].trim().toLowerCase();
+	switch (mime) {
+		case "image/png":
+			return "png";
+		case "image/webp":
+			return "webp";
+		case "image/gif":
+			return "gif";
+		case "image/jpeg":
+		case "image/jpg":
+			return "jpg";
+		default:
+			return null;
+	}
+}
+
 export async function uploadPostMedia(
 	userId: string,
 	uri: string,
 	index = 0,
 ): Promise<string> {
+	const isOpaqueUri =
+		uri.startsWith("data:") ||
+		uri.startsWith("blob:") ||
+		uri.startsWith("content:") ||
+		uri.startsWith("ph:");
 	const cleanUri = uri.split("?")[0].split("#")[0];
-	const extCandidate = cleanUri.includes(".")
-		? cleanUri.split(".").pop()?.toLowerCase()
-		: null;
-	const extension =
-		extCandidate && extCandidate.length <= 5 ? extCandidate : "jpg";
-	const fallbackMime = getContentTypeFromExtension(extension);
+	const extCandidate =
+		!isOpaqueUri && cleanUri.includes(".")
+			? cleanUri.split(".").pop()?.toLowerCase()
+			: null;
+	const uriExtension =
+		extCandidate && extCandidate.length <= 5 ? extCandidate : null;
+	const fallbackMime = getContentTypeFromExtension(uriExtension || "jpg");
 	const { data: binaryData, contentType } = await readUriAsBinary(
 		uri,
 		fallbackMime,
 	);
+	const extension =
+		extensionFromMimeType(contentType) || uriExtension || "jpg";
 	const filePath = `${userId}/${Date.now()}-${index}.${extension}`;
 
 	const feedVariant = await generateFeedMediaVariant(uri, contentType);
@@ -672,7 +701,7 @@ export async function createPost(
 		image_url: serializedImageUrl,
 		image_urls: mediaUrls,
 		guild: input.guild !== undefined ? input.guild : author.guild || null,
-		tags: normalizePostTags(input.tags),
+		tags: mergePostTagsWithHashtags(input.tags, input.title, input.content),
 		post_type: input.post_type || "post",
 		event_date: input.event_date || null,
 		event_location: input.event_location || null,
@@ -852,8 +881,16 @@ export async function updatePost(
 			uploadedMediaUrls[0] || null,
 		);
 	}
-	if (input.tags !== undefined) {
-		updatePayload.tags = normalizePostTags(input.tags);
+	if (
+		input.tags !== undefined ||
+		input.title !== undefined ||
+		input.content !== undefined
+	) {
+		updatePayload.tags = mergePostTagsWithHashtags(
+			input.tags ?? existing?.tags,
+			input.title ?? existing?.title,
+			input.content ?? existing?.content,
+		);
 	}
 
 	let { data, error } = await supabase

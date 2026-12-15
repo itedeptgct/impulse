@@ -56,6 +56,7 @@ import { MessageBubble } from "@/features/messages/components/MessageBubble";
 import { useMessagesStore } from "@/features/messages/store";
 import type { OptimisticMessage } from "@/features/messages/types";
 import {
+	buildSeenByMessageMap,
 	formatConversationTitle,
 	generateOptimisticMessageId,
 } from "@/features/messages/utils";
@@ -850,6 +851,16 @@ export default function ChatThreadScreen() {
 		[displayedMessages],
 	);
 
+	const seenByMessageMap = useMemo(
+		() =>
+			buildSeenByMessageMap(
+				chronologicalMessages,
+				conversation?.participants,
+				userId,
+			),
+		[chronologicalMessages, conversation?.participants, userId],
+	);
+
 	const handleLongPressMessage = useCallback((msg: OptimisticMessage) => {
 		setSelectedMessage(msg);
 		setMessageActionsOpen(true);
@@ -1443,6 +1454,9 @@ export default function ChatThreadScreen() {
 										conversation?.type ?? "direct"
 									}
 									participants={conversation?.participants}
+									seenByParticipants={seenByMessageMap.get(
+										item.id,
+									)}
 									previousSenderId={
 										prevMsg?.message_type === "system"
 											? null

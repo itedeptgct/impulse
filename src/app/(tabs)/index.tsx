@@ -498,7 +498,7 @@ export default function FeedScreen() {
 					className={
 						isWideViewport
 							? "mb-5 border-b border-border/25 pb-3.5"
-							: "border-b-2 border-border px-4 pb-3"
+							: "border-b-2 border-border bg-background px-4 py-2.5"
 					}>
 					{showVerificationNotice && (
 						<View
@@ -757,7 +757,7 @@ export default function FeedScreen() {
 				onEndReached={loadMore}
 				onEndReachedThreshold={0.5}
 				contentContainerStyle={{
-					paddingTop: isWideViewport ? 16 : 8,
+					paddingTop: isWideViewport ? 16 : 0,
 					paddingBottom: showDesktopNav
 						? 40
 						: Math.max(insets.bottom, 10) + 150,

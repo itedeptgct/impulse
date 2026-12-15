@@ -32,6 +32,7 @@ import {
 } from "@/components/ui";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
+import { useWebImagePaste } from "@/lib/use-web-image-paste";
 import { useThemeColors } from "@/theme";
 
 import {
@@ -439,6 +440,26 @@ export function PostComposerModal({
 		}
 	};
 
+	useWebImagePaste({
+		enabled: isOpen && !isSubmitting,
+		onPasteImages: (images) => {
+			const validUris = images
+				.filter((asset) => isAllowedPostMediaAsset(asset))
+				.map((asset) => asset.uri)
+				.filter(Boolean);
+			if (validUris.length === 0) return;
+			setMediaUrls((prev) =>
+				Array.from(new Set([...prev, ...validUris])),
+			);
+			setActiveTray("media");
+			toast.success(
+				validUris.length === 1
+					? "Image pasted"
+					: `${validUris.length} images pasted`,
+			);
+		},
+	});
+
 	const takePhoto = async () => {
 		try {
 			const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -471,8 +492,8 @@ export function PostComposerModal({
 	const handleSubmit = async () => {
 		if (isSubmitting) return;
 
-		if (!title.trim() || !content.trim() || !user?.id) {
-			setError("Post title and content cannot be blank.");
+		if (!title.trim() || !user?.id) {
+			setError("Post title cannot be blank.");
 			return;
 		}
 
@@ -606,7 +627,6 @@ export function PostComposerModal({
 	const isSubmitDisabled =
 		isSubmitting ||
 		!title.trim() ||
-		!content.trim() ||
 		title.length > 120 ||
 		content.length > 5000 ||
 		hasInvalidPoll;
@@ -843,7 +863,7 @@ export function PostComposerModal({
 								{/* Content Strip */}
 								<View className="flex-row items-center justify-between border-y-2 border-border bg-surface px-4 py-2">
 									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
-										CONTENT *
+										CONTENT (OPTIONAL)
 									</Text>
 									<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
 										{content.length}/5000

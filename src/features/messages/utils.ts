@@ -1,4 +1,5 @@
 import type {
+	ConversationParticipant,
 	ConversationType,
 	DirectConversationSummary,
 	Message,
@@ -217,6 +218,61 @@ export function isMessageSeenByOthers(
 		const readTime = Date.parse(p.last_read_at);
 		return !Number.isNaN(readTime) && readTime >= msgTime;
 	});
+}
+
+export function buildSeenByMessageMap(
+	messages: Array<
+		Pick<Message, "id" | "sender_id" | "created_at" | "message_type"> & {
+			status?: "sending" | "sent" | "failed";
+		}
+	>,
+	participants?: ConversationParticipant[],
+	currentUserId?: string,
+): Map<string, ConversationParticipant[]> {
+	const result = new Map<string, ConversationParticipant[]>();
+	if (!participants || participants.length === 0 || messages.length === 0) {
+		return result;
+	}
+
+	for (const participant of participants) {
+		if (
+			!participant.last_read_at ||
+			participant.user_id === currentUserId
+		) {
+			continue;
+		}
+		const readTime = Date.parse(participant.last_read_at);
+		if (Number.isNaN(readTime)) continue;
+
+		let lastSeenMessageId: string | null = null;
+		for (let i = messages.length - 1; i >= 0; i--) {
+			const msg = messages[i];
+			if (msg.message_type === "system") continue;
+			if (msg.status === "sending" || msg.status === "failed") continue;
+			const msgTime = Date.parse(msg.created_at);
+			if (Number.isNaN(msgTime) || msgTime > readTime) continue;
+
+			// If this participant already replied at or before their read cursor,
+			// do not place a stale seen circle on an earlier message.
+			if (msg.sender_id === participant.user_id) {
+				break;
+			}
+
+			lastSeenMessageId = msg.id;
+			break;
+		}
+
+		if (lastSeenMessageId) {
+			const existing = result.get(lastSeenMessageId);
+			if (existing) {
+				existing.push(participant);
+			} else {
+				result.set(lastSeenMessageId, [participant]);
+			}
+		}
+	}
+
+	return result;
 }
 
 const URL_REGEX = /(?:https?:\/\/|www\.)[^\s<>"'`]+/gi;

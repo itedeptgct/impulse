@@ -10,6 +10,7 @@ import {
 	getOriginalMediaUrl,
 	shouldRenderCarouselSlide,
 } from "@/features/posts/utils/media-variants";
+import { useResponsiveLayout } from "@/lib/responsive";
 
 const DEFAULT_FALLBACK_HEIGHT = 260;
 const DEFAULT_MAX_HEIGHT = 520;
@@ -54,6 +55,7 @@ export function PostMediaCarousel({
 	onMediaPress,
 	className,
 }: PostMediaCarouselProps) {
+	const { isWideViewport } = useResponsiveLayout();
 	const [cardWidth, setCardWidth] = useState(0);
 	const [aspectRatios, setAspectRatios] = useState<Record<string, number>>(
 		{},
@@ -319,7 +321,7 @@ export function PostMediaCarousel({
 				)}
 			</View>
 
-			{Platform.OS === "web" && activeIndex > 0 ? (
+			{Platform.OS === "web" && isWideViewport && activeIndex > 0 ? (
 				<Pressable
 					accessibilityRole="button"
 					accessibilityLabel="Previous image"
@@ -332,7 +334,9 @@ export function PostMediaCarousel({
 				</Pressable>
 			) : null}
 
-			{Platform.OS === "web" && activeIndex < mediaUrls.length - 1 ? (
+			{Platform.OS === "web" &&
+			isWideViewport &&
+			activeIndex < mediaUrls.length - 1 ? (
 				<Pressable
 					accessibilityRole="button"
 					accessibilityLabel="Next image"

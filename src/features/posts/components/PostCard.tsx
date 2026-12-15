@@ -136,6 +136,13 @@ function PostCardComponent({
 
 	const tags = normalizePostTags(post.tags);
 	const mediaUrls = normalizePostMedia(post);
+	const hasContent = post.content.trim().length > 0;
+	const hasBodyAttachments = Boolean(
+		post.code_snippet ||
+		mediaUrls.length > 0 ||
+		post.poll ||
+		tags.length > 0,
+	);
 	const enableLinkPreviews = mediaUrls.length === 0;
 	const showLinkPreview = shouldShowLinkPreview(
 		post.content,
@@ -349,7 +356,11 @@ function PostCardComponent({
 								: `bg-card ${isWideViewport ? "px-5 py-5" : "px-4 py-4"}`
 						}`}>
 						<Text
-							className={`mb-2 font-display tracking-tight text-foreground uppercase ${
+							className={`${
+								hasContent || hasBodyAttachments
+									? "mb-2"
+									: "mb-0"
+							} font-display tracking-tight text-foreground uppercase ${
 								fullBleed
 									? "text-[22px] leading-snug"
 									: "text-2xl leading-tight"
@@ -357,59 +368,72 @@ function PostCardComponent({
 							{post.title}
 						</Text>
 
-						<MarkdownContent
-							content={post.content}
-							hideStandaloneUrls={
-								showLinkPreview && !hasInlineLinkPreview
-							}
-							enableLinkPreviews={enableLinkPreviews}
-							fontSize={isWideViewport ? 15 : 14}
-							selectable={false}
-							maxHeight={isExpanded ? undefined : 132}
-							onOverflowChange={(overflows) => {
-								if (!isExpanded && overflows) {
-									rememberOverflowKey(overflowCacheKey);
-									if (measuredOverflowPostId !== post.id) {
-										setMeasuredOverflowPostId(post.id);
+						{hasContent && (
+							<>
+								<MarkdownContent
+									content={post.content}
+									hideStandaloneUrls={
+										showLinkPreview && !hasInlineLinkPreview
 									}
-								}
-							}}
-							className="mb-3"
-						/>
+									enableLinkPreviews={enableLinkPreviews}
+									fontSize={isWideViewport ? 15 : 14}
+									selectable={false}
+									maxHeight={isExpanded ? undefined : 132}
+									onOverflowChange={(overflows) => {
+										if (!isExpanded && overflows) {
+											rememberOverflowKey(
+												overflowCacheKey,
+											);
+											if (
+												measuredOverflowPostId !==
+												post.id
+											) {
+												setMeasuredOverflowPostId(
+													post.id,
+												);
+											}
+										}
+									}}
+									className="mb-3"
+								/>
 
-						{isTruncatable && (
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel={
-									isExpanded
-										? "Show less post content"
-										: "See more post content"
-								}
-								hitSlop={6}
-								onPress={(e) => {
-									e.stopPropagation();
-									triggerHaptic();
-									setExpandedPostId(
-										isExpanded ? null : post.id,
-									);
-								}}
-								className={`mb-3 cursor-pointer self-start px-2.5 py-1 hover:bg-secondary active:bg-neo-green ${
-									fullBleed
-										? "border border-border bg-card"
-										: "border border-border bg-surface"
-								}`}>
-								<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
-									{isExpanded ? "SHOW LESS" : "READ MORE"}
-								</Text>
-							</Pressable>
-						)}
+								{isTruncatable && (
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel={
+											isExpanded
+												? "Show less post content"
+												: "See more post content"
+										}
+										hitSlop={6}
+										onPress={(e) => {
+											e.stopPropagation();
+											triggerHaptic();
+											setExpandedPostId(
+												isExpanded ? null : post.id,
+											);
+										}}
+										className={`mb-3 cursor-pointer self-start px-2.5 py-1 hover:bg-secondary active:bg-neo-green ${
+											fullBleed
+												? "border border-border bg-card"
+												: "border border-border bg-surface"
+										}`}>
+										<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+											{isExpanded
+												? "SHOW LESS"
+												: "READ MORE"}
+										</Text>
+									</Pressable>
+								)}
 
-						{!hasInlineLinkPreview && (
-							<LinkPreviewList
-								text={post.content}
-								hasMedia={mediaUrls.length > 0}
-								className="mb-3"
-							/>
+								{!hasInlineLinkPreview && (
+									<LinkPreviewList
+										text={post.content}
+										hasMedia={mediaUrls.length > 0}
+										className="mb-3"
+									/>
+								)}
+							</>
 						)}
 
 						{post.code_snippet && (

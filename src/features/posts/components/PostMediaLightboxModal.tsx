@@ -309,7 +309,7 @@ export function PostMediaLightboxModal({
 					</ScrollView>
 				)}
 
-				{hasMultiple && safeIndex > 0 && (
+				{isWideViewport && hasMultiple && safeIndex > 0 && (
 					<Pressable
 						accessibilityRole="button"
 						accessibilityLabel="Previous image"
@@ -326,22 +326,24 @@ export function PostMediaLightboxModal({
 					</Pressable>
 				)}
 
-				{hasMultiple && safeIndex < safeMediaUrls.length - 1 && (
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Next image"
-						onPress={() => {
-							triggerHaptic();
-							handleSelectThumbnail(safeIndex + 1);
-						}}
-						className="absolute top-1/2 right-3 -mt-5 size-10 cursor-pointer items-center justify-center border border-white/25 bg-black/70 hover:bg-white/20 active:bg-white/20">
-						<ChevronRight
-							size={18}
-							color="#ffffff"
-							strokeWidth={2.5}
-						/>
-					</Pressable>
-				)}
+				{isWideViewport &&
+					hasMultiple &&
+					safeIndex < safeMediaUrls.length - 1 && (
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Next image"
+							onPress={() => {
+								triggerHaptic();
+								handleSelectThumbnail(safeIndex + 1);
+							}}
+							className="absolute top-1/2 right-3 -mt-5 size-10 cursor-pointer items-center justify-center border border-white/25 bg-black/70 hover:bg-white/20 active:bg-white/20">
+							<ChevronRight
+								size={18}
+								color="#ffffff"
+								strokeWidth={2.5}
+							/>
+						</Pressable>
+					)}
 			</View>
 
 			{/* Dark Filmstrip Thumbnail Bar */}

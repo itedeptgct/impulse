@@ -6,6 +6,7 @@ import { StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 
 import { NeoButton } from "@/components/ui";
+import { useThemeColors } from "@/theme";
 
 import { GUILD_LIST } from "../constants";
 import type { HouseQuizResult } from "../quiz";
@@ -30,6 +31,7 @@ export function HouseRevealCard({
 	onOpenFeed,
 	onRetake,
 }: HouseRevealCardProps) {
+	const colors = useThemeColors();
 	const reducedMotion = Boolean(useReducedMotion());
 	const { HeroIcon } = guild;
 
@@ -57,12 +59,16 @@ export function HouseRevealCard({
 			{/* Top Status Banner */}
 			<View className="flex-row items-center justify-between gap-2 border-b-2 border-border bg-neo-green px-4 py-2.5">
 				<View className="flex-row items-center gap-2">
-					<Check size={14} color="#000000" strokeWidth={3} />
-					<Text className="font-bold text-xs tracking-widest text-foreground uppercase">
+					<Check
+						size={14}
+						color={colors.inkOnAccent}
+						strokeWidth={3}
+					/>
+					<Text className="font-bold text-xs tracking-widest text-neo-ink uppercase">
 						{statusBannerText}
 					</Text>
 				</View>
-				<Text className="font-code text-2xs text-foreground uppercase">
+				<Text className="font-code text-2xs text-neo-ink uppercase">
 					{guild.houseSymbol || guild.id}
 				</Text>
 			</View>
@@ -70,7 +76,7 @@ export function HouseRevealCard({
 			{/* House Banner */}
 			<View
 				style={{ height: 224 }}
-				className="relative w-full overflow-hidden bg-primary">
+				className="relative w-full overflow-hidden bg-[#0A0A0A]">
 				{guild.banner ? (
 					<ExpoImage
 						source={guild.banner}
@@ -78,10 +84,10 @@ export function HouseRevealCard({
 						contentFit="cover"
 					/>
 				) : (
-					<View className="flex-1 items-center justify-center bg-primary">
+					<View className="flex-1 items-center justify-center bg-[#0A0A0A]">
 						<View
 							style={{ borderColor: guild.accentColor }}
-							className="size-16 items-center justify-center border-2 bg-primary p-2">
+							className="size-16 items-center justify-center border-2 bg-[#0A0A0A] p-2">
 							{guild.logo ? (
 								<ExpoImage
 									source={guild.logo}
@@ -125,7 +131,7 @@ export function HouseRevealCard({
 					</View>
 
 					<View className="flex-row items-center gap-1 border-2 border-border bg-neo-yellow px-2 py-0.5">
-						<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
+						<Text className="font-bold text-2xs tracking-widest text-neo-ink uppercase">
 							SORTED
 						</Text>
 					</View>
@@ -145,7 +151,11 @@ export function HouseRevealCard({
 
 			{/* Domain Strip */}
 			<View className="flex-row items-center gap-2 border-t-2 border-border bg-surface px-4 py-2.5">
-				<HeroIcon size={14} color="#000000" strokeWidth={2.4} />
+				<HeroIcon
+					size={14}
+					color={colors.foreground}
+					strokeWidth={2.4}
+				/>
 				<Text
 					numberOfLines={1}
 					className="min-w-0 flex-1 font-bold text-2xs tracking-widest text-foreground uppercase">
@@ -155,7 +165,7 @@ export function HouseRevealCard({
 
 			{/* Manifesto */}
 			<View className="border-t-2 border-border bg-card px-4 py-4">
-				<Text className="font-sans text-sm leading-relaxed text-foreground">
+				<Text className="font-mono text-sm leading-relaxed text-foreground">
 					{guild.manifesto}
 				</Text>
 			</View>
@@ -240,7 +250,7 @@ export function HouseRevealCard({
 					endContent={
 						<ArrowRight
 							size={16}
-							color="#000000"
+							color={colors.inkOnAccent}
 							strokeWidth={2.5}
 						/>
 					}
@@ -263,7 +273,7 @@ export function HouseRevealCard({
 						startContent={
 							<RotateCcw
 								size={14}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.4}
 							/>
 						}

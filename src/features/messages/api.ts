@@ -1,5 +1,9 @@
 import type { Profile } from "@/features/auth/types";
 import {
+	getContentTypeFromExtension,
+	readUriAsBinary,
+} from "@/features/auth/utils/upload-utils";
+import {
 	validateBatchFileSizes,
 	validateUploadFileSize,
 } from "@/lib/media-validation";
@@ -582,21 +586,36 @@ export async function uploadChatMediaFromUri(
 	userId: string,
 	uri: string,
 ): Promise<string> {
+	const isOpaqueUri =
+		uri.startsWith("data:") ||
+		uri.startsWith("blob:") ||
+		uri.startsWith("content:") ||
+		uri.startsWith("ph:");
 	const cleanUri = uri.split("?")[0] ?? uri;
-	const extCandidate = cleanUri.includes(".")
-		? cleanUri.split(".").pop()?.toLowerCase()
-		: null;
-	const extension =
-		extCandidate && extCandidate.length <= 5 ? extCandidate : "jpg";
-	const contentType =
-		extension === "png"
-			? "image/png"
-			: extension === "webp"
-				? "image/webp"
-				: "image/jpeg";
+	const extCandidate =
+		!isOpaqueUri && cleanUri.includes(".")
+			? cleanUri.split(".").pop()?.toLowerCase()
+			: null;
+	const uriExtension =
+		extCandidate && extCandidate.length <= 5 ? extCandidate : null;
+	const fallbackMime = getContentTypeFromExtension(uriExtension || "jpg");
 
-	const response = await fetch(uri);
-	const binaryData = await response.arrayBuffer();
+	const { data: binaryData, contentType } = await readUriAsBinary(
+		uri,
+		fallbackMime,
+	);
+	const mime = (contentType || "").split(";")[0].trim().toLowerCase();
+	const extension =
+		mime === "image/png"
+			? "png"
+			: mime === "image/webp"
+				? "webp"
+				: mime === "image/gif"
+					? "gif"
+					: mime === "image/jpeg" || mime === "image/jpg"
+						? "jpg"
+						: uriExtension || "jpg";
+
 	return uploadChatMedia(userId, binaryData, extension, contentType);
 }
 

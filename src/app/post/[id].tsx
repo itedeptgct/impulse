@@ -1098,23 +1098,28 @@ export default function PostDetailScreen() {
 								{post.title}
 							</Text>
 
-							<MarkdownContent
-								content={post.content}
-								hideStandaloneUrls={
-									showLinkPreview && !hasInlineLinkPreview
-								}
-								enableLinkPreviews={enableLinkPreviews}
-								fontSize={isWideViewport ? 15 : 14}
-								selectable
-								className="mt-3.5"
-							/>
+							{post.content.trim().length > 0 && (
+								<>
+									<MarkdownContent
+										content={post.content}
+										hideStandaloneUrls={
+											showLinkPreview &&
+											!hasInlineLinkPreview
+										}
+										enableLinkPreviews={enableLinkPreviews}
+										fontSize={isWideViewport ? 15 : 14}
+										selectable
+										className="mt-3.5"
+									/>
 
-							{!hasInlineLinkPreview && (
-								<LinkPreviewList
-									text={post.content}
-									hasMedia={mediaUrls.length > 0}
-									className="mt-4"
-								/>
+									{!hasInlineLinkPreview && (
+										<LinkPreviewList
+											text={post.content}
+											hasMedia={mediaUrls.length > 0}
+											className="mt-4"
+										/>
+									)}
+								</>
 							)}
 
 							{/* Terminal Code Viewport */}

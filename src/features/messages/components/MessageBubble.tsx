@@ -69,6 +69,7 @@ interface MessageBubbleProps {
 	currentUserAvatarUrl?: string | null;
 	conversationType: ConversationType;
 	participants?: ConversationParticipant[];
+	seenByParticipants?: ConversationParticipant[];
 	previousSenderId?: string | null;
 	nextSenderId?: string | null;
 	replyToMessage?: OptimisticMessage | null;
@@ -239,6 +240,7 @@ export const MessageBubble = memo(function MessageBubble({
 	currentUserAvatarUrl,
 	conversationType,
 	participants,
+	seenByParticipants,
 	previousSenderId,
 	nextSenderId,
 	replyToMessage,
@@ -463,14 +465,15 @@ export const MessageBubble = memo(function MessageBubble({
 			participants,
 		);
 
+	const hasSeenAvatars = Boolean(
+		seenByParticipants && seenByParticipants.length > 0,
+	);
 	const statusLabel =
 		message.status === "sending"
 			? "Sending..."
 			: message.status === "failed"
 				? "Failed"
-				: isSeen
-					? "Seen"
-					: "Sent";
+				: "Sent";
 
 	const handleLongPress = () => {
 		if (canInteract) {
@@ -1063,9 +1066,11 @@ export const MessageBubble = memo(function MessageBubble({
 						);
 						const showStatusLabel =
 							isOwnMessage &&
-							(!isSameSenderAsNext ||
-								message.status === "sending" ||
-								message.status === "failed");
+							(message.status === "sending" ||
+								message.status === "failed" ||
+								(!isSameSenderAsNext &&
+									!isSeen &&
+									!hasSeenAvatars));
 						const showRetryButton = Boolean(
 							isOwnMessage &&
 							message.status === "failed" &&
@@ -1077,7 +1082,14 @@ export const MessageBubble = memo(function MessageBubble({
 							showStatusLabel ||
 							showRetryButton;
 
-						if (!showFooter) return null;
+						const visibleSeen =
+							seenByParticipants?.slice(0, 5) ?? [];
+						const extraSeenCount = Math.max(
+							0,
+							(seenByParticipants?.length ?? 0) - 5,
+						);
+
+						if (!showFooter && !hasSeenAvatars) return null;
 
 						const footerParts = [
 							showEditedLabel ? "edited" : null,
@@ -1085,42 +1097,120 @@ export const MessageBubble = memo(function MessageBubble({
 						].filter(Boolean);
 
 						return (
-							<View
-								className={cn(
-									"mt-1 flex-row items-center gap-1.5",
-									isOwnMessage
-										? "justify-end pr-10"
-										: "justify-start pl-10",
-								)}>
-								{showPinnedBadge ? (
-									<Pin
-										size={10}
-										color={colors.foreground}
-										strokeWidth={2.5}
-									/>
-								) : null}
-								{footerParts.length > 0 ? (
-									<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
-										{footerParts.join(" · ")}
-									</Text>
+							<View className="mt-1 gap-1">
+								{showFooter ? (
+									<View
+										className={cn(
+											"flex-row items-center gap-1.5",
+											isOwnMessage
+												? "justify-end pr-10"
+												: "justify-start pl-10",
+										)}>
+										{showPinnedBadge ? (
+											<Pin
+												size={10}
+												color={colors.foreground}
+												strokeWidth={2.5}
+											/>
+										) : null}
+										{footerParts.length > 0 ? (
+											<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
+												{footerParts.join(" · ")}
+											</Text>
+										) : null}
+
+										{showRetryButton && onRetry ? (
+											<Pressable
+												accessibilityRole="button"
+												accessibilityLabel="Retry sending message"
+												onPress={() => onRetry(message)}
+												hitSlop={6}
+												className="flex-row items-center gap-1 border border-destructive bg-destructive/10 px-2 py-0.5">
+												<AlertCircle
+													size={11}
+													color={colors.destructive}
+												/>
+												<Text className="font-bold text-2xs text-destructive uppercase">
+													RETRY
+												</Text>
+												<RefreshCw
+													size={10}
+													color={colors.destructive}
+												/>
+											</Pressable>
+										) : null}
+									</View>
 								) : null}
 
-								{showRetryButton && onRetry ? (
-									<Pressable
-										accessibilityRole="button"
-										accessibilityLabel="Retry sending message"
-										onPress={() => onRetry(message)}
-										hitSlop={6}
-										className="flex-row items-center gap-1 border border-destructive bg-destructive/10 px-2 py-0.5">
-										<AlertCircle
-											size={11}
-											color="#ff2a00"
-										/>
-										<Text className="font-bold text-2xs text-destructive uppercase">
-											RETRY
-										</Text>
-										<RefreshCw size={10} color="#ff2a00" />
-									</Pressable>
+								{hasSeenAvatars ? (
+									<View
+										accessibilityLabel={`Seen by ${visibleSeen
+											.map(
+												(p) =>
+													p.profile?.display_name ||
+													p.profile?.username ||
+													"member",
+											)
+											.join(", ")}`}
+										className={cn(
+											"flex-row items-center justify-end",
+											isOwnMessage ? "pr-10" : "pr-1",
+										)}>
+										{visibleSeen.map((participant, idx) => {
+											const seenName =
+												participant.profile
+													?.display_name ||
+												participant.profile?.username ||
+												"User";
+											const seenAvatarUrl =
+												participant.profile?.avatar_url;
+											const hasImage = Boolean(
+												seenAvatarUrl &&
+												seenAvatarUrl.startsWith(
+													"http",
+												),
+											);
+											return (
+												<View
+													key={participant.user_id}
+													style={
+														idx > 0
+															? { marginLeft: -4 }
+															: undefined
+													}
+													className="size-4 items-center justify-center overflow-hidden rounded-full border border-background bg-secondary">
+													{hasImage ? (
+														<ExpoImage
+															source={{
+																uri: seenAvatarUrl!,
+															}}
+															style={{
+																width: "100%",
+																height: "100%",
+																borderRadius: 999,
+															}}
+															contentFit="cover"
+														/>
+													) : (
+														<Text className="font-bold text-[8px] leading-none text-foreground">
+															{getSenderInitials(
+																seenName,
+															).slice(0, 1)}
+														</Text>
+													)}
+												</View>
+											);
+										})}
+										{extraSeenCount > 0 ? (
+											<View
+												style={{ marginLeft: -4 }}
+												className="h-4 min-w-4 items-center justify-center rounded-full border border-background bg-card px-1">
+												<Text className="font-bold text-[8px] leading-none text-foreground tabular-nums">
+													+{extraSeenCount}
+												</Text>
+											</View>
+										) : null}
+									</View>
 								) : null}
 							</View>
 						);

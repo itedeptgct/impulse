@@ -48,6 +48,8 @@ import type { Post } from "@/features/posts/types";
 import { formatEventDateTime } from "@/lib/date";
 import { validateUploadFileSize } from "@/lib/media-validation";
 import { useResponsiveLayout } from "@/lib/responsive";
+import { toast } from "@/lib/toast";
+import { useWebImagePaste } from "@/lib/use-web-image-paste";
 import { useThemeColors } from "@/theme";
 
 export interface DispatchComposerModalProps {
@@ -239,6 +241,24 @@ export function DispatchComposerModal({
 		setMediaUrls((prev) => prev.filter((_, i) => i !== index));
 	};
 
+	useWebImagePaste({
+		enabled: isOpen && !isSubmitting,
+		onPasteImages: (images) => {
+			const validUris = images.map((asset) => asset.uri).filter(Boolean);
+			if (validUris.length === 0) return;
+			setMediaUrls((prev) =>
+				Array.from(new Set([...prev, ...validUris])),
+			);
+			setError(null);
+			triggerHaptic();
+			toast.success(
+				validUris.length === 1
+					? "Image pasted"
+					: `${validUris.length} images pasted`,
+			);
+		},
+	});
+
 	const openAndroidDatePicker = () => {
 		triggerHaptic();
 		const current = selectedDate || new Date();
@@ -305,7 +325,6 @@ export function DispatchComposerModal({
 	const isValid =
 		title.trim().length > 0 &&
 		title.length <= 120 &&
-		content.trim().length > 0 &&
 		content.length <= 5000 &&
 		!hasInvalidPoll;
 
@@ -796,7 +815,7 @@ export function DispatchComposerModal({
 								{/* Content Strip */}
 								<View className="flex-row items-center justify-between border-y-2 border-border bg-surface px-4 py-2">
 									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
-										DISPATCH CONTENT *
+										DISPATCH CONTENT (OPTIONAL)
 									</Text>
 									<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
 										{content.length}/5000

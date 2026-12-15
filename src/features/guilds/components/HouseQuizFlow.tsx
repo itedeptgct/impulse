@@ -6,6 +6,7 @@ import { Platform, Pressable, Text, View } from "react-native";
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 
 import { NeoButton } from "@/components/ui";
+import { useThemeColors } from "@/theme";
 
 import {
 	HOUSE_QUIZ_QUESTIONS,
@@ -39,6 +40,7 @@ export function HouseQuizFlow({
 	onCancel,
 	onComplete,
 }: HouseQuizFlowProps) {
+	const colors = useThemeColors();
 	const reducedMotion = Boolean(useReducedMotion());
 	const [currentIndex, setCurrentIndex] = useState(0);
 	const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -108,14 +110,18 @@ export function HouseQuizFlow({
 					? "overflow-hidden border-b-2 border-border bg-card"
 					: "overflow-hidden border-2 border-border bg-card shadow-neo"
 			}>
-			{/* Top Terminal Header */}
-			<View className="flex-row items-center justify-between gap-3 border-b-2 border-border bg-primary px-4 py-3">
+			{/* Top Header */}
+			<View className="flex-row items-center justify-between gap-3 border-b-2 border-border bg-surface px-4 py-3">
 				<View className="min-w-0 flex-1">
 					<View className="flex-row items-center gap-2">
-						<Sparkles size={14} color="#00FF66" strokeWidth={2.4} />
+						<Sparkles
+							size={14}
+							color={colors.green}
+							strokeWidth={2.4}
+						/>
 						<Text
 							numberOfLines={1}
-							className="font-ndot-caps text-sm tracking-wider text-primary-foreground uppercase">
+							className="font-ndot-caps text-sm tracking-wider text-foreground uppercase">
 							{isRetake
 								? "RETAKE ALIGNMENT QUIZ"
 								: "HOUSE ALIGNMENT QUIZ"}
@@ -124,7 +130,7 @@ export function HouseQuizFlow({
 					{currentGuild ? (
 						<Text
 							numberOfLines={1}
-							className="mt-1 font-mono text-3xs tracking-widest text-primary-foreground/75 uppercase">
+							className="mt-1 font-mono text-3xs tracking-widest text-muted-foreground uppercase">
 							CURRENT: {currentGuild.houseSymbol} ·{" "}
 							{currentGuild.name}
 						</Text>
@@ -140,11 +146,11 @@ export function HouseQuizFlow({
 					}}
 					disabled={isSubmitting}
 					className={cn(
-						"cursor-pointer flex-row items-center gap-1.5 border-2 border-primary-foreground/40 bg-primary-container px-2.5 py-1.5 active:opacity-80",
+						"cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-card px-2.5 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px",
 						isSubmitting && "opacity-50",
 					)}>
-					<X size={13} color="#FAF9F5" strokeWidth={2.6} />
-					<Text className="font-bold text-3xs tracking-widest text-primary-foreground uppercase">
+					<X size={13} color={colors.foreground} strokeWidth={2.6} />
+					<Text className="font-bold text-3xs tracking-widest text-foreground uppercase">
 						EXIT
 					</Text>
 				</Pressable>
@@ -231,37 +237,49 @@ export function HouseQuizFlow({
 								<View className="flex-row items-start gap-3">
 									<View
 										className={cn(
-											"mt-0.5 size-5 shrink-0 items-center justify-center border-2 border-border",
+											"mt-0.5 size-5 shrink-0 items-center justify-center border-2",
 											isSelected
-												? "bg-surface"
-												: "bg-background",
+												? "border-neo-ink bg-surface"
+												: "border-border bg-background",
 										)}>
 										{isSelected ? (
-											<View className="size-2.5 bg-primary" />
+											<View className="size-2.5 bg-neo-ink" />
 										) : null}
 									</View>
 
 									<View className="min-w-0 flex-1 gap-1">
-										<Text className="font-bold text-sm leading-snug tracking-wide text-foreground uppercase">
+										<Text
+											className={cn(
+												"font-bold text-sm leading-snug tracking-wide uppercase",
+												isSelected
+													? "text-neo-ink"
+													: "text-foreground",
+											)}>
 											{option.title}
 										</Text>
-										<Text className="font-sans text-xs leading-relaxed text-foreground/80">
+										<Text
+											className={cn(
+												"font-mono text-xs leading-relaxed",
+												isSelected
+													? "text-neo-ink/80"
+													: "text-muted-foreground",
+											)}>
 											{option.subtitle}
 										</Text>
 									</View>
 
 									<View
 										className={cn(
-											"mt-0.5 h-5 min-w-5 shrink-0 items-center justify-center border border-border px-1",
+											"mt-0.5 h-5 min-w-5 shrink-0 items-center justify-center border px-1",
 											isSelected
-												? "bg-primary"
-												: "bg-card",
+												? "border-neo-ink bg-neo-ink"
+												: "border-border bg-card",
 										)}>
 										<Text
 											className={cn(
 												"font-code text-3xs tabular-nums",
 												isSelected
-													? "text-primary-foreground"
+													? "text-white"
 													: "text-foreground",
 											)}>
 											{shortcut}
@@ -294,7 +312,7 @@ export function HouseQuizFlow({
 						startContent={
 							<ArrowLeft
 								size={15}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						}
@@ -318,7 +336,7 @@ export function HouseQuizFlow({
 							!isSubmitting ? (
 								<Sparkles
 									size={15}
-									color="#000000"
+									color={colors.inkOnAccent}
 									strokeWidth={2.5}
 								/>
 							) : undefined
@@ -334,7 +352,7 @@ export function HouseQuizFlow({
 						endContent={
 							<ArrowRight
 								size={15}
-								color="#FAF9F5"
+								color={colors.primaryForeground}
 								strokeWidth={2.5}
 							/>
 						}
