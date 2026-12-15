@@ -91,7 +91,7 @@ export interface Comment {
 }
 
 export type FeedSort = "hot" | "new" | "top";
-export type FeedGuildFilter = "all" | GuildId;
+export type FeedGuildFilter = "all" | "following" | GuildId;
 
 export interface PaginatedPosts {
 	items: Post[];

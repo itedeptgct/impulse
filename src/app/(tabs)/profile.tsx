@@ -61,6 +61,13 @@ import {
 } from "@/features/posts/queries";
 import type { Post } from "@/features/posts/types";
 import { ActiveDot } from "@/features/presence";
+import {
+	fetchFollowCounts,
+	type FollowCounts,
+	FollowListModal,
+	type FollowListTab,
+	useSocialStore,
+} from "@/features/social";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 import { ThemedStatusBar, useThemeColors } from "@/theme";
@@ -119,27 +126,54 @@ export default function ProfileScreen() {
 	const [hasMorePosts, setHasMorePosts] = useState(true);
 	const [isLoadingMorePosts, setIsLoadingMorePosts] = useState(false);
 	const [nextPostOffset, setNextPostOffset] = useState<number | null>(null);
+	const [followCounts, setFollowCounts] = useState<FollowCounts>({
+		followersCount: 0,
+		followingCount: 0,
+	});
+	const [isFollowListOpen, setIsFollowListOpen] = useState(false);
+	const [followListTab, setFollowListTab] =
+		useState<FollowListTab>("followers");
 
 	const userId = user?.id;
 	const profileGuild = profile?.guild;
 	const profileRole = profile?.role;
+	const followingCountFromStore = useSocialStore(
+		(state) => state.followingIds.length,
+	);
+
+	const refreshFollowCounts = useCallback(async () => {
+		if (!userId) return;
+		try {
+			const counts = await fetchFollowCounts(userId);
+			setFollowCounts(counts);
+		} catch {
+			// Ignore transient count refresh failures
+		}
+	}, [userId]);
 
 	const loadUserData = useCallback(async () => {
 		if (!userId) return;
 		try {
-			const userPostsResult = await fetchUserPosts(
-				userId,
-				userId,
-				profileGuild,
-				profileRole === "admin",
-				20,
-				0,
-			);
+			const [userPostsResult, counts] = await Promise.all([
+				fetchUserPosts(
+					userId,
+					userId,
+					profileGuild,
+					profileRole === "admin",
+					20,
+					0,
+				),
+				fetchFollowCounts(userId).catch(() => ({
+					followersCount: 0,
+					followingCount: 0,
+				})),
+			]);
 			setMyPosts(
 				userPostsResult.items.filter((p) => p.post_type !== "dispatch"),
 			);
 			setHasMorePosts(userPostsResult.hasMore);
 			setNextPostOffset(userPostsResult.nextOffset);
+			setFollowCounts(counts);
 		} finally {
 			setIsRefreshing(false);
 		}
@@ -202,6 +236,19 @@ export default function ProfileScreen() {
 			cancelled = true;
 		};
 	}, [userId, loadUserData, refreshUserData]);
+
+	useEffect(() => {
+		if (!userId) return;
+		let cancelled = false;
+		queueMicrotask(() => {
+			if (!cancelled) {
+				void refreshFollowCounts();
+			}
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [userId, followingCountFromStore, refreshFollowCounts]);
 
 	const onRefresh = useCallback(async () => {
 		setIsRefreshing(true);
@@ -463,7 +510,6 @@ export default function ProfileScreen() {
 			})
 		: "Recent";
 
-	const totalComments = myPosts.reduce((acc, p) => acc + p.comments_count, 0);
 	const guildData = getGuildInfo(profile?.guild);
 	const academicLabel = formatAcademicLabel(profile);
 	const isFacultyResubmit = resubmitAccountType === "instructor";
@@ -774,7 +820,7 @@ export default function ProfileScreen() {
 									</View>
 								</View>
 
-								{/* Docked 3-Column Telemetry Strip */}
+								{/* Docked 4-Column Telemetry Strip */}
 								<View
 									className={`flex-row ${
 										isWideViewport
@@ -787,10 +833,10 @@ export default function ProfileScreen() {
 												? "border-r-2 border-border"
 												: "border-r border-border"
 										}`}>
-										<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+										<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase">
 											POSTS
 										</Text>
-										<Text className="mt-1 font-display text-2xl leading-none text-foreground tabular-nums">
+										<Text className="mt-1 font-display text-xl leading-none text-foreground tabular-nums sm:text-2xl">
 											{myPosts.length}
 										</Text>
 									</View>
@@ -801,22 +847,49 @@ export default function ProfileScreen() {
 												? "border-r-2 border-border"
 												: "border-r border-border"
 										}`}>
-										<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+										<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase">
 											KARMA
 										</Text>
-										<Text className="mt-1 font-display text-2xl leading-none text-destructive tabular-nums">
+										<Text className="mt-1 font-display text-xl leading-none text-destructive tabular-nums sm:text-2xl">
 											{profile?.karma ?? 0}
 										</Text>
 									</View>
 
-									<View className="flex-1 items-center justify-center py-3">
-										<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
-											REPLIES
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel="View followers"
+										onPress={() => {
+											setFollowListTab("followers");
+											setIsFollowListOpen(true);
+										}}
+										className={`flex-1 cursor-pointer items-center justify-center py-3 hover:bg-secondary/60 active:bg-secondary ${
+											isWideViewport
+												? "border-r-2 border-border"
+												: "border-r border-border"
+										}`}>
+										<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase">
+											FOLLOWERS
 										</Text>
-										<Text className="mt-1 font-display text-2xl leading-none text-foreground tabular-nums">
-											{totalComments}
+										<Text className="mt-1 font-display text-xl leading-none text-foreground tabular-nums sm:text-2xl">
+											{followCounts.followersCount}
 										</Text>
-									</View>
+									</Pressable>
+
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel="View following"
+										onPress={() => {
+											setFollowListTab("following");
+											setIsFollowListOpen(true);
+										}}
+										className="flex-1 cursor-pointer items-center justify-center py-3 hover:bg-secondary/60 active:bg-secondary">
+										<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase">
+											FOLLOWING
+										</Text>
+										<Text className="mt-1 font-display text-xl leading-none text-foreground tabular-nums sm:text-2xl">
+											{followCounts.followingCount}
+										</Text>
+									</Pressable>
 								</View>
 
 								{/* Docked 2-Column Action Footer */}
@@ -1402,6 +1475,21 @@ export default function ProfileScreen() {
 					},
 				]}
 			/>
+
+			{userId ? (
+				<FollowListModal
+					open={isFollowListOpen}
+					onOpenChange={setIsFollowListOpen}
+					userId={userId}
+					username={profile.username || "member"}
+					initialTab={followListTab}
+					followersCount={followCounts.followersCount}
+					followingCount={followCounts.followingCount}
+					onFollowCountsChanged={() => {
+						void refreshFollowCounts();
+					}}
+				/>
+			) : null}
 		</View>
 	);
 }

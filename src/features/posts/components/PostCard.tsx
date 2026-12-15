@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import {
 	ArrowDown,
 	ArrowUp,
+	Ban,
 	Bookmark,
 	Flag,
 	Lock,
@@ -34,6 +35,7 @@ import { DispatchComposerModal } from "@/features/dispatch/components/DispatchCo
 import { SharePostModal } from "@/features/messages/components/SharePostModal";
 import { ReportModal } from "@/features/moderation/components/ReportModal";
 import { ActiveDot } from "@/features/presence";
+import { useSocialStore } from "@/features/social";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 import { useThemeColors } from "@/theme";
@@ -126,6 +128,8 @@ function PostCardComponent({
 	const [isEditOpen, setIsEditOpen] = useState(false);
 	const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 	const [isReportOpen, setIsReportOpen] = useState(false);
+	const [isBlockOpen, setIsBlockOpen] = useState(false);
+	const [isBlocking, setIsBlocking] = useState(false);
 	const [isShareOpen, setIsShareOpen] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
 	const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -866,21 +870,38 @@ function PostCardComponent({
 					)}
 
 					{user && user.id !== post.author_id && (
-						<NeoButton
-							variant="outline"
-							startContent={
-								<Flag
-									size={16}
-									color="#ff2a00"
-									strokeWidth={2.2}
-								/>
-							}
-							onPress={() => {
-								setIsMenuOpen(false);
-								setIsReportOpen(true);
-							}}>
-							REPORT POST
-						</NeoButton>
+						<>
+							<NeoButton
+								variant="outline"
+								startContent={
+									<Flag
+										size={16}
+										color="#ff2a00"
+										strokeWidth={2.2}
+									/>
+								}
+								onPress={() => {
+									setIsMenuOpen(false);
+									setIsReportOpen(true);
+								}}>
+								REPORT POST
+							</NeoButton>
+							<NeoButton
+								variant="destructive"
+								startContent={
+									<Ban
+										size={16}
+										color="#FFFFFF"
+										strokeWidth={2.2}
+									/>
+								}
+								onPress={() => {
+									setIsMenuOpen(false);
+									setIsBlockOpen(true);
+								}}>
+								BLOCK @{post.author.username}
+							</NeoButton>
+						</>
 					)}
 				</View>
 			</MobileSheet>
@@ -934,6 +955,46 @@ function PostCardComponent({
 						label: "ABORT",
 						variant: "outline",
 						onPress: () => setIsDeleteOpen(false),
+					},
+				]}
+			/>
+
+			<MobileAlertSheet
+				open={isBlockOpen}
+				onOpenChange={setIsBlockOpen}
+				type="warning"
+				title={`Block @${post.author.username}`}
+				description="Blocked users cannot send you direct messages, follow you, or appear in your feed and search results. Any mutual follow links will be removed."
+				actions={[
+					{
+						label: "Block User",
+						variant: "destructive",
+						loading: isBlocking,
+						onPress: async () => {
+							if (!user?.id || isBlocking) return;
+							setIsBlocking(true);
+							try {
+								await useSocialStore
+									.getState()
+									.block(user.id, post.author_id);
+								setIsBlockOpen(false);
+								toast.success(
+									`Blocked @${post.author.username}.`,
+									"USER BLOCKED",
+								);
+							} catch {
+								toast.error(
+									"Failed to block user. Please try again.",
+								);
+							} finally {
+								setIsBlocking(false);
+							}
+						},
+					},
+					{
+						label: "Cancel",
+						variant: "outline",
+						onPress: () => setIsBlockOpen(false),
 					},
 				]}
 			/>

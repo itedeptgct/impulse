@@ -2198,6 +2198,15 @@ CREATE POLICY "Users can insert messages into their conversations"
             SELECT 1 FROM public.conversation_participants
             WHERE conversation_participants.conversation_id = messages.conversation_id
               AND conversation_participants.user_id = auth.uid()
+        ) AND
+        NOT EXISTS (
+            SELECT 1
+            FROM public.conversations c
+            JOIN public.conversation_participants cp ON cp.conversation_id = c.id
+            WHERE c.id = messages.conversation_id
+              AND c.type = 'direct'
+              AND cp.user_id <> auth.uid()
+              AND public.is_user_blocked_between(auth.uid(), cp.user_id)
         )
     );
 
@@ -2223,6 +2232,9 @@ BEGIN
     END IF;
     IF current_uid = target_user_id THEN
         RAISE EXCEPTION 'Cannot start conversation with yourself';
+    END IF;
+    IF public.is_user_blocked_between(current_uid, target_user_id) THEN
+        RAISE EXCEPTION 'Cannot start a conversation with this user.';
     END IF;
 
     SELECT cp1.conversation_id INTO existing_conv_id
@@ -3434,3 +3446,113 @@ CREATE TRIGGER dispatch_push_on_notification_insert
     AFTER INSERT ON public.notifications
     FOR EACH ROW
     EXECUTE FUNCTION public.dispatch_push_notification();
+
+-- -----------------------------------------------------------------------------
+-- User Blocking & Following
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.user_blocks (
+    blocker_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    blocked_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT TIMEZONE('utc'::text, NOW()),
+    PRIMARY KEY (blocker_id, blocked_id),
+    CHECK (blocker_id <> blocked_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_blocks_blocker_id
+    ON public.user_blocks (blocker_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked_id
+    ON public.user_blocks (blocked_id);
+
+ALTER TABLE public.user_blocks ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view own block relationships"
+    ON public.user_blocks FOR SELECT
+    TO authenticated
+    USING (auth.uid() = blocker_id OR auth.uid() = blocked_id);
+
+CREATE POLICY "Users can block other users"
+    ON public.user_blocks FOR INSERT
+    TO authenticated
+    WITH CHECK (auth.uid() = blocker_id AND blocker_id <> blocked_id);
+
+CREATE POLICY "Users can unblock users they blocked"
+    ON public.user_blocks FOR DELETE
+    TO authenticated
+    USING (auth.uid() = blocker_id);
+
+CREATE OR REPLACE FUNCTION public.is_user_blocked_between(
+    user_a UUID,
+    user_b UUID
+)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.user_blocks
+        WHERE (blocker_id = user_a AND blocked_id = user_b)
+           OR (blocker_id = user_b AND blocked_id = user_a)
+    );
+$$;
+
+GRANT EXECUTE ON FUNCTION public.is_user_blocked_between(UUID, UUID) TO authenticated;
+
+CREATE TABLE IF NOT EXISTS public.user_follows (
+    follower_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    following_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT TIMEZONE('utc'::text, NOW()),
+    PRIMARY KEY (follower_id, following_id),
+    CHECK (follower_id <> following_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_follows_following_id
+    ON public.user_follows (following_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_user_follows_follower_id
+    ON public.user_follows (follower_id, created_at DESC);
+
+ALTER TABLE public.user_follows ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Follow relationships are viewable by authenticated users"
+    ON public.user_follows FOR SELECT
+    TO authenticated
+    USING (true);
+
+CREATE POLICY "Users can follow non-blocked users"
+    ON public.user_follows FOR INSERT
+    TO authenticated
+    WITH CHECK (
+        auth.uid() = follower_id
+        AND follower_id <> following_id
+        AND NOT public.is_user_blocked_between(follower_id, following_id)
+    );
+
+CREATE POLICY "Users can unfollow or remove followers"
+    ON public.user_follows FOR DELETE
+    TO authenticated
+    USING (auth.uid() = follower_id OR auth.uid() = following_id);
+
+CREATE OR REPLACE FUNCTION public.handle_user_block_cleanup()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    DELETE FROM public.user_follows
+    WHERE (follower_id = NEW.blocker_id AND following_id = NEW.blocked_id)
+       OR (follower_id = NEW.blocked_id AND following_id = NEW.blocker_id);
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_user_block_cleanup ON public.user_blocks;
+CREATE TRIGGER trg_user_block_cleanup
+    AFTER INSERT ON public.user_blocks
+    FOR EACH ROW
+    EXECUTE FUNCTION public.handle_user_block_cleanup();

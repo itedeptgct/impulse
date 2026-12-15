@@ -392,7 +392,15 @@ export async function fetchFeedPosts(
 	limit = 20,
 	offset = 0,
 	postType: PostType | "all" = "all",
+	followingIds?: string[],
 ): Promise<PaginatedPosts> {
+	if (
+		filter === "following" &&
+		(!followingIds || followingIds.length === 0)
+	) {
+		return { items: [], hasMore: false, nextOffset: null };
+	}
+
 	let rawPosts: Post[] = [];
 	let hasMore = false;
 	let isCachedFallback = false;
@@ -410,7 +418,12 @@ export async function fetchFeedPosts(
 			query = query.eq("post_type", postType);
 		}
 
-		if (!isAdmin) {
+		if (filter === "following") {
+			query = query.in("author_id", followingIds ?? []);
+			if (!isAdmin) {
+				query = query.eq("visibility", "public");
+			}
+		} else if (!isAdmin) {
 			if (filter === "all") {
 				query = query.eq("visibility", "public");
 			} else {
@@ -444,7 +457,12 @@ export async function fetchFeedPosts(
 			let legacyQuery = supabase
 				.from("posts")
 				.select(LEGACY_POST_PROJECTION);
-			if (!isAdmin) {
+			if (filter === "following") {
+				legacyQuery = legacyQuery.in("author_id", followingIds ?? []);
+				if (!isAdmin) {
+					legacyQuery = legacyQuery.eq("visibility", "public");
+				}
+			} else if (!isAdmin) {
 				if (filter === "all") {
 					legacyQuery = legacyQuery.eq("visibility", "public");
 				} else {
@@ -524,7 +542,14 @@ export async function fetchFeedPosts(
 				matchesPostType(p, postType),
 			);
 		}
-		if (!isAdmin) {
+		if (filter === "following") {
+			const followingSet = new Set(followingIds ?? []);
+			filteredCached = filteredCached.filter(
+				(p) =>
+					followingSet.has(p.author_id) &&
+					(isAdmin || p.visibility === "public"),
+			);
+		} else if (!isAdmin) {
 			if (filter === "all") {
 				filteredCached = filteredCached.filter(
 					(p) => p.visibility === "public",

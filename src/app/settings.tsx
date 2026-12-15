@@ -11,6 +11,7 @@ import * as Haptics from "expo-haptics";
 import { Redirect, router } from "expo-router";
 import {
 	ArrowUpRight,
+	Ban,
 	CheckCircle2,
 	Code2,
 	Compass,
@@ -37,6 +38,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MobileAlertSheet, MobileTopBar, NeoButton } from "@/components/ui";
 import { useOnboardingStore } from "@/features/onboarding/store";
+import { BlockedUsersModal, useSocialStore } from "@/features/social";
 import {
 	GitHubReleaseBanner,
 	useGitHubReleaseUpdate,
@@ -78,7 +80,9 @@ export default function SettingsScreen() {
 	});
 
 	const [isAccountSettingsOpen, setIsAccountSettingsOpen] = useState(false);
+	const [isBlockedUsersOpen, setIsBlockedUsersOpen] = useState(false);
 	const [isUpdatingPresence, setIsUpdatingPresence] = useState(false);
+	const blockedIds = useSocialStore((state) => state.blockedIds);
 	const releaseUpdate = useGitHubReleaseUpdate(false);
 	const colors = useThemeColors();
 	const themePreference = useThemeStore((state) => state.preference);
@@ -363,8 +367,8 @@ export default function SettingsScreen() {
 				<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
 					PRIVACY
 				</Text>
-				<View className="mb-6 border-2 border-border bg-surface px-4 py-3.5 shadow-neo-xs">
-					<View className="flex-row items-center justify-between gap-3">
+				<View className="mb-6 border-2 border-border bg-surface shadow-neo-xs">
+					<View className="flex-row items-center justify-between gap-3 border-b-2 border-border px-4 py-3.5">
 						<View className="flex-1">
 							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
 								SHOW ACTIVE STATUS
@@ -404,6 +408,44 @@ export default function SettingsScreen() {
 							}}
 						/>
 					</View>
+
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Manage blocked users"
+						onPress={() => {
+							triggerHaptic();
+							setIsBlockedUsersOpen(true);
+						}}
+						className="min-h-14 cursor-pointer flex-row items-center justify-between gap-3 px-4 py-3 hover:bg-secondary/60 active:bg-secondary">
+						<View className="min-w-0 flex-1 flex-row items-center gap-3">
+							<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-card">
+								<Ban
+									size={16}
+									color={colors.foreground}
+									strokeWidth={2.3}
+								/>
+							</View>
+							<View className="min-w-0 flex-1">
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									BLOCKED USERS
+								</Text>
+								<Text className="mt-0.5 font-mono text-2xs text-muted-foreground">
+									{blockedIds.length === 0
+										? "No blocked accounts"
+										: `${blockedIds.length} blocked ${
+												blockedIds.length === 1
+													? "account"
+													: "accounts"
+											}`}
+								</Text>
+							</View>
+						</View>
+						<ArrowUpRight
+							size={16}
+							color={colors.foreground}
+							strokeWidth={2.4}
+						/>
+					</Pressable>
 				</View>
 
 				<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
@@ -656,6 +698,11 @@ export default function SettingsScreen() {
 					setIsAccountSettingsOpen(false);
 					setIsDeleteAccountDialogOpen(true);
 				}}
+			/>
+
+			<BlockedUsersModal
+				open={isBlockedUsersOpen}
+				onOpenChange={setIsBlockedUsersOpen}
 			/>
 
 			<MobileAlertSheet

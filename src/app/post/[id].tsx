@@ -86,6 +86,7 @@ import {
 	sortCommentTree,
 } from "@/features/posts/utils/comment-tree";
 import { formatHashtag } from "@/features/posts/utils/search-filter";
+import { getExcludedUserIds, useSocialStore } from "@/features/social";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 import { ThemedStatusBar, useThemeColors } from "@/theme";
@@ -197,9 +198,21 @@ export default function PostDetailScreen() {
 	const [commentSort, setCommentSort] = useState<CommentSort>("top");
 	const [isRefreshing, setIsRefreshing] = useState(false);
 
+	const blockedIds = useSocialStore((s) => s.blockedIds);
+	const blockedByIds = useSocialStore((s) => s.blockedByIds);
+	const excludedUserIds = useMemo(
+		() => getExcludedUserIds(blockedIds, blockedByIds),
+		[blockedIds, blockedByIds],
+	);
+
+	const visibleComments = useMemo(() => {
+		if (excludedUserIds.size === 0) return comments;
+		return comments.filter((c) => !excludedUserIds.has(c.author_id));
+	}, [comments, excludedUserIds]);
+
 	const commentTree = useMemo(
-		() => sortCommentTree(buildCommentTree(comments), commentSort),
-		[comments, commentSort],
+		() => sortCommentTree(buildCommentTree(visibleComments), commentSort),
+		[visibleComments, commentSort],
 	);
 
 	if (targetCommentId !== prevTargetCommentId) {

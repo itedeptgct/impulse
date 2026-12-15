@@ -12,6 +12,7 @@ import {
 	Search,
 	SlidersHorizontal,
 	Star,
+	Users,
 	X,
 	Zap,
 } from "lucide-react-native";
@@ -44,6 +45,7 @@ import {
 } from "@/features/posts/queries";
 import { useComposerStore } from "@/features/posts/store";
 import type { FeedGuildFilter, FeedSort, Post } from "@/features/posts/types";
+import { getExcludedUserIds, useSocialStore } from "@/features/social";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { useTabReselect } from "@/lib/tab-events";
 import { toast } from "@/lib/toast";
@@ -112,14 +114,24 @@ export default function FeedScreen() {
 		profileRole === "mod" ||
 		profileRole === "house_mod";
 
+	const followingIds = useSocialStore((state) => state.followingIds);
+	const blockedIds = useSocialStore((state) => state.blockedIds);
+	const blockedByIds = useSocialStore((state) => state.blockedByIds);
+	const excludedUserIds = useMemo(
+		() => getExcludedUserIds(blockedIds, blockedByIds),
+		[blockedIds, blockedByIds],
+	);
+
 	const currentHouse: GuildId | null = profile?.guild || null;
 	const houseMeta = currentHouse ? HOUSE_META[currentHouse] : null;
 	const activeFilter: FeedGuildFilter =
 		selectedGuild === "all"
 			? "all"
-			: canBrowseAllHouses && isGuildId(selectedGuild)
-				? selectedGuild
-				: (currentHouse ?? "all");
+			: selectedGuild === "following"
+				? "following"
+				: canBrowseAllHouses && isGuildId(selectedGuild)
+					? selectedGuild
+					: (currentHouse ?? "all");
 
 	useEffect(() => {
 		if (!params.guild) return;
@@ -127,6 +139,10 @@ export default function FeedScreen() {
 		queueMicrotask(() => {
 			if (nextGuild === "all") {
 				setSelectedGuild("all");
+				return;
+			}
+			if (nextGuild === "following") {
+				setSelectedGuild("following");
 				return;
 			}
 			if (canBrowseAllHouses && isGuildId(nextGuild)) {
@@ -167,9 +183,11 @@ export default function FeedScreen() {
 	const resolvedFilter: FeedGuildFilter =
 		selectedGuild === "all"
 			? "all"
-			: canBrowseAllHouses && isGuildId(selectedGuild)
-				? selectedGuild
-				: (targetHouse ?? "all");
+			: selectedGuild === "following"
+				? "following"
+				: canBrowseAllHouses && isGuildId(selectedGuild)
+					? selectedGuild
+					: (targetHouse ?? "all");
 
 	const feedQuery = useFeedPostsQuery({
 		filter: resolvedFilter,
@@ -178,12 +196,14 @@ export default function FeedScreen() {
 		profileGuild,
 		isAdmin: canBrowseAllHouses,
 		pageSize: PAGE_SIZE,
+		followingIds,
 	});
 
-	const posts = useMemo(
-		() => flattenUniquePosts(feedQuery.data?.pages),
-		[feedQuery.data?.pages],
-	);
+	const posts = useMemo(() => {
+		const flattened = flattenUniquePosts(feedQuery.data?.pages);
+		if (excludedUserIds.size === 0) return flattened;
+		return flattened.filter((post) => !excludedUserIds.has(post.author_id));
+	}, [feedQuery.data?.pages, excludedUserIds]);
 	const isLoading = feedQuery.isPending;
 	const isLoadingMore = feedQuery.isFetchingNextPage;
 	const hasMore = Boolean(feedQuery.hasNextPage);
@@ -325,6 +345,7 @@ export default function FeedScreen() {
 
 	const renderHeader = () => {
 		const isPublicSelected = activeFilter === "all";
+		const isFollowingSelected = activeFilter === "following";
 
 		const publicTab = (
 			<Pressable
@@ -335,7 +356,7 @@ export default function FeedScreen() {
 					triggerHaptic();
 					setSelectedGuild("all");
 				}}
-				className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 px-3.5 py-2 active:opacity-85 ${
+				className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 px-3 py-2 active:opacity-85 ${
 					isWideViewport ? "" : "flex-1"
 				} ${
 					isPublicSelected
@@ -358,6 +379,43 @@ export default function FeedScreen() {
 							: "text-foreground"
 					}`}>
 					PUBLIC
+				</Text>
+			</Pressable>
+		);
+
+		const followingTab = (
+			<Pressable
+				accessibilityRole="tab"
+				accessibilityState={{ selected: isFollowingSelected }}
+				accessibilityLabel="Following feed"
+				onPress={() => {
+					triggerHaptic();
+					setSelectedGuild("following");
+				}}
+				className={`min-h-10 cursor-pointer flex-row items-center justify-center gap-1.5 px-3 py-2 active:opacity-85 ${
+					isWideViewport ? "" : "flex-1"
+				} ${
+					isFollowingSelected
+						? "bg-primary"
+						: "bg-transparent hover:bg-secondary"
+				}`}>
+				<Users
+					size={12}
+					color={
+						isFollowingSelected
+							? themeColors.primaryForeground
+							: themeColors.foreground
+					}
+					strokeWidth={2.5}
+				/>
+				<Text
+					numberOfLines={1}
+					className={`font-bold text-xs tracking-wider uppercase ${
+						isFollowingSelected
+							? "text-primary-foreground"
+							: "text-foreground"
+					}`}>
+					FOLLOWING
 				</Text>
 			</Pressable>
 		);
@@ -420,6 +478,7 @@ export default function FeedScreen() {
 					isWideViewport ? (
 						<View className="shrink-0 flex-row items-stretch border-2 border-border bg-surface p-0.5 shadow-neo-xs">
 							{publicTab}
+							{followingTab}
 							{ALL_HOUSES.map((houseId) =>
 								renderHouseTab(houseId),
 							)}
@@ -428,6 +487,7 @@ export default function FeedScreen() {
 						<View className="w-full gap-0.5 border-2 border-border bg-surface p-0.5 shadow-neo-xs">
 							<View className="flex-row items-stretch">
 								{publicTab}
+								{followingTab}
 							</View>
 							<View className="flex-row items-stretch border-t border-border/40 pt-0.5">
 								{ALL_HOUSES.map((houseId) =>
@@ -444,10 +504,14 @@ export default function FeedScreen() {
 							isWideViewport ? "shrink-0" : "w-full"
 						}`}>
 						{publicTab}
+						{followingTab}
 						{currentHouse &&
 							renderHouseTab(currentHouse, {
+								compactMobile: !isWideViewport,
 								labelOverride: houseMeta
-									? "HOUSE FEED"
+									? isWideViewport
+										? "HOUSE FEED"
+										: "HOUSE"
 									: "NO HOUSE",
 							})}
 					</View>
@@ -491,6 +555,48 @@ export default function FeedScreen() {
 				</Pressable>
 			);
 		});
+
+		if (activeFilter === "following") {
+			return (
+				<FeedColumn>
+					<View className={isWideViewport ? undefined : "px-4"}>
+						<View className="my-6 items-center justify-center border-2 border-border bg-surface p-8 shadow-neo">
+							<View className="size-12 items-center justify-center border-2 border-border bg-secondary shadow-neo-xs">
+								<Users
+									size={24}
+									color={themeColors.foreground}
+									strokeWidth={2.5}
+								/>
+							</View>
+							<Text className="mt-4 font-display text-lg tracking-tight text-foreground uppercase">
+								NO FOLLOWING POSTS YET
+							</Text>
+							<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-foreground/70">
+								Follow students and instructors to see their
+								posts here.
+							</Text>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Find users to follow"
+								onPress={() => {
+									triggerHaptic();
+									router.push("/(tabs)/search");
+								}}
+								className="mt-5 cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-4 py-2.5 shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5">
+								<Search
+									size={14}
+									color={themeColors.inkOnAccent}
+									strokeWidth={2.8}
+								/>
+								<Text className="font-bold text-xs text-neo-ink uppercase">
+									[ FIND PEOPLE ]
+								</Text>
+							</Pressable>
+						</View>
+					</View>
+				</FeedColumn>
+			);
+		}
 
 		return (
 			<FeedColumn>
@@ -684,6 +790,48 @@ export default function FeedScreen() {
 			);
 		}
 
+		if (activeFilter === "following") {
+			return (
+				<FeedColumn>
+					<View className={isWideViewport ? undefined : "px-4"}>
+						<View className="my-6 items-center justify-center border-2 border-border bg-surface p-8 shadow-neo">
+							<View className="size-12 items-center justify-center border-2 border-border bg-secondary shadow-neo-xs">
+								<Users
+									size={24}
+									color={themeColors.foreground}
+									strokeWidth={2.5}
+								/>
+							</View>
+							<Text className="mt-4 font-display text-lg tracking-tight text-foreground uppercase">
+								NO FOLLOWING POSTS YET
+							</Text>
+							<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-foreground/70">
+								Follow students and instructors to see their
+								posts here.
+							</Text>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Find users to follow"
+								onPress={() => {
+									triggerHaptic();
+									router.push("/(tabs)/search");
+								}}
+								className="mt-5 cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-4 py-2.5 shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5">
+								<Search
+									size={14}
+									color={themeColors.inkOnAccent}
+									strokeWidth={2.8}
+								/>
+								<Text className="font-bold text-xs text-neo-ink uppercase">
+									[ FIND PEOPLE ]
+								</Text>
+							</Pressable>
+						</View>
+					</View>
+				</FeedColumn>
+			);
+		}
+
 		return (
 			<FeedColumn>
 				<View className={isWideViewport ? undefined : "px-4"}>
@@ -826,11 +974,7 @@ export default function FeedScreen() {
 									setSelectedGuild("all");
 									setIsFeedDrawerOpen(false);
 								}}
-								className={`min-h-12 flex-row items-center justify-between px-3.5 py-3 ${
-									canBrowseAllHouses || Boolean(currentHouse)
-										? "border-b-2 border-border"
-										: ""
-								} ${
+								className={`min-h-12 flex-row items-center justify-between border-b-2 border-border px-3.5 py-3 ${
 									activeFilter === "all"
 										? "bg-primary"
 										: "bg-surface active:bg-secondary"
@@ -855,6 +999,53 @@ export default function FeedScreen() {
 									</Text>
 								</View>
 								{activeFilter === "all" ? (
+									<Check
+										size={15}
+										color={themeColors.green}
+										strokeWidth={2.8}
+									/>
+								) : null}
+							</Pressable>
+
+							<Pressable
+								accessibilityRole="tab"
+								accessibilityState={{
+									selected: activeFilter === "following",
+								}}
+								onPress={() => {
+									triggerHaptic();
+									setSelectedGuild("following");
+									setIsFeedDrawerOpen(false);
+								}}
+								className={`min-h-12 flex-row items-center justify-between px-3.5 py-3 ${
+									canBrowseAllHouses || Boolean(currentHouse)
+										? "border-b-2 border-border"
+										: ""
+								} ${
+									activeFilter === "following"
+										? "bg-primary"
+										: "bg-surface active:bg-secondary"
+								}`}>
+								<View className="flex-row items-center gap-2.5">
+									<Users
+										size={15}
+										color={
+											activeFilter === "following"
+												? themeColors.primaryForeground
+												: themeColors.foreground
+										}
+										strokeWidth={2.5}
+									/>
+									<Text
+										className={`font-bold text-xs tracking-wider uppercase ${
+											activeFilter === "following"
+												? "text-primary-foreground"
+												: "text-foreground"
+										}`}>
+										FOLLOWING
+									</Text>
+								</View>
+								{activeFilter === "following" ? (
 									<Check
 										size={15}
 										color={themeColors.green}

@@ -65,6 +65,7 @@ import { PostComposerModal } from "@/features/posts/components/PostComposerModal
 import { invalidateFeedCaches } from "@/features/posts/queries";
 import { useComposerStore } from "@/features/posts/store";
 import { useGlobalPresence } from "@/features/presence";
+import { useSocialStore } from "@/features/social";
 import { queryClient } from "@/lib/queryClient";
 
 import "@theme/global.css";
@@ -153,8 +154,11 @@ export default function RootLayout() {
 	useEffect(() => {
 		if (!userId) {
 			useOnboardingStore.getState().reset();
+			useSocialStore.getState().reset();
+		} else if (isApproved) {
+			void useSocialStore.getState().loadSocialState(userId);
 		}
-	}, [userId]);
+	}, [userId, isApproved]);
 
 	useEffect(() => {
 		if (isPasswordRecovery || !session) return;

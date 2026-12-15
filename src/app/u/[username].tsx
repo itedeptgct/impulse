@@ -10,11 +10,17 @@ import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import {
 	ArrowLeft,
+	Ban,
 	BookOpen,
 	Calendar,
 	CheckCircle2,
 	Flame,
+	MessageCircle,
+	MoreHorizontal,
 	PenSquare,
+	ShieldAlert,
+	UserCheck,
+	UserPlus,
 } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -26,12 +32,23 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MobileAlertSheet, MobileSheet, NeoButton } from "@/components/ui";
 import { getGuildInfo } from "@/features/guilds/constants";
+import { getOrCreateDirectConversation } from "@/features/messages/api";
 import { fetchUserPosts, votePost } from "@/features/posts/api";
 import { PostCard } from "@/features/posts/components/PostCard";
 import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLightboxModal";
 import type { Post } from "@/features/posts/types";
 import { ActiveDot } from "@/features/presence";
+import {
+	fetchFollowCounts,
+	fetchUserRelationship,
+	type FollowCounts,
+	FollowListModal,
+	type FollowListTab,
+	type UserRelationship,
+	useSocialStore,
+} from "@/features/social";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 import { ThemedStatusBar, useThemeColors } from "@/theme";
@@ -56,6 +73,33 @@ export default function UserProfileScreen() {
 	const [hasMore, setHasMore] = useState(true);
 	const [isLoadingMore, setIsLoadingMore] = useState(false);
 	const [nextOffset, setNextOffset] = useState<number | null>(null);
+	const [followCounts, setFollowCounts] = useState<FollowCounts>({
+		followersCount: 0,
+		followingCount: 0,
+	});
+	const [relationship, setRelationship] = useState<UserRelationship>({
+		isFollowing: false,
+		isFollowedBy: false,
+		isBlockedByMe: false,
+		isBlockingMe: false,
+	});
+	const [isFollowPending, setIsFollowPending] = useState(false);
+	const [isMessagePending, setIsMessagePending] = useState(false);
+	const [isBlockPending, setIsBlockPending] = useState(false);
+	const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+	const [isBlockConfirmOpen, setIsBlockConfirmOpen] = useState(false);
+	const [isFollowListOpen, setIsFollowListOpen] = useState(false);
+	const [followListTab, setFollowListTab] =
+		useState<FollowListTab>("followers");
+
+	const socialLoadedUserId = useSocialStore((s) => s.loadedUserId);
+	const followingIds = useSocialStore((s) => s.followingIds);
+	const blockedIds = useSocialStore((s) => s.blockedIds);
+	const blockedByIds = useSocialStore((s) => s.blockedByIds);
+	const followAction = useSocialStore((s) => s.follow);
+	const unfollowAction = useSocialStore((s) => s.unfollow);
+	const blockAction = useSocialStore((s) => s.block);
+	const unblockAction = useSocialStore((s) => s.unblock);
 
 	const currentUserId = currentUser?.id;
 	const currentUsername = currentProfile?.username;
@@ -63,6 +107,16 @@ export default function UserProfileScreen() {
 	const currentRole = currentProfile?.role;
 	const targetProfileId = targetProfile?.id;
 	const targetProfileGuild = targetProfile?.guild;
+
+	const refreshFollowCounts = useCallback(async () => {
+		if (!targetProfileId) return;
+		try {
+			const counts = await fetchFollowCounts(targetProfileId);
+			setFollowCounts(counts);
+		} catch {
+			// Ignore transient failures
+		}
+	}, [targetProfileId]);
 
 	const loadData = useCallback(async () => {
 		if (!username) return;
@@ -82,17 +136,38 @@ export default function UserProfileScreen() {
 					: currentGuild;
 				const isAdmin = currentRole === "admin";
 
-				const [userPostsResult, verification] = await Promise.all([
-					fetchUserPosts(
-						prof.id,
-						viewerId,
-						viewerGuild,
-						isAdmin,
-						20,
-						0,
-					),
-					fetchUserVerification(prof.id),
-				]);
+				const [userPostsResult, verification, counts, rel] =
+					await Promise.all([
+						fetchUserPosts(
+							prof.id,
+							viewerId,
+							viewerGuild,
+							isAdmin,
+							20,
+							0,
+						),
+						fetchUserVerification(prof.id),
+						fetchFollowCounts(prof.id).catch(() => ({
+							followersCount: 0,
+							followingCount: 0,
+						})),
+						!isSelf && currentUserId
+							? fetchUserRelationship(
+									currentUserId,
+									prof.id,
+								).catch(() => ({
+									isFollowing: false,
+									isFollowedBy: false,
+									isBlockedByMe: false,
+									isBlockingMe: false,
+								}))
+							: Promise.resolve({
+									isFollowing: false,
+									isFollowedBy: false,
+									isBlockedByMe: false,
+									isBlockingMe: false,
+								}),
+					]);
 				setPosts(
 					userPostsResult.items.filter(
 						(p) => p.post_type !== "dispatch",
@@ -101,11 +176,20 @@ export default function UserProfileScreen() {
 				setHasMore(userPostsResult.hasMore);
 				setNextOffset(userPostsResult.nextOffset);
 				setVerificationStatus(verification?.status ?? null);
+				setFollowCounts(counts);
+				setRelationship(rel);
 			} else {
 				setPosts([]);
 				setHasMore(false);
 				setNextOffset(null);
 				setVerificationStatus(null);
+				setFollowCounts({ followersCount: 0, followingCount: 0 });
+				setRelationship({
+					isFollowing: false,
+					isFollowedBy: false,
+					isBlockedByMe: false,
+					isBlockingMe: false,
+				});
 			}
 		} finally {
 			setIsLoading(false);
@@ -302,8 +386,144 @@ export default function UserProfileScreen() {
 			})
 		: "Recent";
 	const guildData = getGuildInfo(targetProfile?.guild);
-	const houseCode = guildData?.houseSymbol || "—";
 	const academicLabel = formatAcademicLabel(targetProfile);
+
+	const isSocialStoreReady = Boolean(
+		currentUserId && socialLoadedUserId === currentUserId,
+	);
+	const isFollowing = targetProfileId
+		? isSocialStoreReady
+			? followingIds.includes(targetProfileId)
+			: relationship.isFollowing
+		: false;
+	const isBlockedByMe = targetProfileId
+		? isSocialStoreReady
+			? blockedIds.includes(targetProfileId)
+			: relationship.isBlockedByMe
+		: false;
+	const isBlockingMe = targetProfileId
+		? relationship.isBlockingMe ||
+			(isSocialStoreReady && blockedByIds.includes(targetProfileId))
+		: false;
+	const isAnyBlocked = !isOwnProfile && (isBlockedByMe || isBlockingMe);
+
+	const handleToggleFollow = async () => {
+		if (
+			!currentUserId ||
+			!targetProfileId ||
+			isOwnProfile ||
+			isFollowPending ||
+			isAnyBlocked
+		) {
+			return;
+		}
+		setIsFollowPending(true);
+		const prevCounts = followCounts;
+		const nextFollowing = !isFollowing;
+		setFollowCounts((prev) => ({
+			...prev,
+			followersCount: Math.max(
+				0,
+				prev.followersCount + (nextFollowing ? 1 : -1),
+			),
+		}));
+		setRelationship((prev) => ({
+			...prev,
+			isFollowing: nextFollowing,
+		}));
+		try {
+			if (nextFollowing) {
+				await followAction(currentUserId, targetProfileId);
+			} else {
+				await unfollowAction(currentUserId, targetProfileId);
+			}
+			void refreshFollowCounts();
+		} catch {
+			setFollowCounts(prevCounts);
+			setRelationship((prev) => ({
+				...prev,
+				isFollowing: !nextFollowing,
+			}));
+			toast.error(
+				nextFollowing
+					? "Failed to follow user."
+					: "Failed to unfollow user.",
+			);
+		} finally {
+			setIsFollowPending(false);
+		}
+	};
+
+	const handleMessageUser = async () => {
+		if (
+			!currentUserId ||
+			!targetProfileId ||
+			isOwnProfile ||
+			isMessagePending ||
+			isAnyBlocked
+		) {
+			return;
+		}
+		setIsMessagePending(true);
+		try {
+			const conversationId =
+				await getOrCreateDirectConversation(targetProfileId);
+			router.push(`/messages/${conversationId}` as any);
+		} catch (err: unknown) {
+			const message =
+				err instanceof Error
+					? err.message
+					: "Unable to open conversation with this user.";
+			toast.error(message);
+		} finally {
+			setIsMessagePending(false);
+		}
+	};
+
+	const handleConfirmBlock = async () => {
+		if (!currentUserId || !targetProfileId || isBlockPending) return;
+		setIsBlockPending(true);
+		try {
+			await blockAction(currentUserId, targetProfileId);
+			setRelationship((prev) => ({
+				...prev,
+				isBlockedByMe: true,
+				isFollowing: false,
+				isFollowedBy: false,
+			}));
+			setIsBlockConfirmOpen(false);
+			void refreshFollowCounts();
+			toast.success(
+				`Blocked @${targetProfile?.username || username}.`,
+				"USER BLOCKED",
+			);
+		} catch {
+			toast.error("Failed to block user. Please try again.");
+		} finally {
+			setIsBlockPending(false);
+		}
+	};
+
+	const handleUnblock = async () => {
+		if (!currentUserId || !targetProfileId || isBlockPending) return;
+		setIsBlockPending(true);
+		try {
+			await unblockAction(currentUserId, targetProfileId);
+			setRelationship((prev) => ({
+				...prev,
+				isBlockedByMe: false,
+			}));
+			void loadData();
+			toast.success(
+				`Unblocked @${targetProfile?.username || username}.`,
+				"UNBLOCKED",
+			);
+		} catch {
+			toast.error("Failed to unblock user. Please try again.");
+		} finally {
+			setIsBlockPending(false);
+		}
+	};
 
 	return (
 		<View className="flex-1 bg-background text-foreground">
@@ -339,12 +559,27 @@ export default function UserProfileScreen() {
 						@{targetProfile?.username || username}
 					</Text>
 
-					<View className="size-9" />
+					{!isOwnProfile && currentUserId && targetProfile ? (
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="User options"
+							hitSlop={8}
+							onPress={() => setIsUserMenuOpen(true)}
+							className="size-9 cursor-pointer items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
+							<MoreHorizontal
+								size={16}
+								color={colors.foreground}
+								strokeWidth={2.4}
+							/>
+						</Pressable>
+					) : (
+						<View className="size-9" />
+					)}
 				</View>
 			</View>
 
 			<FlashList
-				data={posts}
+				data={isAnyBlocked ? [] : posts}
 				keyExtractor={(item) => item.id}
 				maintainVisibleContentPosition={{ disabled: true }}
 				renderItem={renderItem}
@@ -508,6 +743,154 @@ export default function UserProfileScreen() {
 															EDIT PROFILE
 														</Text>
 													</Pressable>
+												) : currentUserId &&
+												  targetProfile ? (
+													isBlockedByMe ? (
+														<Pressable
+															accessibilityRole="button"
+															accessibilityLabel={`Unblock ${displayName}`}
+															disabled={
+																isBlockPending
+															}
+															onPress={() =>
+																void handleUnblock()
+															}
+															className={`mt-2.5 cursor-pointer flex-row items-center gap-1.5 px-3 py-1.5 active:opacity-85 ${
+																isWideViewport
+																	? "border-2 border-border bg-surface"
+																	: "border border-border bg-card"
+															}`}>
+															{isBlockPending ? (
+																<ActivityIndicator
+																	size="small"
+																	color={
+																		colors.foreground
+																	}
+																/>
+															) : (
+																<Ban
+																	size={13}
+																	color={
+																		colors.foreground
+																	}
+																	strokeWidth={
+																		2.3
+																	}
+																/>
+															)}
+															<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
+																UNBLOCK
+															</Text>
+														</Pressable>
+													) : isBlockingMe ? null : (
+														<View className="mt-2.5 flex-row items-center gap-2">
+															<Pressable
+																accessibilityRole="button"
+																accessibilityLabel={
+																	isFollowing
+																		? `Unfollow ${displayName}`
+																		: `Follow ${displayName}`
+																}
+																disabled={
+																	isFollowPending
+																}
+																onPress={() =>
+																	void handleToggleFollow()
+																}
+																className={`min-h-9 cursor-pointer flex-row items-center gap-1.5 px-3 py-1.5 active:opacity-85 ${
+																	isWideViewport
+																		? "border-2 border-border"
+																		: "border border-border"
+																} ${
+																	isFollowing
+																		? isWideViewport
+																			? "bg-surface"
+																			: "bg-card"
+																		: "bg-neo-green"
+																}`}>
+																{isFollowPending ? (
+																	<ActivityIndicator
+																		size="small"
+																		color={
+																			isFollowing
+																				? colors.foreground
+																				: colors.inkOnAccent
+																		}
+																	/>
+																) : isFollowing ? (
+																	<>
+																		<UserCheck
+																			size={
+																				13
+																			}
+																			color={
+																				colors.foreground
+																			}
+																			strokeWidth={
+																				2.4
+																			}
+																		/>
+																		<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
+																			FOLLOWING
+																		</Text>
+																	</>
+																) : (
+																	<>
+																		<UserPlus
+																			size={
+																				13
+																			}
+																			color={
+																				colors.inkOnAccent
+																			}
+																			strokeWidth={
+																				2.4
+																			}
+																		/>
+																		<Text className="font-bold text-2xs tracking-widest text-neo-ink uppercase">
+																			FOLLOW
+																		</Text>
+																	</>
+																)}
+															</Pressable>
+
+															<Pressable
+																accessibilityRole="button"
+																accessibilityLabel={`Message ${displayName}`}
+																disabled={
+																	isMessagePending
+																}
+																onPress={() =>
+																	void handleMessageUser()
+																}
+																className={`size-9 cursor-pointer items-center justify-center active:bg-secondary ${
+																	isWideViewport
+																		? "border-2 border-border bg-surface"
+																		: "border border-border bg-card"
+																}`}>
+																{isMessagePending ? (
+																	<ActivityIndicator
+																		size="small"
+																		color={
+																			colors.foreground
+																		}
+																	/>
+																) : (
+																	<MessageCircle
+																		size={
+																			15
+																		}
+																		color={
+																			colors.foreground
+																		}
+																		strokeWidth={
+																			2.3
+																		}
+																	/>
+																)}
+															</Pressable>
+														</View>
+													)
 												) : null}
 											</View>
 
@@ -533,11 +916,22 @@ export default function UserProfileScreen() {
 														size="sm"
 													/>
 												</View>
-												<Text className="mt-1 font-mono text-xs text-muted-foreground">
-													@
-													{targetProfile?.username ||
-														username}
-												</Text>
+												<View className="mt-1 flex-row flex-wrap items-center gap-2">
+													<Text className="font-mono text-xs text-muted-foreground">
+														@
+														{targetProfile?.username ||
+															username}
+													</Text>
+													{!isOwnProfile &&
+													relationship.isFollowedBy &&
+													!isAnyBlocked ? (
+														<View className="border border-border bg-secondary px-1.5 py-0.5">
+															<Text className="font-mono text-3xs tracking-wider text-foreground uppercase">
+																FOLLOWS YOU
+															</Text>
+														</View>
+													) : null}
+												</View>
 											</View>
 
 											{/* Bio */}
@@ -582,7 +976,7 @@ export default function UserProfileScreen() {
 											</View>
 										</View>
 
-										{/* Docked 3-Column Telemetry Strip */}
+										{/* Docked 4-Column Telemetry Strip */}
 										<View
 											className={`flex-row ${
 												isWideViewport
@@ -595,11 +989,13 @@ export default function UserProfileScreen() {
 														? "border-r-2 border-border"
 														: "border-r border-border"
 												}`}>
-												<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+												<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase">
 													POSTS
 												</Text>
-												<Text className="mt-1 font-display text-2xl leading-none text-foreground tabular-nums">
-													{posts.length}
+												<Text className="mt-1 font-display text-xl leading-none text-foreground tabular-nums sm:text-2xl">
+													{isAnyBlocked
+														? 0
+														: posts.length}
 												</Text>
 											</View>
 
@@ -609,55 +1005,129 @@ export default function UserProfileScreen() {
 														? "border-r-2 border-border"
 														: "border-r border-border"
 												}`}>
-												<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+												<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase">
 													KARMA
 												</Text>
-												<Text className="mt-1 font-display text-2xl leading-none text-destructive tabular-nums">
+												<Text className="mt-1 font-display text-xl leading-none text-destructive tabular-nums sm:text-2xl">
 													{targetProfile?.karma ?? 0}
 												</Text>
 											</View>
 
-											<View className="flex-1 items-center justify-center py-3">
-												<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
-													HOUSE
+											<Pressable
+												accessibilityRole="button"
+												accessibilityLabel="View followers"
+												disabled={isAnyBlocked}
+												onPress={() => {
+													setFollowListTab(
+														"followers",
+													);
+													setIsFollowListOpen(true);
+												}}
+												className={`flex-1 cursor-pointer items-center justify-center py-3 hover:bg-secondary/60 active:bg-secondary ${
+													isWideViewport
+														? "border-r-2 border-border"
+														: "border-r border-border"
+												}`}>
+												<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase">
+													FOLLOWERS
 												</Text>
-												<Text
-													numberOfLines={1}
-													className="mt-1 font-display text-2xl leading-none text-foreground uppercase">
-													{houseCode}
+												<Text className="mt-1 font-display text-xl leading-none text-foreground tabular-nums sm:text-2xl">
+													{
+														followCounts.followersCount
+													}
 												</Text>
-											</View>
+											</Pressable>
+
+											<Pressable
+												accessibilityRole="button"
+												accessibilityLabel="View following"
+												disabled={isAnyBlocked}
+												onPress={() => {
+													setFollowListTab(
+														"following",
+													);
+													setIsFollowListOpen(true);
+												}}
+												className="flex-1 cursor-pointer items-center justify-center py-3 hover:bg-secondary/60 active:bg-secondary">
+												<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase">
+													FOLLOWING
+												</Text>
+												<Text className="mt-1 font-display text-xl leading-none text-foreground tabular-nums sm:text-2xl">
+													{
+														followCounts.followingCount
+													}
+												</Text>
+											</Pressable>
 										</View>
 									</View>
 								</View>
 
-								{/* Archive Section Header */}
-								<View
-									className={`flex-row items-center justify-between ${
-										isWideViewport
-											? "mb-4 border-b-2 border-border pb-2.5"
-											: "border-b-2 border-border bg-card px-4 py-2.5"
-									}`}>
-									<Text className="font-ndot-caps text-base tracking-wider text-foreground uppercase">
-										POST ARCHIVE
-									</Text>
+								{isAnyBlocked ? (
 									<View
-										className={`bg-primary px-2 py-0.5 ${
+										className={
 											isWideViewport
-												? "border-2 border-border"
-												: "border border-border"
-										}`}>
-										<Text className="font-mono text-2xs text-primary-foreground tabular-nums">
-											{posts.length}
-										</Text>
+												? "bg-card shadow-neo"
+												: "px-4 py-4"
+										}>
+										<View className="items-center justify-center border-2 border-border bg-card p-8">
+											<ShieldAlert
+												size={26}
+												color={colors.destructive}
+												strokeWidth={2.2}
+											/>
+											<Text className="mt-3 font-ndot-caps text-base text-foreground uppercase">
+												{isBlockedByMe
+													? `YOU BLOCKED @${targetProfile?.username || username}`
+													: "PROFILE RESTRICTED"}
+											</Text>
+											<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-muted-foreground">
+												{isBlockedByMe
+													? "You will not see posts or messages from this account until you unblock them."
+													: "You cannot view this user's posts or interact with them."}
+											</Text>
+											{isBlockedByMe ? (
+												<NeoButton
+													size="sm"
+													variant="outline"
+													className="mt-4"
+													loading={isBlockPending}
+													onPress={() =>
+														void handleUnblock()
+													}>
+													UNBLOCK USER
+												</NeoButton>
+											) : null}
+										</View>
 									</View>
-								</View>
+								) : (
+									/* Archive Section Header */
+									<View
+										className={`flex-row items-center justify-between ${
+											isWideViewport
+												? "mb-4 border-b-2 border-border pb-2.5"
+												: "border-b-2 border-border bg-card px-4 py-2.5"
+										}`}>
+										<Text className="font-ndot-caps text-base tracking-wider text-foreground uppercase">
+											POST ARCHIVE
+										</Text>
+										<View
+											className={`bg-primary px-2 py-0.5 ${
+												isWideViewport
+													? "border-2 border-border"
+													: "border border-border"
+											}`}>
+											<Text className="font-mono text-2xs text-primary-foreground tabular-nums">
+												{posts.length}
+											</Text>
+										</View>
+									</View>
+								)}
 							</>
 						)}
 					</View>
 				}
 				ListEmptyComponent={
-					isLoading ? null : (
+					isLoading || isAnyBlocked ? null : (
 						<View
 							className={
 								isWideViewport
@@ -730,6 +1200,84 @@ export default function UserProfileScreen() {
 					setTargetProfile(updated);
 					void loadData();
 				}}
+			/>
+
+			{targetProfileId ? (
+				<FollowListModal
+					open={isFollowListOpen}
+					onOpenChange={setIsFollowListOpen}
+					userId={targetProfileId}
+					username={targetProfile?.username || username || "member"}
+					initialTab={followListTab}
+					followersCount={followCounts.followersCount}
+					followingCount={followCounts.followingCount}
+					onFollowCountsChanged={() => {
+						void refreshFollowCounts();
+					}}
+				/>
+			) : null}
+
+			<MobileSheet
+				open={isUserMenuOpen}
+				onOpenChange={setIsUserMenuOpen}
+				title="USER ACTIONS // TERMINAL">
+				<View className="gap-2.5 p-4">
+					{isBlockedByMe ? (
+						<NeoButton
+							variant="outline"
+							loading={isBlockPending}
+							startContent={
+								<Ban
+									size={16}
+									color={colors.foreground}
+									strokeWidth={2.2}
+								/>
+							}
+							onPress={() => {
+								setIsUserMenuOpen(false);
+								void handleUnblock();
+							}}>
+							UNBLOCK @{targetProfile?.username || username}
+						</NeoButton>
+					) : (
+						<NeoButton
+							variant="destructive"
+							startContent={
+								<Ban
+									size={16}
+									color="#FFFFFF"
+									strokeWidth={2.2}
+								/>
+							}
+							onPress={() => {
+								setIsUserMenuOpen(false);
+								setIsBlockConfirmOpen(true);
+							}}>
+							BLOCK @{targetProfile?.username || username}
+						</NeoButton>
+					)}
+				</View>
+			</MobileSheet>
+
+			<MobileAlertSheet
+				open={isBlockConfirmOpen}
+				onOpenChange={setIsBlockConfirmOpen}
+				title={`Block @${targetProfile?.username || username}`}
+				type="warning"
+				description="Blocked users cannot send you direct messages, follow you, or appear in your feed and search results. Any mutual follow links will be removed."
+				actions={[
+					{
+						label: "Block User",
+						onPress: handleConfirmBlock,
+						variant: "destructive",
+						loading: isBlockPending,
+					},
+					{
+						label: "Cancel",
+						onPress: () => setIsBlockConfirmOpen(false),
+						variant: "outline",
+					},
+				]}
 			/>
 		</View>
 	);

@@ -6,6 +6,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import {
 	ArrowDown,
 	ArrowLeft,
+	Ban,
 	ChevronRight,
 	Edit3,
 	Pin,
@@ -63,6 +64,7 @@ import {
 import { setActiveConversationId } from "@/features/notifications";
 import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLightboxModal";
 import { ActiveDot, usePresenceStore } from "@/features/presence";
+import { useSocialStore } from "@/features/social";
 import {
 	validateBatchFileSizes,
 	validateUploadFileSize,
@@ -1109,6 +1111,17 @@ export default function ChatThreadScreen() {
 		? formatConversationTitle(conversation)
 		: "CONVERSATION";
 	const other = conversation?.other_participant;
+	const blockedIds = useSocialStore((s) => s.blockedIds);
+	const blockedByIds = useSocialStore((s) => s.blockedByIds);
+	const unblockAction = useSocialStore((s) => s.unblock);
+	const [isUnblockingDirect, setIsUnblockingDirect] = useState(false);
+	const isOtherBlockedByMe = Boolean(
+		!isGroup && other?.id && blockedIds.includes(other.id),
+	);
+	const isOtherBlockingMe = Boolean(
+		!isGroup && other?.id && blockedByIds.includes(other.id),
+	);
+	const isDirectConversationBlocked = isOtherBlockedByMe || isOtherBlockingMe;
 	const otherOnline =
 		!isGroup && other
 			? isUserOnline(other.id, other.show_active_status)
@@ -1530,16 +1543,64 @@ export default function ChatThreadScreen() {
 				</View>
 			) : null}
 
-			<ChatComposer
-				conversationId={conversationId}
-				onSend={handleSend}
-				replyingTo={replyingTo}
-				onCancelReply={() => setReplyingTo(null)}
-				onTyping={handleBroadcastTyping}
-				isGroup={isGroup}
-				disabled={!userId}
-				mentionCandidates={mentionCandidates}
-			/>
+			{isDirectConversationBlocked ? (
+				<View
+					style={{ paddingBottom: Math.max(insets.bottom, 12) }}
+					className="flex-row items-center justify-between gap-3 border-t-2 border-border bg-surface px-4 py-3">
+					<View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+						<Ban
+							size={16}
+							color={colors.destructive}
+							strokeWidth={2.3}
+						/>
+						<Text className="flex-1 font-mono text-xs text-muted-foreground">
+							{isOtherBlockedByMe
+								? "You blocked this user. Unblock them to send messages."
+								: "You cannot message this user."}
+						</Text>
+					</View>
+					{isOtherBlockedByMe && userId && other?.id ? (
+						<Pressable
+							accessibilityRole="button"
+							accessibilityLabel="Unblock user"
+							disabled={isUnblockingDirect}
+							onPress={() => {
+								if (isUnblockingDirect) return;
+								setIsUnblockingDirect(true);
+								void unblockAction(userId, other.id)
+									.catch(() => {
+										// Store reverts on error
+									})
+									.finally(() => {
+										setIsUnblockingDirect(false);
+									});
+							}}
+							className="min-h-9 shrink-0 cursor-pointer items-center justify-center border-2 border-border bg-card px-3 py-1.5 active:bg-secondary">
+							{isUnblockingDirect ? (
+								<ActivityIndicator
+									size="small"
+									color={colors.foreground}
+								/>
+							) : (
+								<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+									UNBLOCK
+								</Text>
+							)}
+						</Pressable>
+					) : null}
+				</View>
+			) : (
+				<ChatComposer
+					conversationId={conversationId}
+					onSend={handleSend}
+					replyingTo={replyingTo}
+					onCancelReply={() => setReplyingTo(null)}
+					onTyping={handleBroadcastTyping}
+					isGroup={isGroup}
+					disabled={!userId}
+					mentionCandidates={mentionCandidates}
+				/>
+			)}
 
 			<ConversationSettingsSheet
 				open={settingsOpen}

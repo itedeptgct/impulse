@@ -27,6 +27,7 @@ export const postKeys = {
 		userId?: string,
 		profileGuild?: string | null,
 		isAdmin?: boolean,
+		followingKey?: string,
 	) =>
 		[
 			"posts",
@@ -36,6 +37,7 @@ export const postKeys = {
 			userId ?? "anon",
 			profileGuild ?? "none",
 			Boolean(isAdmin),
+			followingKey ?? "",
 		] as const,
 };
 
@@ -46,6 +48,7 @@ export interface UseFeedPostsQueryParams {
 	profileGuild?: string | null;
 	isAdmin: boolean;
 	pageSize?: number;
+	followingIds?: string[];
 }
 
 export function useFeedPostsQuery({
@@ -55,7 +58,10 @@ export function useFeedPostsQuery({
 	profileGuild,
 	isAdmin,
 	pageSize = 20,
+	followingIds,
 }: UseFeedPostsQueryParams) {
+	const followingKey =
+		filter === "following" ? (followingIds?.join(",") ?? "") : "";
 	return useInfiniteQuery<
 		PaginatedPosts,
 		Error,
@@ -63,7 +69,14 @@ export function useFeedPostsQuery({
 		ReturnType<typeof postKeys.feed>,
 		number
 	>({
-		queryKey: postKeys.feed(filter, sort, userId, profileGuild, isAdmin),
+		queryKey: postKeys.feed(
+			filter,
+			sort,
+			userId,
+			profileGuild,
+			isAdmin,
+			followingKey,
+		),
 		enabled: Boolean(userId),
 		initialPageParam: 0,
 		queryFn: async ({ pageParam }) => {
@@ -76,6 +89,7 @@ export function useFeedPostsQuery({
 				pageSize,
 				pageParam,
 				"post",
+				followingIds,
 			);
 			const nonDispatchItems = feedResult.items.filter(
 				(post) => post.post_type !== "dispatch",

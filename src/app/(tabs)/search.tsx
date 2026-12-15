@@ -41,6 +41,7 @@ import {
 import { PostCard } from "@/features/posts/components/PostCard";
 import type { Post } from "@/features/posts/types";
 import { ActiveDot } from "@/features/presence";
+import { getExcludedUserIds, useSocialStore } from "@/features/social";
 import { toast } from "@/lib/toast";
 import { ThemedStatusBar, useThemeColors } from "@/theme";
 
@@ -367,11 +368,24 @@ export default function SearchScreen() {
 		setPostResults((prev) => prev.filter((it) => it.id !== deletedId));
 	}, []);
 
+	const blockedIds = useSocialStore((s) => s.blockedIds);
+	const blockedByIds = useSocialStore((s) => s.blockedByIds);
+	const excludedUserIds = useMemo(
+		() => getExcludedUserIds(blockedIds, blockedByIds),
+		[blockedIds, blockedByIds],
+	);
+
 	const hasActivePostFilters =
 		filterHasCode || filterHasMedia || filterMyHouse;
 
+	const visibleUserResults = useMemo(() => {
+		if (excludedUserIds.size === 0) return userResults;
+		return userResults.filter((u) => !excludedUserIds.has(u.id));
+	}, [userResults, excludedUserIds]);
+
 	const filteredPostResults = useMemo(() => {
 		return postResults.filter((p) => {
+			if (excludedUserIds.has(p.author_id)) return false;
 			if (
 				filterHasCode &&
 				!(p.code_snippet?.trim() || /```/.test(p.content))
@@ -385,16 +399,23 @@ export default function SearchScreen() {
 			}
 			return true;
 		});
-	}, [postResults, filterHasCode, filterHasMedia, filterMyHouse, userGuild]);
+	}, [
+		postResults,
+		excludedUserIds,
+		filterHasCode,
+		filterHasMedia,
+		filterMyHouse,
+		userGuild,
+	]);
 
 	const showPosts = activeTab === "all" || activeTab === "posts";
 	const showUsers = activeTab === "all" || activeTab === "users";
 	const hasTabResults =
 		activeTab === "all"
-			? filteredPostResults.length > 0 || userResults.length > 0
+			? filteredPostResults.length > 0 || visibleUserResults.length > 0
 			: activeTab === "posts"
 				? filteredPostResults.length > 0
-				: userResults.length > 0;
+				: visibleUserResults.length > 0;
 
 	const hiddenByFilters =
 		hasSearched &&
@@ -564,18 +585,18 @@ export default function SearchScreen() {
 
 	const searchRows = useMemo<SearchRow[]>(() => {
 		const rows: SearchRow[] = [];
-		if (showUsers && userResults.length > 0) {
+		if (showUsers && visibleUserResults.length > 0) {
 			if (activeTab === "all") {
 				rows.push({
 					type: "header",
 					id: "header-users",
 					title: "PEOPLE",
-					count: userResults.length,
+					count: visibleUserResults.length,
 					icon: "users",
 				});
 			}
-			for (let i = 0; i < userResults.length; i++) {
-				const usr = userResults[i];
+			for (let i = 0; i < visibleUserResults.length; i++) {
+				const usr = visibleUserResults[i];
 				rows.push({
 					type: "user",
 					id: usr.id || usr.username || `user-${i}`,
@@ -602,7 +623,13 @@ export default function SearchScreen() {
 			}
 		}
 		return rows;
-	}, [showUsers, userResults, showPosts, filteredPostResults, activeTab]);
+	}, [
+		showUsers,
+		visibleUserResults,
+		showPosts,
+		filteredPostResults,
+		activeTab,
+	]);
 
 	const tabs: {
 		id: SearchFilterTab;
@@ -618,7 +645,7 @@ export default function SearchScreen() {
 		{
 			id: "users",
 			label: "PEOPLE",
-			count: hasSearched ? userResults.length : undefined,
+			count: hasSearched ? visibleUserResults.length : undefined,
 		},
 	];
 
