@@ -20,7 +20,7 @@ import {
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { NeoButton } from "@/components/ui";
+import { ImpulseWordmark, NeoButton } from "@/components/ui";
 import { toast } from "@/lib/toast";
 import { ThemedStatusBar } from "@/theme";
 
@@ -231,9 +231,12 @@ export default function AuthCallbackScreen() {
 				}}
 				showsVerticalScrollIndicator={false}>
 				<View className="flex-row items-center justify-end pb-6">
-					<Text className="font-ndot-caps text-xl tracking-tight text-foreground uppercase">
-						IMPULSE<Text className="text-destructive">.</Text>
-					</Text>
+					<ImpulseWordmark
+						variant="ndot"
+						showStellaMark
+						stellaSize={20}
+						textClassName="font-ndot-caps text-xl tracking-tight uppercase"
+					/>
 				</View>
 
 				{error ? (

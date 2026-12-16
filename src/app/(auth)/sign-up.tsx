@@ -46,6 +46,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
+	ImpulseWordmark,
 	KeyboardAwareScrollView,
 	MobileAlertSheet,
 	NeoButton,
@@ -502,9 +503,12 @@ export default function SignUpScreen() {
 							0{stepNumber} / 03
 						</Text>
 					) : (
-						<Text className="font-ndot-caps text-xl tracking-tight text-foreground uppercase">
-							IMPULSE<Text className="text-destructive">.</Text>
-						</Text>
+						<ImpulseWordmark
+							variant="ndot"
+							showStellaMark
+							stellaSize={20}
+							textClassName="font-ndot-caps text-xl tracking-tight uppercase"
+						/>
 					)}
 				</View>
 

@@ -1,4 +1,6 @@
 export * from "./DescriptionMarkdownEditor";
+export * from "./GradientText";
+export * from "./ImpulseBrand";
 export * from "./KeyboardAvoidingContainer";
 export * from "./KeyboardAwareScrollView";
 export {
@@ -23,5 +25,6 @@ export * from "./NetworkErrorCard";
 export * from "./MobileAlertSheet";
 export * from "./MobileSheet";
 export * from "./MobileTopBar";
+export * from "./StellaOctangulaIcon";
 export * from "./TerminalCodeViewport";
 export * from "./WipNoticeDialog";

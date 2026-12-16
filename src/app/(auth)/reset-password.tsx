@@ -19,7 +19,12 @@ import { Platform, Pressable, Text, type TextInput, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { KeyboardAwareScrollView, NeoButton, NeoInput } from "@/components/ui";
+import {
+	ImpulseWordmark,
+	KeyboardAwareScrollView,
+	NeoButton,
+	NeoInput,
+} from "@/components/ui";
 import { toast } from "@/lib/toast";
 import { ThemedStatusBar, useThemeColors } from "@/theme";
 
@@ -136,9 +141,12 @@ export default function ResetPasswordScreen() {
 						<View className="size-12" />
 					)}
 
-					<Text className="font-ndot-caps text-xl tracking-tight text-foreground uppercase">
-						IMPULSE<Text className="text-destructive">.</Text>
-					</Text>
+					<ImpulseWordmark
+						variant="ndot"
+						showStellaMark
+						stellaSize={20}
+						textClassName="font-ndot-caps text-xl tracking-tight uppercase"
+					/>
 				</View>
 
 				{isComplete ? (

@@ -8,10 +8,12 @@ import {
 } from "@auth/utils/verification-gate";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
+import { LinearGradient } from "expo-linear-gradient";
 import { Redirect, router } from "expo-router";
 import {
 	ArrowUpRight,
 	Ban,
+	Check,
 	CheckCircle2,
 	Code2,
 	Compass,
@@ -38,7 +40,12 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { MobileAlertSheet, MobileTopBar, NeoButton } from "@/components/ui";
+import {
+	MobileAlertSheet,
+	MobileTopBar,
+	NeoButton,
+	StellaOctangulaIcon,
+} from "@/components/ui";
 import { useOnboardingStore } from "@/features/onboarding/store";
 import { BlockedUsersModal, useSocialStore } from "@/features/social";
 import {
@@ -51,6 +58,8 @@ import {
 } from "@/features/updates";
 import { toast } from "@/lib/toast";
 import {
+	DARK_THEME_VARIANTS,
+	HAWAII_RAINBOW_COLORS,
 	ThemedStatusBar,
 	type ThemePreference,
 	useThemeColors,
@@ -114,6 +123,8 @@ export default function SettingsScreen() {
 	const colors = useThemeColors();
 	const themePreference = useThemeStore((state) => state.preference);
 	const setThemePreference = useThemeStore((state) => state.setPreference);
+	const darkVariant = useThemeStore((state) => state.darkVariant);
+	const setDarkVariant = useThemeStore((state) => state.setDarkVariant);
 
 	const [isSignOutDialogOpen, setIsSignOutDialogOpen] = useState(false);
 	const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -488,8 +499,8 @@ export default function SettingsScreen() {
 						THEME
 					</Text>
 					<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
-						Switch between paper light, nexus dark, or match your
-						device appearance.
+						Switch between light, dark, or match your device
+						appearance.
 					</Text>
 
 					<View className="mt-3 flex-row items-stretch border-2 border-border bg-surface">
@@ -550,6 +561,106 @@ export default function SettingsScreen() {
 							);
 						})}
 					</View>
+
+					{colors.isDark ? (
+						<View className="mt-4 border-t-2 border-border pt-3.5">
+							<View className="flex-row items-center justify-between gap-2">
+								<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+									DARK VARIANT
+								</Text>
+							</View>
+
+							<View className="mt-2.5 gap-2.5">
+								{DARK_THEME_VARIANTS.map((variant) => {
+									const isSelected =
+										darkVariant === variant.id;
+									return (
+										<Pressable
+											key={variant.id}
+											accessibilityRole="radio"
+											accessibilityState={{
+												checked: isSelected,
+											}}
+											accessibilityLabel={`${variant.name} dark theme variant`}
+											onPress={() => {
+												triggerHaptic();
+												setDarkVariant(variant.id);
+											}}
+											className={`cursor-pointer overflow-hidden border-2 ${
+												isSelected
+													? "border-foreground bg-secondary"
+													: "border-border bg-card hover:bg-secondary/60 active:bg-secondary"
+											}`}>
+											<View className="flex-row items-center justify-between gap-3 px-3 py-2.5">
+												<View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+													<View className="size-9 shrink-0 items-center justify-center border border-border bg-inset">
+														{variant.hasRainbowPrism ? (
+															<StellaOctangulaIcon
+																size={20}
+																color={
+																	colors.foreground
+																}
+																strokeWidth={4}
+															/>
+														) : (
+															<Moon
+																size={15}
+																color="#ffffff"
+																strokeWidth={
+																	2.4
+																}
+															/>
+														)}
+													</View>
+													<View className="min-w-0 flex-1">
+														<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+															{variant.name}
+														</Text>
+														<Text
+															numberOfLines={1}
+															className="mt-0.5 font-mono text-3xs text-muted-foreground">
+															{variant.tagline}
+														</Text>
+													</View>
+												</View>
+
+												<View
+													className={`size-5 shrink-0 items-center justify-center border border-border ${
+														isSelected
+															? "bg-primary"
+															: "bg-surface"
+													}`}>
+													{isSelected ? (
+														<Check
+															size={12}
+															color={
+																colors.primaryForeground
+															}
+															strokeWidth={2.8}
+														/>
+													) : null}
+												</View>
+											</View>
+
+											{variant.hasRainbowPrism ? (
+												<LinearGradient
+													colors={
+														HAWAII_RAINBOW_COLORS
+													}
+													start={{ x: 0, y: 0.5 }}
+													end={{ x: 1, y: 0.5 }}
+													style={{
+														height: 3,
+														width: "100%",
+													}}
+												/>
+											) : null}
+										</Pressable>
+									);
+								})}
+							</View>
+						</View>
+					) : null}
 				</View>
 
 				<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">

@@ -25,6 +25,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
+	ImpulseWordmark,
 	KeyboardAwareScrollView,
 	MobileSheet,
 	NeoButton,
@@ -202,9 +203,12 @@ export default function SignInScreen() {
 						/>
 					</Pressable>
 
-					<Text className="font-ndot-caps text-xl tracking-tight text-foreground uppercase">
-						IMPULSE<Text className="text-destructive">.</Text>
-					</Text>
+					<ImpulseWordmark
+						variant="ndot"
+						showStellaMark
+						stellaSize={20}
+						textClassName="font-ndot-caps text-xl tracking-tight uppercase"
+					/>
 				</View>
 
 				<View className="pb-6">
