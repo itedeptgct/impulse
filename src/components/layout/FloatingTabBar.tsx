@@ -10,7 +10,12 @@ import Animated, {
 	withTiming,
 } from "react-native-reanimated";
 
-import { GitHubReleaseBanner, OtaUpdateBanner } from "@/features/updates";
+import {
+	GitHubReleaseBanner,
+	OtaUpdateBanner,
+	useGitHubReleaseUpdate,
+	useOtaUpdate,
+} from "@/features/updates";
 import { useThemeColors } from "@/theme";
 
 export interface FloatingTabBarItem {
@@ -257,8 +262,11 @@ export function FloatingTabBar({
 		};
 	});
 
+	const releaseState = useGitHubReleaseUpdate();
+	const otaState = useOtaUpdate();
+	const hasUpdateDock = otaState.isUpdateReady || releaseState.isVisible;
 	const safeBottom = Math.max(bottomInset, 10);
-	const scrimHeight = safeBottom + 78;
+	const scrimHeight = hasUpdateDock ? safeBottom + 132 : safeBottom + 78;
 
 	return (
 		<View
@@ -290,16 +298,9 @@ export function FloatingTabBar({
 			/>
 
 			<View
-				pointerEvents="box-none"
-				style={{ paddingHorizontal: 14, marginBottom: 8 }}>
-				<GitHubReleaseBanner />
-				<OtaUpdateBanner />
-			</View>
-
-			<View
 				style={{
 					marginHorizontal: 14,
-					marginBottom: safeBottom,
+					marginBottom: hasUpdateDock ? 10 : safeBottom,
 					height: 58,
 				}}
 				className="border-2 border-border bg-surface shadow-neo">
@@ -332,6 +333,20 @@ export function FloatingTabBar({
 					))}
 				</View>
 			</View>
+
+			{otaState.isUpdateReady ? (
+				<OtaUpdateBanner
+					otaState={otaState}
+					variant="dock"
+					bottomInset={bottomInset}
+				/>
+			) : releaseState.isVisible ? (
+				<GitHubReleaseBanner
+					releaseState={releaseState}
+					variant="dock"
+					bottomInset={bottomInset}
+				/>
+			) : null}
 		</View>
 	);
 }

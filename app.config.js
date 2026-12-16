@@ -56,6 +56,7 @@ module.exports = {
 			permissions: [
 				"android.permission.RECORD_AUDIO",
 				"android.permission.POST_NOTIFICATIONS",
+				"android.permission.REQUEST_INSTALL_PACKAGES",
 			],
 			intentFilters: [
 				{

@@ -23,6 +23,8 @@ import {
 	Settings,
 	ShieldCheck,
 	Sun,
+	Terminal,
+	Trash2,
 } from "lucide-react-native";
 import { useState } from "react";
 import {
@@ -40,8 +42,12 @@ import { MobileAlertSheet, MobileTopBar, NeoButton } from "@/components/ui";
 import { useOnboardingStore } from "@/features/onboarding/store";
 import { BlockedUsersModal, useSocialStore } from "@/features/social";
 import {
+	clearCachedApkFiles,
+	clearDismissedReleaseKey,
 	GitHubReleaseBanner,
+	type SimulatedUpdateNotice,
 	useGitHubReleaseUpdate,
+	useUpdateDevStore,
 } from "@/features/updates";
 import { toast } from "@/lib/toast";
 import {
@@ -56,6 +62,20 @@ const triggerHaptic = () => {
 		Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 	}
 };
+
+const DEV_SIMULATION_OPTIONS: {
+	id: SimulatedUpdateNotice;
+	label: string;
+}[] = [
+	{ id: "none", label: "OFF" },
+	{ id: "ota_ready", label: "OTA READY" },
+	{ id: "ota_applying", label: "OTA APPLY" },
+	{ id: "release_stable", label: "STABLE" },
+	{ id: "release_nightly", label: "NIGHTLY" },
+	{ id: "release_downloading", label: "SIM DOWNLOAD" },
+	{ id: "release_ready", label: "APK READY" },
+	{ id: "release_error", label: "RETRY ERR" },
+];
 
 export default function SettingsScreen() {
 	const insets = useSafeAreaInsets();
@@ -84,6 +104,13 @@ export default function SettingsScreen() {
 	const [isUpdatingPresence, setIsUpdatingPresence] = useState(false);
 	const blockedIds = useSocialStore((state) => state.blockedIds);
 	const releaseUpdate = useGitHubReleaseUpdate(false);
+	const simulatedNotice = useUpdateDevStore((state) => state.simulatedNotice);
+	const setSimulatedNotice = useUpdateDevStore(
+		(state) => state.setSimulatedNotice,
+	);
+	const runSimulatedDownload = useUpdateDevStore(
+		(state) => state.runSimulatedDownload,
+	);
 	const colors = useThemeColors();
 	const themePreference = useThemeStore((state) => state.preference);
 	const setThemePreference = useThemeStore((state) => state.setPreference);
@@ -130,6 +157,11 @@ export default function SettingsScreen() {
 	const role = profile.role || "user";
 	const verificationStatus = verification?.status || "pending";
 	const isStaff = role === "admin" || role === "mod" || role === "house_mod";
+	const isAdmin = role === "admin";
+	const showDevOptions =
+		isAdmin &&
+		(releaseUpdate.buildInfo.channel === "development" ||
+			releaseUpdate.buildInfo.channel === "nightly");
 	const isFacultyVerification =
 		profile.account_type === "instructor" ||
 		verification?.requested_account_type === "instructor";
@@ -526,7 +558,7 @@ export default function SettingsScreen() {
 				<View className="mb-6 border-2 border-border bg-surface shadow-neo-xs">
 					<GitHubReleaseBanner
 						releaseState={releaseUpdate}
-						className="border-b-2 border-border bg-background p-2.5"
+						variant="inline"
 					/>
 					<Pressable
 						accessibilityRole="button"
@@ -675,6 +707,128 @@ export default function SettingsScreen() {
 						/>
 					</Pressable>
 				</View>
+
+				{showDevOptions ? (
+					<>
+						<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+							DEV OPTIONS
+						</Text>
+						<View className="mb-6 border-2 border-border bg-surface shadow-neo-xs">
+							<View className="flex-row items-center justify-between gap-2 border-b-2 border-border bg-background px-4 py-2.5">
+								<View className="flex-row items-center gap-2">
+									<Terminal
+										size={14}
+										color={colors.foreground}
+										strokeWidth={2.4}
+									/>
+									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+										UPDATE BAR PREVIEW
+									</Text>
+								</View>
+								<Text className="font-mono text-3xs text-muted-foreground uppercase">
+									{Platform.OS} ·{" "}
+									{releaseUpdate.buildInfo.channel} ·{" "}
+									{simulatedNotice}
+								</Text>
+							</View>
+
+							<View className="border-b-2 border-border p-3">
+								<View className="flex-row flex-wrap gap-1.5">
+									{DEV_SIMULATION_OPTIONS.map((option) => {
+										const isActive =
+											simulatedNotice === option.id;
+										return (
+											<Pressable
+												key={option.id}
+												accessibilityRole="button"
+												accessibilityState={{
+													selected: isActive,
+												}}
+												onPress={() => {
+													triggerHaptic();
+													if (
+														option.id ===
+														"release_downloading"
+													) {
+														runSimulatedDownload();
+													} else {
+														setSimulatedNotice(
+															option.id,
+														);
+													}
+												}}
+												className={`cursor-pointer border-2 border-border px-2.5 py-1.5 ${
+													isActive
+														? "bg-primary"
+														: "bg-card hover:bg-secondary/70 active:bg-secondary"
+												}`}>
+												<Text
+													className={`font-bold text-3xs tracking-wider uppercase ${
+														isActive
+															? "text-primary-foreground"
+															: "text-foreground"
+													}`}>
+													{option.label}
+												</Text>
+											</Pressable>
+										);
+									})}
+								</View>
+							</View>
+
+							<View className="flex-row">
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Clear dismissed release notice"
+									onPress={() => {
+										triggerHaptic();
+										void clearDismissedReleaseKey().then(
+											() => {
+												toast.success(
+													"Cleared dismissed GitHub release state.",
+													"Dev Options",
+												);
+											},
+										);
+									}}
+									className="flex-1 cursor-pointer flex-row items-center justify-center gap-2 px-3 py-3 hover:bg-secondary/60 active:bg-secondary">
+									<Trash2
+										size={14}
+										color={colors.foreground}
+										strokeWidth={2.3}
+									/>
+									<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+										CLEAR DISMISSED
+									</Text>
+								</Pressable>
+
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Clear cached APK files"
+									onPress={() => {
+										triggerHaptic();
+										const removed = clearCachedApkFiles();
+										toast.info(
+											removed > 0
+												? `Removed ${removed} cached APK file${removed === 1 ? "" : "s"}.`
+												: "No cached APK files found.",
+											"Dev Options",
+										);
+									}}
+									className="flex-1 cursor-pointer flex-row items-center justify-center gap-2 border-l-2 border-border px-3 py-3 hover:bg-secondary/60 active:bg-secondary">
+									<Trash2
+										size={14}
+										color={colors.foreground}
+										strokeWidth={2.3}
+									/>
+									<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+										CLEAR APK CACHE
+									</Text>
+								</Pressable>
+							</View>
+						</View>
+					</>
+				) : null}
 
 				<Pressable
 					accessibilityRole="button"

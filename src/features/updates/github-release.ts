@@ -17,12 +17,29 @@ export interface GitHubReleaseUpdateInfo {
 	title: string;
 	releaseUrl: string;
 	downloadUrl: string;
+	assetSizeBytes: number | null;
 	publishedAt: string | null;
 }
 
 interface GitHubReleaseAsset {
 	name?: string;
+	size?: number;
 	browser_download_url?: string;
+}
+
+export function formatReleaseAssetSize(
+	bytes: number | null | undefined,
+): string | null {
+	if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes <= 0) {
+		return null;
+	}
+	if (bytes < 1024 * 1024) {
+		return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+	}
+	if (bytes < 1024 * 1024 * 1024) {
+		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+	}
+	return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 interface GitHubReleasePayload {
@@ -212,6 +229,10 @@ export async function checkGitHubReleaseUpdate(
 			title: release.name?.trim() || "Nightly Build",
 			releaseUrl,
 			downloadUrl: apkAsset?.browser_download_url || releaseUrl,
+			assetSizeBytes:
+				typeof apkAsset?.size === "number" && apkAsset.size > 0
+					? apkAsset.size
+					: null,
 			publishedAt: release.published_at ?? null,
 		};
 	}
@@ -244,6 +265,10 @@ export async function checkGitHubReleaseUpdate(
 		title: release.name?.trim() || `Impulse ${remoteSemver}`,
 		releaseUrl,
 		downloadUrl: apkAsset?.browser_download_url || releaseUrl,
+		assetSizeBytes:
+			typeof apkAsset?.size === "number" && apkAsset.size > 0
+				? apkAsset.size
+				: null,
 		publishedAt: release.published_at ?? null,
 	};
 }

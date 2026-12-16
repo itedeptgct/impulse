@@ -6,6 +6,13 @@ import { AppState, type AppStateStatus, Linking, Platform } from "react-native";
 import { toast } from "@/lib/toast";
 
 import {
+	downloadReleaseApk,
+	getCachedApkFile,
+	installApkFile,
+	isDirectApkUrl,
+} from "./apk-installer";
+import { useUpdateDevStore } from "./dev-store";
+import {
 	type AppBuildInfo,
 	checkGitHubReleaseUpdate,
 	type GitHubReleaseUpdateInfo,
@@ -15,17 +22,30 @@ import {
 const DISMISSED_RELEASE_STORAGE_KEY = "@impulse/dismissed-github-release";
 const AUTO_CHECK_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 
+export async function clearDismissedReleaseKey(): Promise<void> {
+	try {
+		await AsyncStorage.removeItem(DISMISSED_RELEASE_STORAGE_KEY);
+	} catch {
+		// Best-effort cache cleanup
+	}
+}
+
 export type ReleaseCheckResultStatus =
 	| "update_available"
 	| "up_to_date"
 	| "development"
 	| "error";
 
+export type ApkDownloadStatus = "idle" | "downloading" | "ready" | "error";
+
 export interface UseGitHubReleaseUpdateResult {
 	update: GitHubReleaseUpdateInfo | null;
 	isVisible: boolean;
 	isChecking: boolean;
 	buildInfo: AppBuildInfo;
+	downloadStatus: ApkDownloadStatus;
+	downloadProgress: number | null;
+	isInstalling: boolean;
 	checkNow: (force?: boolean) => Promise<ReleaseCheckResultStatus>;
 	dismiss: () => Promise<void>;
 	openDownload: () => Promise<void>;
@@ -34,6 +54,18 @@ export interface UseGitHubReleaseUpdateResult {
 export function useGitHubReleaseUpdate(
 	autoCheck = true,
 ): UseGitHubReleaseUpdateResult {
+	const simulatedNotice = useUpdateDevStore((state) => state.simulatedNotice);
+	const simulatedChannel = useUpdateDevStore(
+		(state) => state.simulatedChannel,
+	);
+	const simulatedProgress = useUpdateDevStore(
+		(state) => state.simulatedProgress,
+	);
+	const runSimulatedDownload = useUpdateDevStore(
+		(state) => state.runSimulatedDownload,
+	);
+	const resetSimulation = useUpdateDevStore((state) => state.resetSimulation);
+
 	const expoConfig = Constants.expoConfig;
 	const currentVersion = expoConfig?.version ?? "1.0.1";
 	const extra = expoConfig?.extra as { appVariant?: string } | undefined;
@@ -57,9 +89,24 @@ export function useGitHubReleaseUpdate(
 	const [update, setUpdate] = useState<GitHubReleaseUpdateInfo | null>(null);
 	const [dismissedKey, setDismissedKey] = useState<string | null>(null);
 	const [isChecking, setIsChecking] = useState(false);
+	const [downloadState, setDownloadState] = useState<{
+		releaseKey: string;
+		status: ApkDownloadStatus;
+		progress: number | null;
+	} | null>(null);
+	const [isInstalling, setIsInstalling] = useState(false);
 
 	const lastCheckAtRef = useRef<number>(0);
 	const isCheckingRef = useRef(false);
+	const mountedRef = useRef(true);
+	const autoDownloadedKeysRef = useRef<Set<string>>(new Set());
+
+	useEffect(() => {
+		mountedRef.current = true;
+		return () => {
+			mountedRef.current = false;
+		};
+	}, []);
 
 	const canAutoCheck =
 		autoCheck &&
@@ -81,6 +128,106 @@ export function useGitHubReleaseUpdate(
 			cancelled = true;
 		};
 	}, []);
+
+	const isVisible = Boolean(update) && update?.releaseKey !== dismissedKey;
+
+	const cachedApkReady = useMemo(() => {
+		if (
+			!update ||
+			Platform.OS !== "android" ||
+			!isDirectApkUrl(update.downloadUrl)
+		) {
+			return false;
+		}
+		return Boolean(
+			getCachedApkFile(update.releaseKey, update.assetSizeBytes),
+		);
+	}, [update]);
+
+	const activeDownloadState =
+		update && downloadState?.releaseKey === update.releaseKey
+			? downloadState
+			: null;
+
+	const downloadStatus: ApkDownloadStatus = activeDownloadState
+		? activeDownloadState.status
+		: cachedApkReady
+			? "ready"
+			: "idle";
+
+	const downloadProgress: number | null = activeDownloadState
+		? activeDownloadState.progress
+		: cachedApkReady
+			? 100
+			: null;
+
+	const startInAppDownload = useCallback(
+		async (targetUpdate: GitHubReleaseUpdateInfo) => {
+			const releaseKey = targetUpdate.releaseKey;
+			setDownloadState((prev) => ({
+				releaseKey,
+				status: "downloading",
+				progress:
+					prev?.releaseKey === releaseKey ? (prev.progress ?? 0) : 0,
+			}));
+
+			try {
+				const file = await downloadReleaseApk({
+					releaseKey,
+					downloadUrl: targetUpdate.downloadUrl,
+					expectedSizeBytes: targetUpdate.assetSizeBytes,
+					onProgress: (percent) => {
+						if (mountedRef.current) {
+							setDownloadState({
+								releaseKey,
+								status: "downloading",
+								progress: percent,
+							});
+						}
+					},
+				});
+				if (mountedRef.current) {
+					setDownloadState({
+						releaseKey,
+						status: "ready",
+						progress: 100,
+					});
+				}
+				return file;
+			} catch {
+				if (mountedRef.current) {
+					setDownloadState({
+						releaseKey,
+						status: "error",
+						progress: null,
+					});
+				}
+				return null;
+			}
+		},
+		[],
+	);
+
+	// Auto-download APK in background on Android when update banner is visible
+	useEffect(() => {
+		if (
+			!autoCheck ||
+			!isVisible ||
+			!update ||
+			Platform.OS !== "android" ||
+			!isDirectApkUrl(update.downloadUrl) ||
+			downloadStatus !== "idle"
+		) {
+			return;
+		}
+
+		if (autoDownloadedKeysRef.current.has(update.releaseKey)) {
+			return;
+		}
+		autoDownloadedKeysRef.current.add(update.releaseKey);
+
+		void startInAppDownload(update);
+	}, [autoCheck, downloadStatus, isVisible, startInAppDownload, update]);
 
 	const checkNow = useCallback(
 		async (force = false): Promise<ReleaseCheckResultStatus> => {
@@ -188,9 +335,7 @@ export function useGitHubReleaseUpdate(
 		}
 	}, [update]);
 
-	const openDownload = useCallback(async () => {
-		if (!update) return;
-		const targetUrl = update.downloadUrl || update.releaseUrl;
+	const openExternalUrl = useCallback(async (targetUrl: string) => {
 		try {
 			await Linking.openURL(targetUrl);
 		} catch {
@@ -199,15 +344,141 @@ export function useGitHubReleaseUpdate(
 				"Open failed",
 			);
 		}
-	}, [update]);
+	}, []);
 
-	const isVisible = Boolean(update) && update?.releaseKey !== dismissedKey;
+	const openDownload = useCallback(async () => {
+		if (!update) return;
+		const targetUrl = update.downloadUrl || update.releaseUrl;
+
+		if (Platform.OS === "android" && isDirectApkUrl(targetUrl)) {
+			if (downloadStatus === "downloading" || isInstalling) {
+				return;
+			}
+
+			const existingCached = getCachedApkFile(
+				update.releaseKey,
+				update.assetSizeBytes,
+			);
+			const apkFile =
+				existingCached ?? (await startInAppDownload(update));
+
+			if (!apkFile) {
+				await openExternalUrl(targetUrl);
+				return;
+			}
+
+			setIsInstalling(true);
+			try {
+				const launched = await installApkFile(apkFile);
+				if (!launched) {
+					await openExternalUrl(targetUrl);
+				}
+			} finally {
+				if (mountedRef.current) {
+					setIsInstalling(false);
+				}
+			}
+			return;
+		}
+
+		await openExternalUrl(targetUrl);
+	}, [
+		downloadStatus,
+		isInstalling,
+		openExternalUrl,
+		startInAppDownload,
+		update,
+	]);
+
+	const simulatedUpdate = useMemo<GitHubReleaseUpdateInfo | null>(() => {
+		if (
+			simulatedNotice !== "release_stable" &&
+			simulatedNotice !== "release_nightly" &&
+			simulatedNotice !== "release_downloading" &&
+			simulatedNotice !== "release_ready" &&
+			simulatedNotice !== "release_error"
+		) {
+			return null;
+		}
+		const channel =
+			simulatedNotice === "release_nightly"
+				? "nightly"
+				: simulatedNotice === "release_stable"
+					? "stable"
+					: simulatedChannel;
+
+		return {
+			channel,
+			releaseKey: `dev-sim:${channel}`,
+			versionLabel:
+				channel === "nightly" ? "NIGHTLY · deadbee" : "v9.9.9",
+			title:
+				channel === "nightly"
+					? "Nightly Preview Build"
+					: "Impulse 9.9.9",
+			releaseUrl: "https://github.com/itedeptgct/impulse/releases",
+			downloadUrl:
+				"https://github.com/itedeptgct/impulse/releases/download/v9.9.9/impulse-preview.apk",
+			assetSizeBytes: 87_765_811,
+			publishedAt: null,
+		};
+	}, [simulatedChannel, simulatedNotice]);
+
+	const handleSimulatedOpenDownload = useCallback(async () => {
+		if (!simulatedUpdate) return;
+		if (simulatedNotice === "release_downloading") return;
+		if (simulatedNotice === "release_ready") {
+			toast.success(
+				"Simulated Android APK installer launched.",
+				"Dev Preview",
+			);
+			return;
+		}
+		runSimulatedDownload(simulatedUpdate.channel);
+	}, [runSimulatedDownload, simulatedNotice, simulatedUpdate]);
+
+	const handleSimulatedDismiss = useCallback(async () => {
+		resetSimulation();
+	}, [resetSimulation]);
+
+	if (simulatedUpdate) {
+		const simStatus: ApkDownloadStatus =
+			simulatedNotice === "release_downloading"
+				? "downloading"
+				: simulatedNotice === "release_ready"
+					? "ready"
+					: simulatedNotice === "release_error"
+						? "error"
+						: "idle";
+		const simProgress =
+			simStatus === "downloading"
+				? simulatedProgress
+				: simStatus === "ready"
+					? 100
+					: null;
+
+		return {
+			update: simulatedUpdate,
+			isVisible: true,
+			isChecking,
+			buildInfo,
+			downloadStatus: simStatus,
+			downloadProgress: simProgress,
+			isInstalling: false,
+			checkNow,
+			dismiss: handleSimulatedDismiss,
+			openDownload: handleSimulatedOpenDownload,
+		};
+	}
 
 	return {
 		update,
 		isVisible,
 		isChecking,
 		buildInfo,
+		downloadStatus,
+		downloadProgress,
+		isInstalling,
 		checkNow,
 		dismiss,
 		openDownload,
