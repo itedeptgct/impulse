@@ -164,7 +164,7 @@ export default function VerificationPendingScreen() {
 					<ImpulseWordmark
 						variant="ndot"
 						showStellaMark
-						stellaSize={20}
+						stellaSize={26}
 						textClassName="font-ndot-caps text-xl tracking-tight uppercase"
 					/>
 				</View>

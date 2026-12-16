@@ -79,7 +79,7 @@ export default function OnboardingScreen() {
 							variant="ndot"
 							centered
 							showStellaMark
-							stellaSize={44}
+							stellaSize={54}
 							textClassName="text-center font-ndot-caps text-6xl tracking-tight uppercase sm:text-7xl"
 						/>
 

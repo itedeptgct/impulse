@@ -596,11 +596,13 @@ export default function SettingsScreen() {
 													<View className="size-9 shrink-0 items-center justify-center border border-border bg-inset">
 														{variant.hasRainbowPrism ? (
 															<StellaOctangulaIcon
-																size={20}
+																size={26}
 																color={
 																	colors.foreground
 																}
-																strokeWidth={4}
+																strokeWidth={
+																	3.0
+																}
 															/>
 														) : (
 															<Moon

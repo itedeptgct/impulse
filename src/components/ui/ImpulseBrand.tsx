@@ -19,7 +19,7 @@ export function ImpulseLogoMark({ size = 40 }: ImpulseLogoMarkProps) {
 	const isHawaii = colors.themeId === "hawaii-part-ii";
 
 	if (isHawaii) {
-		const iconSize = Math.round(size * 0.6);
+		const iconSize = Math.round(size * 0.78);
 		return (
 			<View
 				style={{ width: size, height: size }}
@@ -27,7 +27,7 @@ export function ImpulseLogoMark({ size = 40 }: ImpulseLogoMarkProps) {
 				<StellaOctangulaIcon
 					size={iconSize}
 					color={colors.foreground}
-					strokeWidth={3.8}
+					strokeWidth={3.0}
 				/>
 				<LinearGradient
 					colors={HAWAII_RAINBOW_COLORS}
@@ -77,7 +77,7 @@ export function ImpulseWordmark({
 	textClassName,
 	showDot = true,
 	showStellaMark = false,
-	stellaSize = 20,
+	stellaSize = 26,
 	suffix,
 	dotColor,
 	centered = false,
@@ -98,26 +98,26 @@ export function ImpulseWordmark({
 					centered ? "justify-center" : ""
 				}`}>
 				{showStellaMark ? (
-					<View
-						className="shrink-0 items-center justify-center"
-						style={{
-							transform: [
-								{ translateY: variant === "ndot" ? -1 : 0 },
-							],
-						}}>
+					<View className="shrink-0 items-center justify-center">
 						<StellaOctangulaIcon
 							size={stellaSize}
 							color={colors.foreground}
-							strokeWidth={3.8}
+							strokeWidth={3.0}
 						/>
 					</View>
 				) : null}
-				<View className="flex-row items-baseline">
+				<View
+					style={
+						variant === "ndot"
+							? { transform: [{ translateY: -3 }] }
+							: undefined
+					}
+					className="flex-row items-baseline">
 					<GradientText
 						colors={HAWAII_RAINBOW_COLORS}
 						style={{ includeFontPadding: false }}
 						className={resolvedTextClassName}>
-						IMPULSE
+						{showDot && !suffix ? "IMPULSE." : "IMPULSE"}
 					</GradientText>
 					{suffix ? (
 						<>
@@ -137,15 +137,6 @@ export function ImpulseWordmark({
 								{suffix}
 							</Text>
 						</>
-					) : showDot ? (
-						<Text
-							style={{
-								includeFontPadding: false,
-								color: HAWAII_RAINBOW_COLORS[5],
-							}}
-							className={resolvedTextClassName}>
-							.
-						</Text>
 					) : null}
 				</View>
 			</View>

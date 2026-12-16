@@ -451,7 +451,7 @@ export function MobileTopBar({
 						<ImpulseWordmark
 							variant="display"
 							showStellaMark
-							stellaSize={20}
+							stellaSize={26}
 							suffix={sector}
 							dotColor={dotColor}
 							textClassName="font-display text-2xl leading-none tracking-tight uppercase"

@@ -206,7 +206,7 @@ export default function SignInScreen() {
 					<ImpulseWordmark
 						variant="ndot"
 						showStellaMark
-						stellaSize={20}
+						stellaSize={26}
 						textClassName="font-ndot-caps text-xl tracking-tight uppercase"
 					/>
 				</View>

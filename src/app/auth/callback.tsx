@@ -234,7 +234,7 @@ export default function AuthCallbackScreen() {
 					<ImpulseWordmark
 						variant="ndot"
 						showStellaMark
-						stellaSize={20}
+						stellaSize={26}
 						textClassName="font-ndot-caps text-xl tracking-tight uppercase"
 					/>
 				</View>

@@ -227,7 +227,7 @@ export function DesktopNavSidebar({
 						<ImpulseWordmark
 							variant="ndot"
 							showStellaMark
-							stellaSize={20}
+							stellaSize={28}
 							textClassName="font-ndot-caps text-2xl leading-none tracking-tight uppercase"
 						/>
 					)}
