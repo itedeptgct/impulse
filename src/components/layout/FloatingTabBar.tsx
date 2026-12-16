@@ -18,6 +18,8 @@ import {
 } from "@/features/updates";
 import { useThemeColors } from "@/theme";
 
+import { useFloatingTabBarStore } from "./floating-tab-bar-store";
+
 export interface FloatingTabBarItem {
 	key: string;
 	label: string;
@@ -264,13 +266,19 @@ export function FloatingTabBar({
 
 	const releaseState = useGitHubReleaseUpdate();
 	const otaState = useOtaUpdate();
+	const setDockHeight = useFloatingTabBarStore(
+		(state) => state.setDockHeight,
+	);
 	const hasUpdateDock = otaState.isUpdateReady || releaseState.isVisible;
 	const safeBottom = Math.max(bottomInset, 10);
 	const scrimHeight = hasUpdateDock ? safeBottom + 132 : safeBottom + 78;
 
+	useEffect(() => () => setDockHeight(0), [setDockHeight]);
+
 	return (
 		<View
 			pointerEvents="box-none"
+			onLayout={(e) => setDockHeight(e.nativeEvent.layout.height)}
 			style={{
 				position: "absolute",
 				left: 0,

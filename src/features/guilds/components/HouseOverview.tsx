@@ -3,6 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import {
 	ArrowRight,
 	Check,
+	ChevronRight,
 	Clock,
 	Lock,
 	LogOut,
@@ -10,7 +11,14 @@ import {
 	Sparkles,
 } from "lucide-react-native";
 import { Alert, Skeleton } from "panelui-native";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+	ActivityIndicator,
+	Pressable,
+	ScrollView,
+	StyleSheet,
+	Text,
+	View,
+} from "react-native";
 
 import { NeoButton } from "@/components/ui";
 import { useThemeColors } from "@/theme";
@@ -131,7 +139,7 @@ export function CurrentHouseView({
 			}>
 			{/* House Banner */}
 			<View
-				style={{ height: isDesktopWeb ? 256 : 208 }}
+				style={{ height: isDesktopWeb ? 240 : 164 }}
 				className="relative w-full overflow-hidden bg-[#0A0A0A]">
 				{guild.banner ? (
 					<ExpoImage
@@ -163,12 +171,12 @@ export function CurrentHouseView({
 
 				<LinearGradient
 					colors={[
-						"rgba(0,0,0,0.32)",
-						"rgba(0,0,0,0)",
-						"rgba(0,0,0,0.72)",
-						"rgba(0,0,0,0.95)",
+						"rgba(0,0,0,0.36)",
+						"rgba(0,0,0,0.08)",
+						"rgba(0,0,0,0.78)",
+						"rgba(0,0,0,0.96)",
 					]}
-					locations={[0, 0.3, 0.72, 1]}
+					locations={[0, 0.3, 0.68, 1]}
 					style={StyleSheet.absoluteFill}
 					pointerEvents="none"
 				/>
@@ -198,108 +206,118 @@ export function CurrentHouseView({
 					</View>
 				</View>
 
-				<View className="absolute inset-x-4 bottom-3.5">
+				<View className="absolute inset-x-4 bottom-3">
 					<Text className="font-ndot-caps text-3xl leading-none tracking-wide text-white uppercase sm:text-4xl">
 						{guild.name}
 					</Text>
-					<Text
-						numberOfLines={1}
-						className="mt-1.5 font-mono text-3xs tracking-widest text-white/80 uppercase">
-						{guild.sector || guild.tagline}
-					</Text>
+					<View className="mt-1.5 flex-row items-center gap-1.5">
+						<HeroIcon size={12} color="#FFFFFF" strokeWidth={2.2} />
+						<Text
+							numberOfLines={1}
+							className="min-w-0 flex-1 font-mono text-2xs tracking-widest text-white/85 uppercase">
+							{guild.tagline}
+						</Text>
+					</View>
 				</View>
-			</View>
-
-			{/* Tagline Strip */}
-			<View className="flex-row items-center gap-2 border-t-2 border-border bg-surface px-4 py-2.5">
-				<HeroIcon
-					size={14}
-					color={colors.foreground}
-					strokeWidth={2.4}
-				/>
-				<Text
-					numberOfLines={1}
-					className="min-w-0 flex-1 font-bold text-2xs tracking-widest text-foreground uppercase">
-					{guild.tagline}
-				</Text>
-			</View>
-
-			{/* Manifesto */}
-			<View className="border-t-2 border-border bg-card px-4 py-4">
-				<Text className="font-mono text-sm leading-relaxed text-foreground">
-					{guild.manifesto}
-				</Text>
 			</View>
 
 			{/* Telemetry Strip */}
 			<View className="flex-row border-t-2 border-border bg-surface">
-				<View className="flex-1 border-r-2 border-border px-4 py-3">
+				<View className="flex-1 border-r-2 border-border px-4 py-2.5">
 					<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
 						MEMBERS
 					</Text>
 					{isLoadingMetrics ? (
-						<Skeleton className="mt-1.5 h-7 w-16 rounded-none" />
+						<Skeleton className="mt-1 h-6 w-16 rounded-none" />
 					) : (
-						<Text className="mt-1 font-display text-2xl leading-none text-foreground tabular-nums">
+						<Text className="mt-0.5 font-display text-xl leading-none text-foreground tabular-nums sm:text-2xl">
 							{metrics ? metrics.users.toLocaleString() : "—"}
 						</Text>
 					)}
 				</View>
 
-				<View className="flex-1 px-4 py-3">
+				<View className="flex-1 px-4 py-2.5">
 					<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
 						POSTS
 					</Text>
 					{isLoadingMetrics ? (
-						<Skeleton className="mt-1.5 h-7 w-16 rounded-none" />
+						<Skeleton className="mt-1 h-6 w-16 rounded-none" />
 					) : (
-						<Text className="mt-1 font-display text-2xl leading-none text-foreground tabular-nums">
+						<Text className="mt-0.5 font-display text-xl leading-none text-foreground tabular-nums sm:text-2xl">
 							{metrics ? metrics.posts.toLocaleString() : "—"}
 						</Text>
 					)}
 				</View>
 			</View>
 
-			{/* Primary Feed CTA Footer */}
-			<Pressable
-				accessibilityRole="button"
-				accessibilityLabel={`Open ${guild.name} feed`}
-				onPress={onOpenFeed}
-				className="min-h-13 cursor-pointer flex-row items-center justify-between border-t-2 border-border bg-neo-green px-4 py-3.5 hover:opacity-90 active:opacity-85">
-				<Text className="font-bold text-xs tracking-widest text-neo-ink uppercase">
-					{`OPEN ${guild.name} FEED`}
+			{/* Manifesto */}
+			<View className="border-t-2 border-border bg-card px-4 py-3.5">
+				<Text className="font-mono text-xs leading-relaxed text-foreground sm:text-sm">
+					{guild.manifesto}
 				</Text>
-				<ArrowRight
-					size={16}
-					color={colors.inkOnAccent}
-					strokeWidth={2.5}
-				/>
-			</Pressable>
+			</View>
+
+			{/* Primary Feed CTA Footer */}
+			{fullBleed ? (
+				<View className="border-t-2 border-border bg-surface px-4 py-3.5">
+					<NeoButton
+						variant="green"
+						size="lg"
+						className="w-full"
+						accessibilityLabel={`Open ${guild.name} feed`}
+						endContent={
+							<ArrowRight
+								size={16}
+								color={colors.inkOnAccent}
+								strokeWidth={2.5}
+							/>
+						}
+						onPress={onOpenFeed}>
+						{`OPEN ${guild.name} FEED`}
+					</NeoButton>
+				</View>
+			) : (
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel={`Open ${guild.name} feed`}
+					onPress={onOpenFeed}
+					className="min-h-13 cursor-pointer flex-row items-center justify-between border-t-2 border-border bg-neo-green px-4 py-3.5 hover:opacity-90 active:opacity-85">
+					<Text className="font-bold text-xs tracking-widest text-neo-ink uppercase">
+						{`OPEN ${guild.name} FEED`}
+					</Text>
+					<ArrowRight
+						size={16}
+						color={colors.inkOnAccent}
+						strokeWidth={2.5}
+					/>
+				</Pressable>
+			)}
 		</View>
 	);
 
 	const controlsContent = (
 		<>
-			<View className="border-b-2 border-border bg-card px-4 py-2">
+			<View className="border-b-2 border-border bg-surface px-4 py-2">
 				<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
-					HOUSE ALIGNMENT
+					MANAGE ALIGNMENT
 				</Text>
 			</View>
 
-			<View className="gap-3.5 bg-surface p-4">
-				<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
-					Retake the 6-question House Quiz anytime to sort into a new
-					match, or leave to return to unaligned access.
-				</Text>
-
-				<View className="flex-col gap-2.5 sm:flex-row">
-					<NeoButton
-						variant="outline"
-						size="md"
-						className="w-full sm:flex-1"
-						disabled={isAlignmentLocked}
-						startContent={
-							isAlignmentLocked ? (
+			<View className="bg-card">
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel="Retake house quiz"
+					accessibilityState={{ disabled: isAlignmentLocked }}
+					disabled={isAlignmentLocked}
+					onPress={onStartRetake}
+					className={`min-h-13 flex-row items-center justify-between gap-3 px-4 py-3 ${
+						isAlignmentLocked
+							? "opacity-50"
+							: "cursor-pointer active:bg-surface"
+					}`}>
+					<View className="min-w-0 flex-1 flex-row items-center gap-3">
+						<View className="size-8 shrink-0 items-center justify-center border border-border bg-surface">
+							{isAlignmentLocked ? (
 								<Lock
 									size={15}
 									color={
@@ -307,49 +325,91 @@ export function CurrentHouseView({
 											? colors.destructive
 											: colors.foreground
 									}
-									strokeWidth={2.4}
+									strokeWidth={2.3}
 								/>
 							) : (
 								<RotateCcw
 									size={15}
 									color={colors.foreground}
-									strokeWidth={2.4}
+									strokeWidth={2.3}
 								/>
-							)
-						}
-						onPress={onStartRetake}>
-						{isPending
-							? "LOCKED // PENDING"
-							: isSwitchLocked
-								? "LOCKED // MOD"
-								: "RETAKE QUIZ"}
-					</NeoButton>
+							)}
+						</View>
+						<View className="min-w-0 flex-1">
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								{isPending
+									? "LOCKED // PENDING"
+									: isSwitchLocked
+										? "LOCKED // MOD"
+										: "RETAKE HOUSE QUIZ"}
+							</Text>
+							<Text
+								numberOfLines={1}
+								className="mt-0.5 font-mono text-2xs text-muted-foreground">
+								6 questions · re-sort anytime
+							</Text>
+						</View>
+					</View>
+					<ChevronRight
+						size={16}
+						color={colors.mutedForeground}
+						strokeWidth={2.2}
+					/>
+				</Pressable>
 
-					<NeoButton
-						variant="destructive"
-						size="md"
-						className="w-full sm:flex-1"
-						disabled={isAlignmentLocked || isLeaving}
-						loading={isLeaving}
-						startContent={
-							isAlignmentLocked ? (
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel="Leave house"
+					accessibilityState={{
+						disabled: isAlignmentLocked || isLeaving,
+					}}
+					disabled={isAlignmentLocked || isLeaving}
+					onPress={onLeaveHouse}
+					className={`min-h-13 flex-row items-center justify-between gap-3 border-t border-border/60 px-4 py-3 ${
+						isAlignmentLocked || isLeaving
+							? "opacity-50"
+							: "cursor-pointer active:bg-destructive/10"
+					}`}>
+					<View className="min-w-0 flex-1 flex-row items-center gap-3">
+						<View className="size-8 shrink-0 items-center justify-center border border-destructive/40 bg-destructive/10">
+							{isAlignmentLocked ? (
 								<Lock
 									size={15}
-									color={colors.destructiveForeground}
-									strokeWidth={2.4}
+									color={colors.destructive}
+									strokeWidth={2.3}
 								/>
 							) : (
 								<LogOut
 									size={15}
-									color={colors.destructiveForeground}
-									strokeWidth={2.4}
+									color={colors.destructive}
+									strokeWidth={2.3}
 								/>
-							)
-						}
-						onPress={onLeaveHouse}>
-						LEAVE HOUSE
-					</NeoButton>
-				</View>
+							)}
+						</View>
+						<View className="min-w-0 flex-1">
+							<Text className="font-bold text-xs tracking-wider text-destructive uppercase">
+								LEAVE HOUSE
+							</Text>
+							<Text
+								numberOfLines={1}
+								className="mt-0.5 font-mono text-2xs text-muted-foreground">
+								Return to unaligned access
+							</Text>
+						</View>
+					</View>
+					{isLeaving ? (
+						<ActivityIndicator
+							size="small"
+							color={colors.destructive}
+						/>
+					) : (
+						<ChevronRight
+							size={16}
+							color={colors.destructive}
+							strokeWidth={2.2}
+						/>
+					)}
+				</Pressable>
 			</View>
 		</>
 	);
@@ -446,53 +506,41 @@ export function UnalignedHouseView({
 				</View>
 			)}
 
-			<View
-				className={
-					fullBleed
-						? "overflow-hidden border-b-2 border-border bg-card"
-						: "overflow-hidden border-2 border-border bg-card shadow-neo"
-				}>
-				{/* Protocol Header Strip */}
-				<View className="flex-row items-center justify-between gap-2 border-b-2 border-border bg-surface px-4 py-3">
-					<View className="flex-row items-center gap-2">
-						<Sparkles
-							size={14}
-							color={colors.green}
-							strokeWidth={2.4}
-						/>
-						<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
-							HOUSE SORTING PROTOCOL
-						</Text>
-					</View>
-					<View className="border border-border bg-card px-2 py-0.5">
-						<Text className="font-code text-2xs text-foreground uppercase">
-							06 QUESTIONS
-						</Text>
-					</View>
-				</View>
+			{fullBleed ? (
+				<View className="overflow-hidden border-b-2 border-border bg-card">
+					<View className="gap-2.5 px-4 pt-5 pb-4">
+						<View className="flex-row items-center gap-1.5 self-start border border-border bg-surface px-2 py-1">
+							<Sparkles
+								size={12}
+								color={colors.green}
+								strokeWidth={2.4}
+							/>
+							<Text className="font-bold text-3xs tracking-widest text-foreground uppercase">
+								HOUSE SORTING · 06 QUESTIONS
+							</Text>
+						</View>
 
-				<View
-					className={
-						fullBleed ? "gap-4 px-4 py-5" : "gap-5 p-5 sm:p-6"
-					}>
-					<View className="gap-2.5">
-						<Text className="font-display text-3xl leading-none tracking-tight text-foreground uppercase sm:text-4xl">
+						<Text className="font-display text-3xl leading-none tracking-tight text-foreground uppercase">
 							DISCOVER YOUR HOUSE
 						</Text>
-						<Text className="font-mono text-sm leading-relaxed text-muted-foreground">
-							Every Impulse user belongs to one of three Houses.
-							Take the quick 6-question scenario quiz and
-							we&apos;ll automatically match you to the House that
-							fits your craft. You can retake the quiz anytime.
+						<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
+							Take a quick 6-question scenario quiz to match with
+							one of the three ITE Houses. Retake anytime.
 						</Text>
 					</View>
 
-					{/* Three Houses Banner Preview Strip (non-interactive) */}
-					<View className="flex-col gap-3 sm:flex-row">
+					{/* Three Houses Horizontal Peek Strip */}
+					<ScrollView
+						horizontal
+						showsHorizontalScrollIndicator={false}
+						contentContainerStyle={{
+							paddingHorizontal: 16,
+							gap: 10,
+						}}>
 						{GUILD_LIST.map((house) => (
 							<View
 								key={house.id}
-								className="relative h-32 flex-1 overflow-hidden border-2 border-border bg-[#0A0A0A] shadow-neo-xs sm:h-44">
+								className="relative h-32 w-56 overflow-hidden border-2 border-border bg-[#0A0A0A]">
 								{house.banner ? (
 									<ExpoImage
 										source={house.banner}
@@ -502,20 +550,26 @@ export function UnalignedHouseView({
 								) : null}
 								<LinearGradient
 									colors={[
-										"rgba(0,0,0,0.28)",
+										"rgba(0,0,0,0.32)",
 										"rgba(0,0,0,0.08)",
 										"rgba(0,0,0,0.78)",
-										"rgba(0,0,0,0.94)",
+										"rgba(0,0,0,0.95)",
 									]}
 									locations={[0, 0.35, 0.72, 1]}
 									style={StyleSheet.absoluteFill}
 									pointerEvents="none"
 								/>
 
-								<View className="absolute right-3 bottom-3 left-3">
+								<View className="absolute top-2.5 left-2.5 border border-white/30 bg-black/80 px-1.5 py-0.5">
+									<Text className="font-bold text-3xs tracking-widest text-white uppercase">
+										{house.houseSymbol}
+									</Text>
+								</View>
+
+								<View className="absolute inset-x-3 bottom-2.5">
 									<Text
 										numberOfLines={1}
-										className="font-ndot-caps text-xl leading-none tracking-wide text-white uppercase">
+										className="font-ndot-caps text-lg leading-none tracking-wide text-white uppercase">
 										{house.name}
 									</Text>
 									<Text
@@ -526,44 +580,155 @@ export function UnalignedHouseView({
 								</View>
 							</View>
 						))}
+					</ScrollView>
+
+					<View className="p-4">
+						<NeoButton
+							variant="green"
+							size="lg"
+							className="w-full"
+							disabled={isQuizLocked}
+							endContent={
+								isQuizLocked ? (
+									<Lock
+										size={16}
+										color={
+											isSwitchLocked
+												? colors.destructive
+												: colors.foreground
+										}
+										strokeWidth={2.5}
+									/>
+								) : (
+									<ArrowRight
+										size={16}
+										color={colors.inkOnAccent}
+										strokeWidth={2.5}
+									/>
+								)
+							}
+							onPress={onStartQuiz}>
+							{isPending
+								? "LOCKED // VERIFICATION PENDING"
+								: isSwitchLocked
+									? "LOCKED // HOUSE MOD ALIGNMENT"
+									: "START 6-QUESTION QUIZ"}
+						</NeoButton>
 					</View>
 				</View>
+			) : (
+				<View className="overflow-hidden border-2 border-border bg-card shadow-neo">
+					{/* Protocol Header Strip */}
+					<View className="flex-row items-center justify-between gap-2 border-b-2 border-border bg-surface px-4 py-3">
+						<View className="flex-row items-center gap-2">
+							<Sparkles
+								size={14}
+								color={colors.green}
+								strokeWidth={2.4}
+							/>
+							<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
+								HOUSE SORTING PROTOCOL
+							</Text>
+						</View>
+						<View className="border border-border bg-card px-2 py-0.5">
+							<Text className="font-code text-2xs text-foreground uppercase">
+								06 QUESTIONS
+							</Text>
+						</View>
+					</View>
 
-				{/* Footer CTA */}
-				<View className="border-t-2 border-border bg-surface p-4 sm:p-5">
-					<NeoButton
-						variant="green"
-						size="lg"
-						className="w-full"
-						disabled={isQuizLocked}
-						endContent={
-							isQuizLocked ? (
-								<Lock
-									size={16}
-									color={
-										isSwitchLocked
-											? colors.destructive
-											: colors.foreground
-									}
-									strokeWidth={2.5}
-								/>
-							) : (
-								<ArrowRight
-									size={16}
-									color={colors.inkOnAccent}
-									strokeWidth={2.5}
-								/>
-							)
-						}
-						onPress={onStartQuiz}>
-						{isPending
-							? "LOCKED // VERIFICATION PENDING"
-							: isSwitchLocked
-								? "LOCKED // HOUSE MOD ALIGNMENT"
-								: "START 6-QUESTION QUIZ"}
-					</NeoButton>
+					<View className="gap-5 p-5 sm:p-6">
+						<View className="gap-2.5">
+							<Text className="font-display text-3xl leading-none tracking-tight text-foreground uppercase sm:text-4xl">
+								DISCOVER YOUR HOUSE
+							</Text>
+							<Text className="font-mono text-sm leading-relaxed text-muted-foreground">
+								Every Impulse user belongs to one of three
+								Houses. Take the quick 6-question scenario quiz
+								and we&apos;ll automatically match you to the
+								House that fits your craft. You can retake the
+								quiz anytime.
+							</Text>
+						</View>
+
+						{/* Three Houses Banner Preview Strip (non-interactive) */}
+						<View className="flex-col gap-3 sm:flex-row">
+							{GUILD_LIST.map((house) => (
+								<View
+									key={house.id}
+									className="relative h-32 flex-1 overflow-hidden border-2 border-border bg-[#0A0A0A] shadow-neo-xs sm:h-44">
+									{house.banner ? (
+										<ExpoImage
+											source={house.banner}
+											style={StyleSheet.absoluteFill}
+											contentFit="cover"
+										/>
+									) : null}
+									<LinearGradient
+										colors={[
+											"rgba(0,0,0,0.28)",
+											"rgba(0,0,0,0.08)",
+											"rgba(0,0,0,0.78)",
+											"rgba(0,0,0,0.94)",
+										]}
+										locations={[0, 0.35, 0.72, 1]}
+										style={StyleSheet.absoluteFill}
+										pointerEvents="none"
+									/>
+
+									<View className="absolute right-3 bottom-3 left-3">
+										<Text
+											numberOfLines={1}
+											className="font-ndot-caps text-xl leading-none tracking-wide text-white uppercase">
+											{house.name}
+										</Text>
+										<Text
+											numberOfLines={1}
+											className="mt-1 font-mono text-3xs tracking-wider text-white/80 uppercase">
+											{house.tagline}
+										</Text>
+									</View>
+								</View>
+							))}
+						</View>
+					</View>
+
+					{/* Footer CTA */}
+					<View className="border-t-2 border-border bg-surface p-4 sm:p-5">
+						<NeoButton
+							variant="green"
+							size="lg"
+							className="w-full"
+							disabled={isQuizLocked}
+							endContent={
+								isQuizLocked ? (
+									<Lock
+										size={16}
+										color={
+											isSwitchLocked
+												? colors.destructive
+												: colors.foreground
+										}
+										strokeWidth={2.5}
+									/>
+								) : (
+									<ArrowRight
+										size={16}
+										color={colors.inkOnAccent}
+										strokeWidth={2.5}
+									/>
+								)
+							}
+							onPress={onStartQuiz}>
+							{isPending
+								? "LOCKED // VERIFICATION PENDING"
+								: isSwitchLocked
+									? "LOCKED // HOUSE MOD ALIGNMENT"
+									: "START 6-QUESTION QUIZ"}
+						</NeoButton>
+					</View>
 				</View>
-			</View>
+			)}
 		</View>
 	);
 }

@@ -2,7 +2,7 @@ import { useAuthStore } from "@auth/store";
 import * as Haptics from "expo-haptics";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { Platform, ScrollView, View } from "react-native";
+import { Platform, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FeedColumn } from "@/components/layout";
@@ -24,7 +24,7 @@ import type { HouseQuizResult } from "@/features/guilds/quiz";
 import type { GuildId } from "@/features/guilds/types";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
-import { ThemedStatusBar } from "@/theme";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 type HouseScreenPhase = "overview" | "quiz" | "reveal";
 
@@ -39,6 +39,7 @@ export default function GuildsScreen() {
 		useResponsiveLayout();
 	const fullBleed = !isWideViewport;
 	const insets = useSafeAreaInsets();
+	const colors = useThemeColors();
 	const scrollRef = useRef<ScrollView>(null);
 
 	const user = useAuthStore((state) => state.user);
@@ -56,6 +57,7 @@ export default function GuildsScreen() {
 	);
 	const [metrics, setMetrics] = useState<GuildMetricsCounts | null>(null);
 	const [isLoadingMetrics, setIsLoadingMetrics] = useState(false);
+	const [isRefreshing, setIsRefreshing] = useState(false);
 	const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 	const [isLeaving, setIsLeaving] = useState(false);
 	const [errorAlert, setErrorAlert] = useState<string | null>(null);
@@ -90,6 +92,19 @@ export default function GuildsScreen() {
 		},
 		[],
 	);
+
+	const handleRefresh = useCallback(async () => {
+		if (!currentGuildId) return;
+		setIsRefreshing(true);
+		try {
+			const counts = await fetchGuildMetrics(currentGuildId);
+			setMetrics(counts);
+		} catch {
+			setErrorAlert("Could not load current house metrics.");
+		} finally {
+			setIsRefreshing(false);
+		}
+	}, [currentGuildId]);
 
 	useFocusEffect(
 		useCallback(() => {
@@ -296,12 +311,23 @@ export default function GuildsScreen() {
 			<ScrollView
 				ref={scrollRef}
 				className="flex-1"
+				refreshControl={
+					phase === "overview" && currentGuildId ? (
+						<RefreshControl
+							refreshing={isRefreshing}
+							onRefresh={() => {
+								void handleRefresh();
+							}}
+							tintColor={colors.foreground}
+						/>
+					) : undefined
+				}
 				contentContainerStyle={{
 					paddingTop: isWideViewport ? 20 : 0,
 					paddingHorizontal: isWideViewport ? 24 : 0,
 					paddingBottom: showDesktopNav
 						? 40
-						: Math.max(insets.bottom, 10) + 96,
+						: Math.max(insets.bottom, 12) + 128,
 				}}
 				showsVerticalScrollIndicator={false}>
 				<FeedColumn>

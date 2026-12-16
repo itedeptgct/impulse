@@ -25,7 +25,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { FeedColumn } from "@/components/layout";
+import { FeedColumn, useFloatingTabBarHeight } from "@/components/layout";
 import { MobileTopBar, NetworkErrorCard } from "@/components/ui";
 import { canCreateDispatch } from "@/features/auth/permissions";
 import { DispatchCard } from "@/features/dispatch/components/DispatchCard";
@@ -68,6 +68,11 @@ export default function DispatchScreen() {
 	const refreshUserData = useAuthStore((state) => state.refreshUserData);
 	const { isWideViewport, showDesktopNav } = useResponsiveLayout();
 	const insets = useSafeAreaInsets();
+	const floatingDockHeight = useFloatingTabBarHeight();
+	const fabBottom =
+		floatingDockHeight > 0
+			? floatingDockHeight + 10
+			: Math.max(insets.bottom, 10) + 68;
 	const listRef = useRef<FlashListRef<Post>>(null);
 
 	const [posts, setPosts] = useState<Post[]>([]);
@@ -799,9 +804,7 @@ export default function DispatchScreen() {
 				ListEmptyComponent={renderEmpty}
 				contentContainerStyle={{
 					paddingTop: isWideViewport ? 16 : 8,
-					paddingBottom: showDesktopNav
-						? 40
-						: Math.max(insets.bottom, 10) + 150,
+					paddingBottom: showDesktopNav ? 40 : fabBottom + 82,
 					paddingHorizontal: isWideViewport ? 24 : 0,
 				}}
 				refreshControl={
@@ -816,7 +819,7 @@ export default function DispatchScreen() {
 
 			{canAuthor && !showDesktopNav && (
 				<View
-					style={{ bottom: Math.max(insets.bottom, 10) + 68 }}
+					style={{ bottom: fabBottom }}
 					className="absolute right-3.5 z-20">
 					<Pressable
 						accessibilityRole="button"

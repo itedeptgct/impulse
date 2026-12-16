@@ -37,10 +37,10 @@ export function HouseRevealCard({
 
 	const statusBannerText =
 		previousGuildId === null
-			? "ALIGNMENT GRANTED // YOU BELONG TO"
+			? "HOUSE ASSIGNED"
 			: previousGuildId === guild.id
-				? "ALIGNMENT REAFFIRMED // STILL IN"
-				: "HOUSE REASSIGNED // WELCOME TO";
+				? "HOUSE REAFFIRMED"
+				: "HOUSE REASSIGNED";
 
 	const rankedHouses = [...GUILD_LIST].sort((a, b) => {
 		if (a.id === guild.id) return -1;
@@ -58,24 +58,26 @@ export function HouseRevealCard({
 			}>
 			{/* Top Status Banner */}
 			<View className="flex-row items-center justify-between gap-2 border-b-2 border-border bg-neo-green px-4 py-2.5">
-				<View className="flex-row items-center gap-2">
+				<View className="min-w-0 flex-1 flex-row items-center gap-2">
 					<Check
 						size={14}
 						color={colors.inkOnAccent}
 						strokeWidth={3}
 					/>
-					<Text className="font-bold text-xs tracking-widest text-neo-ink uppercase">
+					<Text
+						numberOfLines={1}
+						className="font-bold text-xs tracking-widest text-neo-ink uppercase">
 						{statusBannerText}
 					</Text>
 				</View>
-				<Text className="font-code text-2xs text-neo-ink uppercase">
+				<Text className="shrink-0 font-code text-2xs text-neo-ink uppercase">
 					{guild.houseSymbol || guild.id}
 				</Text>
 			</View>
 
 			{/* House Banner */}
 			<View
-				style={{ height: 224 }}
+				style={{ height: fullBleed ? 168 : 216 }}
 				className="relative w-full overflow-hidden bg-[#0A0A0A]">
 				{guild.banner ? (
 					<ExpoImage
@@ -107,12 +109,12 @@ export function HouseRevealCard({
 
 				<LinearGradient
 					colors={[
-						"rgba(0,0,0,0.32)",
-						"rgba(0,0,0,0)",
-						"rgba(0,0,0,0.72)",
-						"rgba(0,0,0,0.95)",
+						"rgba(0,0,0,0.36)",
+						"rgba(0,0,0,0.08)",
+						"rgba(0,0,0,0.78)",
+						"rgba(0,0,0,0.96)",
 					]}
-					locations={[0, 0.3, 0.72, 1]}
+					locations={[0, 0.3, 0.68, 1]}
 					style={StyleSheet.absoluteFill}
 					pointerEvents="none"
 				/>
@@ -137,35 +139,24 @@ export function HouseRevealCard({
 					</View>
 				</View>
 
-				<View className="absolute inset-x-4 bottom-3.5">
+				<View className="absolute inset-x-4 bottom-3">
 					<Text className="font-ndot-caps text-3xl leading-none tracking-wide text-white uppercase sm:text-4xl">
 						{guild.name}
 					</Text>
-					<Text
-						numberOfLines={1}
-						className="mt-1.5 font-mono text-3xs tracking-widest text-white/80 uppercase">
-						{guild.sector || guild.tagline}
-					</Text>
+					<View className="mt-1.5 flex-row items-center gap-1.5">
+						<HeroIcon size={12} color="#FFFFFF" strokeWidth={2.2} />
+						<Text
+							numberOfLines={1}
+							className="min-w-0 flex-1 font-mono text-2xs tracking-widest text-white/85 uppercase">
+							{guild.tagline}
+						</Text>
+					</View>
 				</View>
 			</View>
 
-			{/* Domain Strip */}
-			<View className="flex-row items-center gap-2 border-t-2 border-border bg-surface px-4 py-2.5">
-				<HeroIcon
-					size={14}
-					color={colors.foreground}
-					strokeWidth={2.4}
-				/>
-				<Text
-					numberOfLines={1}
-					className="min-w-0 flex-1 font-bold text-2xs tracking-widest text-foreground uppercase">
-					{guild.tagline}
-				</Text>
-			</View>
-
 			{/* Manifesto */}
-			<View className="border-t-2 border-border bg-card px-4 py-4">
-				<Text className="font-mono text-sm leading-relaxed text-foreground">
+			<View className="border-t-2 border-border bg-card px-4 py-3.5">
+				<Text className="font-mono text-xs leading-relaxed text-foreground sm:text-sm">
 					{guild.manifesto}
 				</Text>
 			</View>
@@ -173,7 +164,7 @@ export function HouseRevealCard({
 			<Separator className="bg-border" thickness={2} />
 
 			{/* Quiz Resonance Breakdown */}
-			<View className="gap-3 bg-surface px-4 py-4">
+			<View className="gap-2.5 bg-surface px-4 py-3.5">
 				<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
 					YOUR QUIZ SIGNAL BREAKDOWN
 				</Text>
@@ -264,7 +255,7 @@ export function HouseRevealCard({
 						size="md"
 						className="flex-1"
 						onPress={onViewHouse}>
-						VIEW MY HOUSE
+						VIEW HOUSE
 					</NeoButton>
 					<NeoButton
 						variant="outline"
@@ -278,7 +269,7 @@ export function HouseRevealCard({
 							/>
 						}
 						onPress={onRetake}>
-						RETAKE QUIZ
+						RETAKE
 					</NeoButton>
 				</View>
 			</View>
