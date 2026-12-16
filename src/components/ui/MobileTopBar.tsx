@@ -26,6 +26,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { HawaiiPrismBar, ImpulseWordmark } from "@/components/ui/ImpulseBrand";
 import { getGuildInfo } from "@/features/guilds/constants";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
@@ -446,18 +447,15 @@ export function MobileTopBar({
 							triggerHaptic();
 							router.navigate("/(tabs)");
 						}}
-						className="flex-row items-baseline active:opacity-80">
-						<Text className="font-display text-2xl leading-none tracking-tight text-foreground uppercase">
-							IMPULSE
-						</Text>
-						<Text
-							style={{ color: dotColor }}
-							className="font-display text-2xl leading-none">
-							.
-						</Text>
-						<Text className="font-display text-2xl leading-none tracking-tight text-foreground uppercase">
-							{sector}
-						</Text>
+						className="flex-row items-center active:opacity-80">
+						<ImpulseWordmark
+							variant="display"
+							showStellaMark
+							stellaSize={26}
+							suffix={sector}
+							dotColor={dotColor}
+							textClassName="font-display text-2xl leading-none tracking-tight uppercase"
+						/>
 					</Pressable>
 				</View>
 
@@ -476,6 +474,7 @@ export function MobileTopBar({
 					</View>
 				)}
 			</View>
+			<HawaiiPrismBar />
 		</View>
 	);
 }

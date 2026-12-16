@@ -18,6 +18,11 @@ import { Tour } from "panelui-native";
 import React from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
+import {
+	HawaiiPrismBar,
+	ImpulseLogoMark,
+	ImpulseWordmark,
+} from "@/components/ui";
 import { canCreateDispatch } from "@/features/auth/permissions";
 import { useDispatchComposerStore } from "@/features/dispatch/store";
 import { useMessagesStore } from "@/features/messages/store";
@@ -217,18 +222,14 @@ export function DesktopNavSidebar({
 						compact ? "items-center justify-center" : ""
 					}`}>
 					{compact ? (
-						<View className="size-10 items-center justify-center border-2 border-border bg-primary shadow-neo-xs">
-							<Text className="font-ndot-caps text-lg leading-none text-primary-foreground">
-								I<Text className="text-destructive">.</Text>
-							</Text>
-						</View>
+						<ImpulseLogoMark size={40} />
 					) : (
-						<View>
-							<Text className="font-ndot-caps text-2xl leading-none tracking-tight text-foreground uppercase">
-								IMPULSE
-								<Text className="text-destructive">.</Text>
-							</Text>
-						</View>
+						<ImpulseWordmark
+							variant="ndot"
+							showStellaMark
+							stellaSize={28}
+							textClassName="font-ndot-caps text-2xl leading-none tracking-tight uppercase"
+						/>
 					)}
 				</Pressable>
 
@@ -257,6 +258,7 @@ export function DesktopNavSidebar({
 					</Pressable>
 				) : null}
 			</View>
+			<HawaiiPrismBar />
 
 			{/* Primary Nav + Compose CTA */}
 			<ScrollView

@@ -3,6 +3,8 @@
 
 @import "panelui-native/theme.css";
 
+@custom-variant hawaii-part-ii (&:where(.hawaii-part-ii, .hawaii-part-ii *));
+
 @source '../../app';
 @source '../../src';
 @source '../../node_modules/panelui-native/src';
@@ -353,6 +355,98 @@
 			--color-neo-border-bold: #404040;
 			--color-neo-text: #fafafa;
 			--color-neo-muted: #a3a3a3;
+
+			--radius-xs: 0px;
+			--radius-sm: 0px;
+			--radius-md: 0px;
+			--radius-lg: 0px;
+			--radius-xl: 0px;
+			--radius-2xl: 0px;
+			--radius-3xl: 0px;
+		}
+
+		@variant hawaii-part-ii {
+			--color-background: #000000;
+			--color-foreground: #f5f5f7;
+			--color-card: #070708;
+			--color-card-foreground: #f5f5f7;
+			--color-popover: #0f0f12;
+			--color-popover-foreground: #f5f5f7;
+			--color-overlay: #0f0f12;
+			--color-overlay-foreground: #f5f5f7;
+			--color-inset: #000000;
+			--color-primary: #f5f5f7;
+			--color-primary-foreground: #000000;
+			--color-secondary: #141418;
+			--color-secondary-foreground: #f5f5f7;
+			--color-muted: #070708;
+			--color-muted-foreground: #8e8e98;
+			--color-accent: #ff66a3;
+			--color-accent-foreground: #000000;
+			--color-destructive: #ff4d6d;
+			--color-destructive-foreground: #ff7a93;
+			--color-destructive-solid-foreground: #000000;
+			--color-info: #38e8d8;
+			--color-info-foreground: #38e8d8;
+			--color-info-solid-foreground: #000000;
+			--color-success: #4cff88;
+			--color-success-foreground: #4cff88;
+			--color-success-solid-foreground: #000000;
+			--color-warning: #e8f566;
+			--color-warning-foreground: #e8f566;
+			--color-warning-solid-foreground: #000000;
+			--color-border: #1f1f26;
+			--color-input: #2e2e38;
+			--color-ring: #f5f5f7;
+			--color-surface: #0b0b0d;
+			--color-surface-secondary: #070708;
+			--color-surface-tertiary: #141418;
+			--color-inverse-surface: #f5f5f7;
+			--color-inverse-on-surface: #000000;
+			--color-inverse-primary: #141418;
+			--color-primary-container: #070708;
+			--color-on-primary-container: #8e8e98;
+			--color-skeleton: rgba(245, 245, 247, 0.08);
+
+			--color-info-soft: rgba(56, 232, 216, 0.16);
+			--color-info-subtle: rgba(56, 232, 216, 0.08);
+			--color-success-soft: rgba(76, 255, 136, 0.16);
+			--color-success-subtle: rgba(76, 255, 136, 0.08);
+			--color-warning-soft: rgba(232, 245, 102, 0.16);
+			--color-warning-subtle: rgba(232, 245, 102, 0.08);
+			--color-destructive-soft: rgba(255, 77, 109, 0.16);
+			--color-destructive-subtle: rgba(255, 77, 109, 0.08);
+
+			--color-neo-bg: #000000;
+			--color-neo-surface: #070708;
+			--color-neo-surface-raised: #0b0b0d;
+			--color-neo-surface-active: #141418;
+			--color-neo-accent: #ff66a3;
+			--color-neo-accent-dim: rgba(255, 102, 163, 0.16);
+			--color-neo-green: #4cff88;
+			--color-neo-green-dark: #4cff88;
+			--color-neo-yellow: #e8f566;
+			--color-neo-magenta: #a855f7;
+			--color-neo-cyan: #38e8d8;
+			--color-neo-border: #1f1f26;
+			--color-neo-border-bold: #2e2e38;
+			--color-neo-text: #f5f5f7;
+			--color-neo-muted: #8e8e98;
+
+			--color-code-keyword: #a855f7;
+			--color-code-string: #4cff88;
+			--color-code-number: #38e8d8;
+			--color-code-comment: #6e6e7a;
+			--color-code-function: #a855f7;
+			--color-code-property: #e8f566;
+			--color-code-punctuation: #6e6e7a;
+			--color-code-inserted: #4cff88;
+			--color-code-deleted: #ff4d6d;
+			--color-chart-1: #38e8d8;
+			--color-chart-2: #ff66a3;
+			--color-chart-3: #4cff88;
+			--color-chart-4: #e8f566;
+			--color-chart-5: #a855f7;
 
 			--radius-xs: 0px;
 			--radius-sm: 0px;

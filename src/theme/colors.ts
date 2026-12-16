@@ -1,6 +1,18 @@
 import { useUniwind } from "uniwind";
 
+export type ThemeId = "light" | "dark" | "hawaii-part-ii";
+
+export const HAWAII_RAINBOW_COLORS = [
+	"#e63946", // 'Ula'ula
+	"#f28b30", // 'Alani
+	"#f4d348", // Melemele
+	"#44b86a", // Oma'oma'o
+	"#3c7ee8", // Polū
+	"#a855d8", // Poni
+] as const;
+
 export interface ThemeColors {
+	themeId: ThemeId;
 	isDark: boolean;
 	statusBarStyle: "dark" | "light";
 	background: string;
@@ -22,9 +34,11 @@ export interface ThemeColors {
 	placeholder: string;
 	switchTrackOff: string;
 	switchThumb: string;
+	brandGradient?: readonly [string, string, ...string[]];
 }
 
 export const LIGHT_THEME_COLORS: ThemeColors = {
+	themeId: "light",
 	isDark: false,
 	statusBarStyle: "dark",
 	background: "#faf9f5",
@@ -49,6 +63,7 @@ export const LIGHT_THEME_COLORS: ThemeColors = {
 };
 
 export const DARK_THEME_COLORS: ThemeColors = {
+	themeId: "dark",
 	isDark: true,
 	statusBarStyle: "light",
 	background: "#0a0a0a",
@@ -72,7 +87,36 @@ export const DARK_THEME_COLORS: ThemeColors = {
 	switchThumb: "#e5e5e5",
 };
 
+export const HAWAII_PART_II_THEME_COLORS: ThemeColors = {
+	themeId: "hawaii-part-ii",
+	isDark: true,
+	statusBarStyle: "light",
+	background: "#000000",
+	foreground: "#f5f5f7",
+	card: "#070708",
+	surface: "#0b0b0d",
+	secondary: "#141418",
+	mutedForeground: "#8e8e98",
+	border: "#1f1f26",
+	primary: "#f5f5f7",
+	primaryForeground: "#000000",
+	destructive: "#ff4d6d",
+	destructiveForeground: "#000000",
+	accent: "#ff66a3",
+	green: "#4cff88",
+	greenDark: "#4cff88",
+	yellow: "#e8f566",
+	inkOnAccent: "#000000",
+	placeholder: "rgba(245, 245, 247, 0.34)",
+	switchTrackOff: "#141418",
+	switchThumb: "#f5f5f7",
+	brandGradient: HAWAII_RAINBOW_COLORS,
+};
+
 export function useThemeColors(): ThemeColors {
 	const { theme } = useUniwind();
+	if (theme === "hawaii-part-ii") {
+		return HAWAII_PART_II_THEME_COLORS;
+	}
 	return theme === "dark" ? DARK_THEME_COLORS : LIGHT_THEME_COLORS;
 }

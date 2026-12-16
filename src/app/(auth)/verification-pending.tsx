@@ -25,7 +25,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { NeoButton } from "@/components/ui";
+import { ImpulseWordmark, NeoButton } from "@/components/ui";
 import { LAYOUT_WIDTHS } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 import { ThemedStatusBar, useThemeColors } from "@/theme";
@@ -161,9 +161,12 @@ export default function VerificationPendingScreen() {
 				}}
 				showsVerticalScrollIndicator={false}>
 				<View className="flex-row items-center justify-end pb-6">
-					<Text className="font-ndot-caps text-xl tracking-tight text-foreground uppercase">
-						IMPULSE<Text className="text-destructive">.</Text>
-					</Text>
+					<ImpulseWordmark
+						variant="ndot"
+						showStellaMark
+						stellaSize={26}
+						textClassName="font-ndot-caps text-xl tracking-tight uppercase"
+					/>
 				</View>
 
 				<Animated.View

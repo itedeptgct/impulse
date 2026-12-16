@@ -5,7 +5,7 @@ import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { NeoButton } from "@/components/ui";
+import { ImpulseWordmark, NeoButton } from "@/components/ui";
 import {
 	MazeBackground,
 	type MazeBackgroundHandle,
@@ -75,9 +75,13 @@ export default function OnboardingScreen() {
 						className={`flex-1 items-center px-6 ${
 							showDesktopNav ? "justify-center py-12" : "pt-48"
 						}`}>
-						<Text className="text-center font-ndot-caps text-6xl tracking-tight text-foreground uppercase sm:text-7xl">
-							IMPULSE<Text className="text-destructive">.</Text>
-						</Text>
+						<ImpulseWordmark
+							variant="ndot"
+							centered
+							showStellaMark
+							stellaSize={54}
+							textClassName="text-center font-ndot-caps text-6xl tracking-tight uppercase sm:text-7xl"
+						/>
 
 						<Text className="mt-2 text-center font-display text-base tracking-widest text-muted-foreground uppercase">
 							THE ITE DEPARTMENT NETWORK
