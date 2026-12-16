@@ -58,10 +58,26 @@ function cleanupStaleApkFiles(keepNames: Set<string>): void {
 	}
 }
 
+const ALLOWED_APK_HOSTS = new Set([
+	"github.com",
+	"objects.githubusercontent.com",
+	"release-assets.githubusercontent.com",
+]);
+
 export function isDirectApkUrl(url: string): boolean {
 	if (!url) return false;
-	const clean = url.split(/[?#]/)[0]?.toLowerCase() ?? "";
-	return clean.endsWith(".apk");
+	try {
+		const parsed = new URL(url);
+		if (parsed.protocol !== "https:") return false;
+		const host = parsed.hostname.toLowerCase();
+		const isAllowedHost =
+			ALLOWED_APK_HOSTS.has(host) ||
+			host.endsWith(".githubusercontent.com");
+		if (!isAllowedHost) return false;
+		return parsed.pathname.toLowerCase().endsWith(".apk");
+	} catch {
+		return false;
+	}
 }
 
 export function getCachedApkFile(

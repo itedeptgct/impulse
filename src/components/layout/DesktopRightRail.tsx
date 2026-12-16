@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Image as ExpoImage } from "expo-image";
 import { router, usePathname } from "expo-router";
 import { ArrowUpRight, Hash, Radio, Search, X } from "lucide-react-native";
-import React, { useMemo, useState } from "react";
+import React, { memo, useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import { getGuildInfo } from "@/features/guilds/constants";
@@ -19,35 +19,19 @@ import { formatRelativeTime } from "@/lib/date";
 import { LAYOUT_WIDTHS } from "@/lib/responsive";
 import { useThemeColors } from "@/theme";
 
-/**
- * Right context rail rendered on desktop web (>= 1280px) outside full-width workspaces.
- * Surfaces Quick Search, live online followed peers, latest Official Dispatches,
- * and shared Trending #tags.
- */
-export function DesktopRightRail() {
-	const pathname = usePathname();
-	const colors = useThemeColors();
-	const user = useAuthStore((s) => s.user);
-	const profile = useAuthStore((s) => s.profile);
-	const userId = user?.id;
-	const isAdmin = profile?.role === "admin";
+interface OnlinePeersCardProps {
+	userId?: string;
+	excludedSet: Set<string>;
+}
 
-	const [searchText, setSearchText] = useState("");
-
+const OnlinePeersCard = memo(function OnlinePeersCard({
+	userId,
+	excludedSet,
+}: OnlinePeersCardProps) {
 	const onlineUserIds = usePresenceStore((s) => s.onlineUserIds);
 	const viewerShowActiveStatus = usePresenceStore(
 		(s) => s.viewerShowActiveStatus,
 	);
-
-	const blockedIds = useSocialStore((s) => s.blockedIds);
-	const blockedByIds = useSocialStore((s) => s.blockedByIds);
-	const excludedSet = useMemo(
-		() => getExcludedUserIds(blockedIds, blockedByIds),
-		[blockedIds, blockedByIds],
-	);
-
-	const isSearchRoute = pathname.startsWith("/search");
-	const isDispatchRoute = pathname.startsWith("/dispatch");
 
 	const { data: followingList = [], isPending: isLoadingFollowing } =
 		useQuery({
@@ -71,6 +55,150 @@ export function DesktopRightRail() {
 			),
 		[followingList, excludedSet, onlineUserIds, viewerShowActiveStatus],
 	);
+
+	return (
+		<View className="border-2 border-border bg-background shadow-neo-xs">
+			<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-3 py-2.5">
+				<View className="flex-row items-center gap-2">
+					<View className="size-2.5 border border-border bg-neo-green" />
+					<Text className="font-ndot text-xs tracking-wider text-foreground uppercase">
+						ONLINE PEERS
+					</Text>
+				</View>
+				<View className="border border-border bg-card px-1.5 py-0.5">
+					<Text className="font-bold text-3xs leading-none text-foreground tabular-nums">
+						{onlinePeers.length}
+					</Text>
+				</View>
+			</View>
+
+			{!viewerShowActiveStatus ? (
+				<View className="px-3 py-3">
+					<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+						ACTIVE STATUS OFF
+					</Text>
+					<Text className="mt-1 font-mono text-2xs leading-relaxed text-muted-foreground">
+						Enable Active Status in Settings to view peers currently
+						online.
+					</Text>
+				</View>
+			) : isLoadingFollowing ? (
+				<View className="gap-2 p-3">
+					<View className="h-7 border border-border/20 bg-surface" />
+					<View className="h-7 border border-border/20 bg-surface" />
+				</View>
+			) : followingList.length === 0 ? (
+				<View className="px-3 py-3">
+					<Text className="font-mono text-2xs leading-relaxed text-muted-foreground">
+						Follow classmates to see when they are online.
+					</Text>
+					<Pressable
+						accessibilityRole="link"
+						onPress={() => router.navigate("/(tabs)/search")}
+						className="mt-2 self-start border border-border bg-surface px-2.5 py-1 hover:bg-neo-green">
+						<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+							FIND PEERS
+						</Text>
+					</Pressable>
+				</View>
+			) : onlinePeers.length === 0 ? (
+				<View className="px-3 py-3">
+					<Text className="font-mono text-2xs text-muted-foreground uppercase">
+						NO FOLLOWED PEERS ONLINE
+					</Text>
+				</View>
+			) : (
+				<View>
+					{onlinePeers.slice(0, 6).map((peer, idx) => {
+						const label =
+							peer.display_name || peer.username || "User";
+						const initials = label.slice(0, 2).toUpperCase();
+						const isLast =
+							idx === Math.min(onlinePeers.length, 6) - 1;
+						return (
+							<Pressable
+								key={peer.id}
+								accessibilityRole="link"
+								accessibilityLabel={`Open ${label}'s profile`}
+								onPress={() =>
+									router.push(`/u/${peer.username}` as never)
+								}
+								className={`cursor-pointer flex-row items-center gap-2.5 px-3 py-2 hover:bg-surface active:bg-secondary ${
+									!isLast ? "border-b border-border/20" : ""
+								}`}>
+								<View className="relative">
+									<View className="size-7 items-center justify-center overflow-hidden border border-border bg-surface">
+										{peer.avatar_url ? (
+											<ExpoImage
+												source={{
+													uri: peer.avatar_url,
+												}}
+												style={{
+													width: "100%",
+													height: "100%",
+												}}
+												contentFit="cover"
+											/>
+										) : (
+											<Text className="font-bold text-3xs text-foreground">
+												{initials}
+											</Text>
+										)}
+									</View>
+									<ActiveDot
+										userId={peer.id}
+										targetShowActiveStatus={
+											peer.show_active_status !== false
+										}
+										size="sm"
+										className="absolute -right-1 -bottom-1"
+									/>
+								</View>
+								<View className="min-w-0 flex-1">
+									<Text
+										numberOfLines={1}
+										className="font-bold text-xs text-foreground">
+										{label}
+									</Text>
+									<Text
+										numberOfLines={1}
+										className="font-mono text-3xs text-muted-foreground">
+										@{peer.username}
+									</Text>
+								</View>
+							</Pressable>
+						);
+					})}
+				</View>
+			)}
+		</View>
+	);
+});
+
+/**
+ * Right context rail rendered on desktop web (>= 1280px) outside full-width workspaces.
+ * Surfaces Quick Search, live online followed peers, latest Official Dispatches,
+ * and shared Trending #tags.
+ */
+export function DesktopRightRail() {
+	const pathname = usePathname();
+	const colors = useThemeColors();
+	const user = useAuthStore((s) => s.user);
+	const profile = useAuthStore((s) => s.profile);
+	const userId = user?.id;
+	const isAdmin = profile?.role === "admin";
+
+	const [searchText, setSearchText] = useState("");
+
+	const blockedIds = useSocialStore((s) => s.blockedIds);
+	const blockedByIds = useSocialStore((s) => s.blockedByIds);
+	const excludedSet = useMemo(
+		() => getExcludedUserIds(blockedIds, blockedByIds),
+		[blockedIds, blockedByIds],
+	);
+
+	const isSearchRoute = pathname.startsWith("/search");
+	const isDispatchRoute = pathname.startsWith("/dispatch");
 
 	const { data: dispatchResult, isPending: isLoadingDispatches } = useQuery({
 		queryKey: [
@@ -161,132 +289,7 @@ export function DesktopRightRail() {
 				) : null}
 
 				{/* 2. Online Peers (Following) */}
-				<View className="border-2 border-border bg-background shadow-neo-xs">
-					<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-3 py-2.5">
-						<View className="flex-row items-center gap-2">
-							<View className="size-2.5 border border-border bg-neo-green" />
-							<Text className="font-ndot text-xs tracking-wider text-foreground uppercase">
-								ONLINE PEERS
-							</Text>
-						</View>
-						<View className="border border-border bg-card px-1.5 py-0.5">
-							<Text className="font-bold text-3xs leading-none text-foreground tabular-nums">
-								{onlinePeers.length}
-							</Text>
-						</View>
-					</View>
-
-					{!viewerShowActiveStatus ? (
-						<View className="px-3 py-3">
-							<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
-								ACTIVE STATUS OFF
-							</Text>
-							<Text className="mt-1 font-mono text-2xs leading-relaxed text-muted-foreground">
-								Enable Active Status in Settings to view peers
-								currently online.
-							</Text>
-						</View>
-					) : isLoadingFollowing ? (
-						<View className="gap-2 p-3">
-							<View className="h-7 border border-border/20 bg-surface" />
-							<View className="h-7 border border-border/20 bg-surface" />
-						</View>
-					) : followingList.length === 0 ? (
-						<View className="px-3 py-3">
-							<Text className="font-mono text-2xs leading-relaxed text-muted-foreground">
-								Follow classmates to see when they are online.
-							</Text>
-							<Pressable
-								accessibilityRole="link"
-								onPress={() =>
-									router.navigate("/(tabs)/search")
-								}
-								className="mt-2 self-start border border-border bg-surface px-2.5 py-1 hover:bg-neo-green">
-								<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
-									FIND PEERS
-								</Text>
-							</Pressable>
-						</View>
-					) : onlinePeers.length === 0 ? (
-						<View className="px-3 py-3">
-							<Text className="font-mono text-2xs text-muted-foreground uppercase">
-								NO FOLLOWED PEERS ONLINE
-							</Text>
-						</View>
-					) : (
-						<View>
-							{onlinePeers.slice(0, 6).map((peer, idx) => {
-								const label =
-									peer.display_name ||
-									peer.username ||
-									"User";
-								const initials = label
-									.slice(0, 2)
-									.toUpperCase();
-								const isLast =
-									idx === Math.min(onlinePeers.length, 6) - 1;
-								return (
-									<Pressable
-										key={peer.id}
-										accessibilityRole="link"
-										accessibilityLabel={`Open ${label}'s profile`}
-										onPress={() =>
-											router.push(
-												`/u/${peer.username}` as never,
-											)
-										}
-										className={`cursor-pointer flex-row items-center gap-2.5 px-3 py-2 hover:bg-surface active:bg-secondary ${
-											!isLast
-												? "border-b border-border/20"
-												: ""
-										}`}>
-										<View className="relative">
-											<View className="size-7 items-center justify-center overflow-hidden border border-border bg-surface">
-												{peer.avatar_url ? (
-													<ExpoImage
-														source={{
-															uri: peer.avatar_url,
-														}}
-														style={{
-															width: "100%",
-															height: "100%",
-														}}
-														contentFit="cover"
-													/>
-												) : (
-													<Text className="font-bold text-3xs text-foreground">
-														{initials}
-													</Text>
-												)}
-											</View>
-											<ActiveDot
-												userId={peer.id}
-												targetShowActiveStatus={
-													peer.show_active_status !==
-													false
-												}
-												size="sm"
-												className="absolute -right-1 -bottom-1"
-											/>
-										</View>
-										<View className="min-w-0 flex-1">
-											<Text
-												numberOfLines={1}
-												className="font-bold text-xs text-foreground">
-												{label}
-											</Text>
-											<Text
-												numberOfLines={1}
-												className="font-mono text-3xs text-muted-foreground">
-												@{peer.username}
-											</Text>
-										</View>
-									</Pressable>
-								);
-							})}
-						</View>
-					)}
-				</View>
+				<OnlinePeersCard userId={userId} excludedSet={excludedSet} />
 
 				{/* 3. Latest Official Dispatches */}
 				{!isDispatchRoute ? (

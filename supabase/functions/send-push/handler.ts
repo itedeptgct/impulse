@@ -367,6 +367,20 @@ export function jsonResponse(body: unknown, status = 200): Response {
 	});
 }
 
+const textEncoder = new TextEncoder();
+
+function timingSafeEqualStrings(a: string, b: string): boolean {
+	if (!a || !b) return false;
+	const aBytes = textEncoder.encode(a);
+	const bBytes = textEncoder.encode(b);
+	const maxLen = Math.max(aBytes.length, bBytes.length);
+	let diff = aBytes.length ^ bBytes.length;
+	for (let i = 0; i < maxLen; i++) {
+		diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
+	}
+	return diff === 0;
+}
+
 function isExpoPushToken(token: unknown): token is string {
 	return (
 		typeof token === "string" &&
@@ -418,8 +432,12 @@ export async function handleSendPush(
 			: "";
 
 	const secretMatches =
-		(xWebhookSecret && xWebhookSecret === configuredSecret) ||
-		(bearerToken && bearerToken === configuredSecret);
+		(xWebhookSecret
+			? timingSafeEqualStrings(xWebhookSecret, configuredSecret)
+			: false) ||
+		(bearerToken
+			? timingSafeEqualStrings(bearerToken, configuredSecret)
+			: false);
 
 	if (!secretMatches) {
 		return jsonResponse({ error: "Unauthorized" }, 401);

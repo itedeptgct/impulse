@@ -334,14 +334,23 @@ export async function handleAdminUserActions(
 
 		const deletedIds: string[] = [];
 		const failed: Array<{ userId: string; error: string }> = [];
+		const DELETE_CONCURRENCY = 5;
 
-		for (const userId of eligibleIds) {
-			const { error: deleteError } =
-				await adminClient.auth.admin.deleteUser(userId);
-			if (deleteError) {
-				failed.push({ userId, error: deleteError.message });
-			} else {
-				deletedIds.push(userId);
+		for (let i = 0; i < eligibleIds.length; i += DELETE_CONCURRENCY) {
+			const batch = eligibleIds.slice(i, i + DELETE_CONCURRENCY);
+			const results = await Promise.all(
+				batch.map(async (userId) => {
+					const { error: deleteError } =
+						await adminClient.auth.admin.deleteUser(userId);
+					return { userId, deleteError };
+				}),
+			);
+			for (const { userId, deleteError } of results) {
+				if (deleteError) {
+					failed.push({ userId, error: deleteError.message });
+				} else {
+					deletedIds.push(userId);
+				}
 			}
 		}
 

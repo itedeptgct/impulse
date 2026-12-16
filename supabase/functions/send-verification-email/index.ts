@@ -294,24 +294,16 @@ export async function handleSendVerificationEmail(
 		new Set(foundVerifications.map((row) => row.user_id)),
 	);
 
-	const [profilesRes, privateProfilesRes, authUsersEntries] =
-		await Promise.all([
-			adminClient
-				.from("profiles")
-				.select("id, display_name, username")
-				.in("id", uniqueUserIds),
-			adminClient
-				.from("private_profiles")
-				.select("user_id, email, first_name")
-				.in("user_id", uniqueUserIds),
-			Promise.all(
-				uniqueUserIds.map(async (userId) => {
-					const res =
-						await adminClient.auth.admin.getUserById(userId);
-					return [userId, res.data?.user?.email ?? ""] as const;
-				}),
-			),
-		]);
+	const [profilesRes, privateProfilesRes] = await Promise.all([
+		adminClient
+			.from("profiles")
+			.select("id, display_name, username")
+			.in("id", uniqueUserIds),
+		adminClient
+			.from("private_profiles")
+			.select("user_id, email, first_name")
+			.in("user_id", uniqueUserIds),
+	]);
 
 	const profileById = new Map(
 		(
@@ -333,13 +325,26 @@ export async function handleSendVerificationEmail(
 		).map((p) => [
 			p.user_id,
 			{
-				email: p.email ?? "",
+				email: p.email?.trim() ?? "",
 				firstName: p.first_name?.trim() || "",
 			},
 		]),
 	);
 
-	const authEmailByUserId = new Map(authUsersEntries);
+	const missingEmailUserIds = uniqueUserIds.filter(
+		(userId) => !privateProfileByUserId.get(userId)?.email,
+	);
+	const authEmailByUserId = new Map<string, string>(
+		missingEmailUserIds.length > 0
+			? await Promise.all(
+					missingEmailUserIds.map(async (userId) => {
+						const res =
+							await adminClient.auth.admin.getUserById(userId);
+						return [userId, res.data?.user?.email ?? ""] as const;
+					}),
+				)
+			: [],
+	);
 
 	const isSingleRequest = verificationIds.length === 1;
 	let failedCount = 0;

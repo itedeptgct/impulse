@@ -719,14 +719,26 @@ export async function fetchProfileByUsername(
 	return null;
 }
 
+const PUBLIC_PROFILE_SEARCH_SELECT =
+	"id, username, display_name, avatar_url, role, account_type, guild, karma, show_active_status, last_seen_at, created_at, updated_at";
+
+function sanitizePostgrestSearch(query: string): string {
+	return query
+		.trim()
+		.toLowerCase()
+		.replace(/[,()"'{}*\\]/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
 export async function searchUsers(query: string): Promise<Profile[]> {
-	const trimmed = query.trim().toLowerCase();
+	const trimmed = sanitizePostgrestSearch(query);
 	if (!trimmed) return [];
 
 	try {
 		const { data, error } = await supabase
 			.from("profiles")
-			.select("*")
+			.select(PUBLIC_PROFILE_SEARCH_SELECT)
 			.or(
 				`username.ilike.%${trimmed}%,display_name.ilike.%${trimmed}%,guild.ilike.%${trimmed}%`,
 			)
@@ -763,7 +775,7 @@ export async function searchMentionUsers(
 	limit = 8,
 	guild?: GuildId | null,
 ): Promise<Profile[]> {
-	const trimmed = query.trim().toLowerCase();
+	const trimmed = sanitizePostgrestSearch(query);
 
 	if (trimmed) {
 		let users: Profile[] = [];
@@ -771,7 +783,7 @@ export async function searchMentionUsers(
 			try {
 				const { data, error } = await supabase
 					.from("profiles")
-					.select("*")
+					.select(PUBLIC_PROFILE_SEARCH_SELECT)
 					.eq("guild", guild)
 					.or(
 						`username.ilike.%${trimmed}%,display_name.ilike.%${trimmed}%`,
@@ -824,7 +836,7 @@ export async function searchMentionUsers(
 	}
 
 	try {
-		let q = supabase.from("profiles").select("*");
+		let q = supabase.from("profiles").select(PUBLIC_PROFILE_SEARCH_SELECT);
 		if (guild) {
 			q = q.eq("guild", guild);
 		}
