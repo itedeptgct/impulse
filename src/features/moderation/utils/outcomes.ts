@@ -4,6 +4,7 @@ import type {
 	ReportReason,
 	ReportTargetType,
 } from "../types";
+import { getRestrictionMetaByAction, isRestrictAction } from "./restrictions";
 
 const REASON_EXPLANATIONS: Record<ReportReason, string> = {
 	spam: "it was flagged as spam or unsolicited promotion.",
@@ -25,13 +26,28 @@ function getTargetLabel(targetType: ReportTargetType): string {
 export function buildReporterOutcomeNotification(params: {
 	targetType: ReportTargetType;
 	action: ModerationActionType;
+	alsoRemovedContent?: boolean;
 }): OutcomeNotificationPayload {
 	const targetLabel = getTargetLabel(params.targetType);
 	const data: Record<string, unknown> = {
 		kind: "moderation_reporter_outcome",
 		targetType: params.targetType,
 		action: params.action,
+		...(params.alsoRemovedContent ? { alsoRemovedContent: true } : {}),
 	};
+
+	if (isRestrictAction(params.action)) {
+		const meta = getRestrictionMetaByAction(params.action);
+		return {
+			title: params.alsoRemovedContent
+				? `Report Action: Removed & ${meta.compactLabel} Restriction`
+				: `Report Action: ${meta.compactLabel} Restriction`,
+			body: params.alsoRemovedContent
+				? `Moderators reviewed the reported ${targetLabel}, removed it, and restricted the author for ${meta.durationText}.`
+				: `Moderators reviewed the reported ${targetLabel} and restricted the author for ${meta.durationText}.`,
+			data,
+		};
+	}
 
 	switch (params.action) {
 		case "dismiss":
@@ -44,18 +60,6 @@ export function buildReporterOutcomeNotification(params: {
 			return {
 				title: "Report Action: Warning Issued",
 				body: `Moderators reviewed the reported ${targetLabel} and warned the author.`,
-				data,
-			};
-		case "restrict_24h":
-			return {
-				title: "Report Action: 24h Restriction",
-				body: `Moderators reviewed the reported ${targetLabel} and restricted the author for 24 hours.`,
-				data,
-			};
-		case "restrict_7d":
-			return {
-				title: "Report Action: 7d Restriction",
-				body: `Moderators reviewed the reported ${targetLabel} and restricted the author for 7 days.`,
 				data,
 			};
 		case "remove_content":
@@ -79,6 +83,7 @@ export function buildReportedUserOutcomeNotification(params: {
 	actionId: string;
 	postId?: string | null;
 	commentId?: string | null;
+	alsoRemovedContent?: boolean;
 }): OutcomeNotificationPayload {
 	const targetLabel = getTargetLabel(params.targetType);
 	const explanation =
@@ -93,6 +98,7 @@ export function buildReportedUserOutcomeNotification(params: {
 		reason: params.reason,
 		actionId: params.actionId,
 		canAppeal: params.action !== "dismiss",
+		...(params.alsoRemovedContent ? { alsoRemovedContent: true } : {}),
 	};
 
 	if (params.postId) {
@@ -100,6 +106,19 @@ export function buildReportedUserOutcomeNotification(params: {
 	}
 	if (params.commentId) {
 		data.commentId = params.commentId;
+	}
+
+	if (isRestrictAction(params.action)) {
+		const meta = getRestrictionMetaByAction(params.action);
+		return {
+			title: params.alsoRemovedContent
+				? `Content Removed & Restricted (${meta.compactLabel})`
+				: `Posting Restricted (${meta.compactLabel})`,
+			body: params.alsoRemovedContent
+				? `Your ${targetLabel} was removed and you received a ${meta.durationText} posting restriction: ${explanation}`
+				: `${meta.label} posting restriction due to your ${targetLabel}: ${explanation}`,
+			data,
+		};
 	}
 
 	switch (params.action) {
@@ -113,18 +132,6 @@ export function buildReportedUserOutcomeNotification(params: {
 			return {
 				title: "Community Warning",
 				body: `Warning on your ${targetLabel}: ${explanation}`,
-				data,
-			};
-		case "restrict_24h":
-			return {
-				title: "Posting Restricted (24h)",
-				body: `24-hour posting restriction due to your ${targetLabel}: ${explanation}`,
-				data,
-			};
-		case "restrict_7d":
-			return {
-				title: "Posting Restricted (7d)",
-				body: `7-day posting restriction due to your ${targetLabel}: ${explanation}`,
 				data,
 			};
 		case "remove_content":

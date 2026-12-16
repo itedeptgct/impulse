@@ -7,6 +7,7 @@ import {
 	ArrowUpRight,
 	CornerDownRight,
 	FileText,
+	Flag,
 	History,
 	MessageSquare,
 	RefreshCw,
@@ -34,6 +35,7 @@ import type {
 	ReportContextComment,
 	ReportContextData,
 	ReportContextPost,
+	ReportReason,
 } from "@/features/moderation/types";
 import { useThemeColors } from "@/theme";
 
@@ -68,13 +70,28 @@ const ACTION_META: Partial<
 		containerClass: "bg-neo-yellow",
 		textClass: "text-neo-ink",
 	},
-	restrict_24h: {
-		label: "RESTRICTED 24H",
+	restrict_1h: {
+		label: "RESTRICTED 1H",
 		containerClass: "bg-neo-magenta",
 		textClass: "text-white",
 	},
+	restrict_6h: {
+		label: "RESTRICTED 6H",
+		containerClass: "bg-neo-magenta",
+		textClass: "text-white",
+	},
+	restrict_24h: {
+		label: "RESTRICTED 1D",
+		containerClass: "bg-neo-magenta",
+		textClass: "text-white",
+	},
+	restrict_3d: {
+		label: "RESTRICTED 3D",
+		containerClass: "bg-destructive",
+		textClass: "text-destructive-solid-foreground",
+	},
 	restrict_7d: {
-		label: "RESTRICTED 7D",
+		label: "RESTRICTED 1W",
 		containerClass: "bg-destructive",
 		textClass: "text-destructive-solid-foreground",
 	},
@@ -125,6 +142,126 @@ function SectionHeading({
 				</Text>
 			</View>
 			{trailing}
+		</View>
+	);
+}
+
+const REPORTER_REASON_META: Record<
+	ReportReason,
+	{ label: string; containerClass: string; textClass: string }
+> = {
+	spam: {
+		label: "SPAM",
+		containerClass: "bg-neo-yellow",
+		textClass: "text-neo-ink",
+	},
+	harassment: {
+		label: "HARASSMENT",
+		containerClass: "bg-destructive",
+		textClass: "text-destructive-solid-foreground",
+	},
+	misinformation: {
+		label: "MISINFO",
+		containerClass: "bg-neo-magenta",
+		textClass: "text-white",
+	},
+	inappropriate: {
+		label: "INAPPROPRIATE",
+		containerClass: "bg-destructive",
+		textClass: "text-destructive-solid-foreground",
+	},
+	other: {
+		label: "OTHER",
+		containerClass: "bg-secondary",
+		textClass: "text-foreground",
+	},
+};
+
+function ReportersSection({
+	group,
+	onNavigate,
+}: {
+	group: GroupedModerationReport;
+	onNavigate: (href: string) => void;
+}) {
+	const colors = useThemeColors();
+	return (
+		<View className="bg-card shadow-neo">
+			<View className="overflow-hidden border-2 border-border bg-card">
+				<SectionHeading
+					icon={
+						<Flag
+							size={13}
+							color={colors.foreground}
+							strokeWidth={2.5}
+						/>
+					}
+					title={`REPORTERS (${group.reports.length})`}
+				/>
+				<View className="gap-2 p-3">
+					{group.reports.map((report) => {
+						const reasonMeta = REPORTER_REASON_META[report.reason];
+						const reporterUsername =
+							report.reporter?.username?.trim() || null;
+						const reporterDisplay =
+							report.reporter?.display_name?.trim() || null;
+						return (
+							<View
+								key={report.id}
+								className="border border-border bg-surface p-2.5">
+								<View className="flex-row items-center justify-between gap-2">
+									<View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
+										{reporterUsername ? (
+											<Pressable
+												onPress={() => {
+													triggerHaptic();
+													onNavigate(
+														`/u/${reporterUsername}`,
+													);
+												}}
+												accessibilityRole="button"
+												accessibilityLabel={`View reporter @${reporterUsername}`}
+												className="shrink cursor-pointer active:opacity-75">
+												<Text className="font-bold text-xs text-foreground underline">
+													@{reporterUsername}
+												</Text>
+											</Pressable>
+										) : (
+											<Text className="font-bold text-xs text-foreground">
+												@member
+											</Text>
+										)}
+										{reporterDisplay &&
+										reporterDisplay.toLowerCase() !==
+											reporterUsername?.toLowerCase() ? (
+											<Text
+												numberOfLines={1}
+												className="font-mono text-2xs text-muted-foreground">
+												({reporterDisplay})
+											</Text>
+										) : null}
+										<View
+											className={`border border-border px-1.5 py-0.5 ${reasonMeta.containerClass}`}>
+											<Text
+												className={`font-bold text-3xs tracking-wider uppercase ${reasonMeta.textClass}`}>
+												{reasonMeta.label}
+											</Text>
+										</View>
+									</View>
+									<Text className="shrink-0 font-mono text-2xs text-muted-foreground uppercase tabular-nums">
+										{formatRelativeTime(report.created_at)}
+									</Text>
+								</View>
+								{report.details?.trim() ? (
+									<Text className="mt-1.5 font-mono-italic text-xs text-foreground">
+										"{report.details.trim()}"
+									</Text>
+								) : null}
+							</View>
+						);
+					})}
+				</View>
+			</View>
 		</View>
 	);
 }
@@ -1027,6 +1164,11 @@ export function ReportContextSheet({
 					</View>
 				) : (
 					<View className="gap-4 pt-1">
+						<ReportersSection
+							group={group}
+							onNavigate={handleNavigate}
+						/>
+
 						<AuthorSection
 							author={context.author}
 							fallbackAuthor={group.target_author}

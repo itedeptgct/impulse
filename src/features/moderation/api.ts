@@ -25,14 +25,20 @@ import {
 	buildReporterOutcomeNotification,
 } from "./utils/outcomes";
 import { filterModerationReports, isUserRestricted } from "./utils/queue";
+import {
+	getLegacyFallbackRestrictAction,
+	getRestrictionMetaByAction,
+	isRestrictAction,
+} from "./utils/restrictions";
 
 export {
 	buildReportedUserOutcomeNotification,
 	buildReporterOutcomeNotification,
 };
 
-const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
+function isCheckConstraintViolation(error: unknown): boolean {
+	return (error as { code?: string } | null)?.code === "23514";
+}
 
 interface CallerModerationScope {
 	id: string;
@@ -706,27 +712,32 @@ export async function resolveReport(
 		new Set(affectedReports.map((r) => r.id)),
 	);
 
+	const isRestriction = isRestrictAction(action);
+	const restrictMeta = isRestriction
+		? getRestrictionMetaByAction(action)
+		: null;
+	const willRemoveContent =
+		action === "remove_content" ||
+		(isRestriction && Boolean(input.alsoRemoveContent));
+
 	// 1. Execute enforcement action
-	if (action === "remove_content") {
+	if (willRemoveContent) {
 		if (report.target_type === "post") {
 			await deletePost(report.target_id);
 		} else if (report.target_type === "comment") {
 			await deleteComment(report.target_id);
 		}
-	} else if (
-		action === "warn" ||
-		action === "restrict_24h" ||
-		action === "restrict_7d"
-	) {
+	}
+
+	if (action === "warn" || isRestriction) {
 		if (!targetUserId) {
 			throw new Error(
 				"Cannot warn or restrict user: target author could not be resolved.",
 			);
 		}
-		if (action === "restrict_24h" || action === "restrict_7d") {
-			const durationMs = action === "restrict_24h" ? DAY_MS : 7 * DAY_MS;
+		if (restrictMeta) {
 			const restrictedUntil = new Date(
-				Date.now() + durationMs,
+				Date.now() + restrictMeta.ms,
 			).toISOString();
 
 			const { error: restrictError } = await supabase
@@ -738,8 +749,19 @@ export async function resolveReport(
 		}
 	}
 
+	const actionMetadata: Record<string, unknown> = {
+		...(restrictMeta ? { restriction_duration: restrictMeta.value } : {}),
+		...(isRestriction && input.alsoRemoveContent
+			? { also_removed_content: true }
+			: {}),
+	};
+
+	const fallbackAction = restrictMeta
+		? getLegacyFallbackRestrictAction(restrictMeta.value)
+		: action;
+
 	// 2. Record moderation action audit row
-	const { data: actionRow, error: actionError } = await supabase
+	let { data: actionRow, error: actionError } = await supabase
 		.from("moderation_actions")
 		.insert({
 			actor_id: caller.id,
@@ -751,9 +773,36 @@ export async function resolveReport(
 			moderator_note: trimmedNote,
 			public_explanation: trimmedExplanation,
 			report_ids: affectedReportIds,
+			metadata: actionMetadata,
 		})
 		.select("id")
 		.single();
+
+	if (
+		actionError &&
+		restrictMeta &&
+		fallbackAction !== action &&
+		isCheckConstraintViolation(actionError)
+	) {
+		const retry = await supabase
+			.from("moderation_actions")
+			.insert({
+				actor_id: caller.id,
+				target_user_id: targetUserId,
+				target_type: report.target_type,
+				target_id: report.target_id,
+				guild: resolvedGuild,
+				action: fallbackAction,
+				moderator_note: trimmedNote,
+				public_explanation: trimmedExplanation,
+				report_ids: affectedReportIds,
+				metadata: actionMetadata,
+			})
+			.select("id")
+			.single();
+		actionRow = retry.data;
+		actionError = retry.error;
+	}
 
 	if (actionError) throw actionError;
 
@@ -763,32 +812,42 @@ export async function resolveReport(
 		action === "dismiss" ? "dismissed" : "resolved";
 
 	// 3. Update matching report rows
-	let updateQuery = supabase
-		.from("reports")
-		.update({
-			status: nextStatus,
-			resolution_action: action,
-			moderator_note: trimmedNote,
-			resolved_by: caller.id,
-			resolved_at: now,
-		})
-		.in("id", affectedReportIds);
+	const buildUpdateQuery = (resolutionAction: ModerationActionType) => {
+		let query = supabase
+			.from("reports")
+			.update({
+				status: nextStatus,
+				resolution_action: resolutionAction,
+				moderator_note: trimmedNote,
+				resolved_by: caller.id,
+				resolved_at: now,
+			})
+			.in("id", affectedReportIds);
 
-	if (caller.role === "house_mod" && caller.guild) {
-		updateQuery = updateQuery.eq("guild", caller.guild);
+		if (caller.role === "house_mod" && caller.guild) {
+			query = query.eq("guild", caller.guild);
+		}
+		return query;
+	};
+
+	let { error: updateError } = await buildUpdateQuery(action);
+	if (
+		updateError &&
+		restrictMeta &&
+		fallbackAction !== action &&
+		isCheckConstraintViolation(updateError)
+	) {
+		const retry = await buildUpdateQuery(fallbackAction);
+		updateError = retry.error;
 	}
-
-	const { error: updateError } = await updateQuery;
 
 	if (updateError) throw updateError;
 
 	// 4. Send sanitized notifications via SECURITY DEFINER RPC (best-effort)
 	const safePostId =
-		action === "remove_content" && report.target_type === "post"
-			? null
-			: postId;
+		willRemoveContent && report.target_type === "post" ? null : postId;
 	const safeCommentId =
-		action === "remove_content" && report.target_type === "comment"
+		willRemoveContent && report.target_type === "comment"
 			? null
 			: commentId;
 
@@ -798,6 +857,7 @@ export async function resolveReport(
 	const reporterPayload = buildReporterOutcomeNotification({
 		targetType: report.target_type,
 		action,
+		alsoRemovedContent: Boolean(isRestriction && input.alsoRemoveContent),
 	});
 
 	const notificationTasks: Promise<unknown>[] = uniqueReporterIds.map(
@@ -826,6 +886,9 @@ export async function resolveReport(
 			actionId,
 			postId: safePostId,
 			commentId: safeCommentId,
+			alsoRemovedContent: Boolean(
+				isRestriction && input.alsoRemoveContent,
+			),
 		});
 
 		notificationTasks.push(

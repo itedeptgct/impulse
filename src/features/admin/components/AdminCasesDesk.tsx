@@ -1,10 +1,15 @@
 import { useAuthStore } from "@auth/store";
+import { supabase } from "@lib/supabase";
+import { router } from "expo-router";
 import {
+	AlertTriangle,
+	ArrowUpRight,
 	Briefcase,
 	Clock,
 	FileText,
 	Flag,
 	MessageSquarePlus,
+	Plus,
 	Scale,
 	Search,
 	Shield,
@@ -30,6 +35,8 @@ import {
 	NeoInput,
 } from "@/components/ui";
 import { GuildBadge } from "@/features/guilds/components/GuildBadge";
+import { GUILD_LIST } from "@/features/guilds/constants";
+import type { GuildId } from "@/features/guilds/types";
 import { useStaffModerators } from "@/features/moderation/hooks/useModeration";
 import { formatRelativeTime } from "@/lib/date";
 import { toast } from "@/lib/toast";
@@ -43,6 +50,7 @@ import type {
 import {
 	useAddModerationCaseNote,
 	useBulkUpdateModerationCases,
+	useCreateModerationCase,
 	useModerationCaseDetail,
 	useModerationCases,
 	useUpdateModerationCase,
@@ -62,8 +70,9 @@ import { BulkActionPreviewSheet } from "./BulkActionPreviewSheet";
 import { UserSafetyTimelineModal } from "./UserSafetyTimelineModal";
 
 const STATUS_OPTIONS: readonly AdminFilterOption<
-	ModerationCaseStatus | "all"
+	ModerationCaseStatus | "active" | "all"
 >[] = [
+	{ key: "active", label: "Active" },
 	{ key: "open", label: "Open" },
 	{ key: "in_review", label: "In Review" },
 	{ key: "resolved", label: "Resolved" },
@@ -117,6 +126,24 @@ function formatCaseAge(createdAt: string): string {
 	return `${days}d old`;
 }
 
+function generateFallbackUuid(): string {
+	if (typeof globalThis.crypto?.randomUUID === "function") {
+		return globalThis.crypto.randomUUID();
+	}
+	return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+		const r = (Math.random() * 16) | 0;
+		const v = c === "x" ? r : (r & 0x3) | 0x8;
+		return v.toString(16);
+	});
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+	if (error instanceof Error && error.message.trim()) {
+		return error.message.trim();
+	}
+	return fallback;
+}
+
 type BulkCaseAction =
 	| { type: "claim" }
 	| { type: "status"; status: ModerationCaseStatus; label: string }
@@ -130,8 +157,8 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 	const isHouseMod = profile?.role === "house_mod";
 
 	const [statusFilter, setStatusFilter] = useState<
-		ModerationCaseStatus | "all"
-	>("open");
+		ModerationCaseStatus | "active" | "all"
+	>("active");
 	const [priorityFilter, setPriorityFilter] = useState<
 		ModerationCasePriority | "all"
 	>("all");
@@ -148,6 +175,14 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 		username?: string | null;
 	} | null>(null);
 
+	const [newCaseOpen, setNewCaseOpen] = useState(false);
+	const [newCaseTitle, setNewCaseTitle] = useState("");
+	const [newCasePriority, setNewCasePriority] =
+		useState<ModerationCasePriority>("medium");
+	const [newCaseSubjectUsername, setNewCaseSubjectUsername] = useState("");
+	const [newCaseGuild, setNewCaseGuild] = useState<GuildId | null>(null);
+	const [newCaseError, setNewCaseError] = useState<string | null>(null);
+
 	const [selectedCaseIds, setSelectedCaseIds] = useState<string[]>([]);
 	const [bulkPreviewAction, setBulkPreviewAction] =
 		useState<BulkCaseAction | null>(null);
@@ -155,6 +190,8 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 	const {
 		data: cases = [],
 		isLoading,
+		isError: isCasesError,
+		error: casesError,
 		refetch,
 	} = useModerationCases({
 		status: statusFilter,
@@ -164,10 +201,16 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 		search: debouncedSearch,
 	});
 
-	const { data: caseDetail, isLoading: isDetailLoading } =
-		useModerationCaseDetail(activeCaseId);
+	const {
+		data: caseDetail,
+		isLoading: isDetailLoading,
+		isError: isDetailError,
+		error: detailError,
+		refetch: refetchDetail,
+	} = useModerationCaseDetail(activeCaseId);
 	const { data: staffMembers = [] } = useStaffModerators();
 
+	const createCaseMutation = useCreateModerationCase();
 	const updateCaseMutation = useUpdateModerationCase();
 	const bulkUpdateMutation = useBulkUpdateModerationCases();
 	const addNoteMutation = useAddModerationCaseNote();
@@ -193,8 +236,106 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 				subjectUserId: item.subject_user_id,
 			});
 			toast.success("Case claimed.", "CASE ASSIGNED");
-		} catch {
-			toast.error("Failed to claim case.");
+		} catch (err) {
+			toast.error(getErrorMessage(err, "Failed to claim case."));
+		}
+	};
+
+	const handleUpdateCase = async (
+		params: {
+			caseId: string;
+			status?: ModerationCaseStatus;
+			priority?: ModerationCasePriority;
+			assignedTo?: string | null;
+			guild?: GuildId | null;
+			subjectUserId?: string | null;
+		},
+		successMessage: string,
+	) => {
+		try {
+			await updateCaseMutation.mutateAsync(params);
+			toast.success(successMessage, "CASE UPDATED");
+		} catch (err) {
+			toast.error(getErrorMessage(err, "Failed to update case."));
+		}
+	};
+
+	const handleNavigateTo = (href: string) => {
+		setActiveCaseId(null);
+		setNoteDraft("");
+		router.push(href as never);
+	};
+
+	const handleCreateManualCase = async () => {
+		if (createCaseMutation.isPending) return;
+		const trimmedTitle = newCaseTitle.trim();
+		if (!trimmedTitle) {
+			setNewCaseError("Case title is required.");
+			return;
+		}
+		setNewCaseError(null);
+
+		try {
+			let subjectUserId: string | null = null;
+			let resolvedGuild: GuildId | null = isHouseMod
+				? (profile?.guild ?? null)
+				: newCaseGuild;
+
+			const cleanUsername = newCaseSubjectUsername
+				.trim()
+				.replace(/^@/, "");
+			if (cleanUsername) {
+				const { data: subjectProfile, error: lookupError } =
+					await supabase
+						.from("profiles")
+						.select("id, guild")
+						.ilike("username", cleanUsername)
+						.maybeSingle();
+
+				if (lookupError) throw lookupError;
+				if (!subjectProfile) {
+					setNewCaseError(
+						`No user found matching @${cleanUsername}.`,
+					);
+					return;
+				}
+				const found = subjectProfile as {
+					id: string;
+					guild?: GuildId | null;
+				};
+				subjectUserId = found.id;
+				if (!resolvedGuild && found.guild) {
+					resolvedGuild = found.guild;
+				}
+			}
+
+			const created = await createCaseMutation.mutateAsync({
+				subjectUserId,
+				targetType: "user",
+				targetId: subjectUserId ?? generateFallbackUuid(),
+				guild: resolvedGuild,
+				title: trimmedTitle,
+				priority: newCasePriority,
+				assignedTo: currentUserId ?? null,
+			});
+
+			setNewCaseOpen(false);
+			setNewCaseTitle("");
+			setNewCasePriority("medium");
+			setNewCaseSubjectUsername("");
+			setNewCaseGuild(null);
+			setNewCaseError(null);
+			toast.success(
+				created.alreadyExisted
+					? "Opened existing active case for this target."
+					: "Moderation case created.",
+				created.alreadyExisted ? "CASE LINKED" : "CASE CREATED",
+			);
+			setActiveCaseId(created.id);
+		} catch (err) {
+			setNewCaseError(
+				getErrorMessage(err, "Failed to create moderation case."),
+			);
 		}
 	};
 
@@ -261,8 +402,8 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 				</View>
 			) : null}
 
-			<View className="flex-row items-center gap-2">
-				<View className="flex-1">
+			<View className="flex-row flex-wrap items-center gap-2">
+				<View className="min-w-45 flex-1">
 					<NeoInput
 						value={search}
 						onChangeText={setSearch}
@@ -297,6 +438,22 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 					variant="outline"
 					onPress={() => void refetch()}>
 					REFRESH
+				</NeoButton>
+				<NeoButton
+					size="sm"
+					variant="primary"
+					startContent={
+						<Plus
+							size={13}
+							color={colors.primaryForeground}
+							strokeWidth={2.6}
+						/>
+					}
+					onPress={() => {
+						setNewCaseError(null);
+						setNewCaseOpen(true);
+					}}>
+					NEW CASE
 				</NeoButton>
 			</View>
 
@@ -391,6 +548,31 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 						LOADING UNIFIED CASES...
 					</Text>
 				</View>
+			) : isCasesError ? (
+				<NeoCard
+					variant="default"
+					className="items-center justify-center gap-3 p-8 shadow-neo">
+					<AlertTriangle
+						size={28}
+						color={colors.destructive}
+						strokeWidth={2.4}
+					/>
+					<Text className="font-display text-base text-foreground uppercase">
+						FAILED TO LOAD CASES
+					</Text>
+					<Text className="max-w-sm text-center font-mono text-xs text-muted-foreground">
+						{getErrorMessage(
+							casesError,
+							"Could not fetch moderation cases.",
+						)}
+					</Text>
+					<NeoButton
+						size="sm"
+						variant="outline"
+						onPress={() => void refetch()}>
+						RETRY
+					</NeoButton>
+				</NeoCard>
 			) : cases.length === 0 ? (
 				<NeoCard
 					variant="default"
@@ -574,12 +756,35 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 					"MODERATION CASE // DOSSIER"
 				}>
 				<MobileSheet.Body contentContainerStyle={{ paddingBottom: 28 }}>
-					{isDetailLoading || !caseDetail ? (
+					{isDetailLoading ? (
 						<View className="items-center py-12">
 							<ActivityIndicator
 								size="small"
 								color={colors.foreground}
 							/>
+						</View>
+					) : isDetailError || !caseDetail ? (
+						<View className="items-center gap-3 border-2 border-border bg-card p-6 shadow-neo">
+							<AlertTriangle
+								size={24}
+								color={colors.destructive}
+								strokeWidth={2.4}
+							/>
+							<Text className="font-bold text-sm text-foreground uppercase">
+								FAILED TO LOAD CASE DOSSIER
+							</Text>
+							<Text className="text-center font-mono text-xs text-muted-foreground">
+								{getErrorMessage(
+									detailError,
+									"Unable to load case details right now.",
+								)}
+							</Text>
+							<NeoButton
+								size="sm"
+								variant="outline"
+								onPress={() => void refetchDetail()}>
+								RETRY
+							</NeoButton>
 						</View>
 					) : (
 						<View className="gap-4">
@@ -627,39 +832,111 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 									</Text>
 								</View>
 
-								{caseDetail.moderationCase.subject_user_id ? (
-									<View className="flex-row items-center justify-between gap-2 border-t border-border/30 pt-2.5">
-										<Text className="font-mono text-xs text-foreground">
-											Subject: @
-											{caseDetail.moderationCase
-												.subject_user?.username ||
-												caseDetail.moderationCase
-													.subject_user_id}
-										</Text>
-										<NeoButton
-											size="sm"
-											variant="outline"
-											startContent={
-												<ShieldAlert
-													size={12}
-													color={colors.foreground}
-													strokeWidth={2.4}
-												/>
-											}
-											onPress={() =>
-												setTimelineUser({
-													id: caseDetail
-														.moderationCase
-														.subject_user_id!,
-													username:
+								{caseDetail.moderationCase.subject_user_id ||
+								caseDetail.targetPostId ? (
+									<View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border/30 pt-2.5">
+										{caseDetail.moderationCase
+											.subject_user_id ? (
+											caseDetail.moderationCase
+												.subject_user?.username ? (
+												<Pressable
+													onPress={() =>
+														handleNavigateTo(
+															`/u/${caseDetail.moderationCase.subject_user?.username}`,
+														)
+													}
+													accessibilityRole="button"
+													accessibilityLabel={`View subject @${caseDetail.moderationCase.subject_user.username}`}
+													className="cursor-pointer active:opacity-75">
+													<Text className="font-mono text-xs text-foreground">
+														Subject:{" "}
+														<Text className="font-bold underline">
+															@
+															{
+																caseDetail
+																	.moderationCase
+																	.subject_user
+																	.username
+															}
+														</Text>
+													</Text>
+												</Pressable>
+											) : (
+												<Text className="font-mono text-xs text-foreground">
+													Subject:{" "}
+													{
 														caseDetail
 															.moderationCase
-															.subject_user
-															?.username,
-												})
-											}>
-											SAFETY TIMELINE
-										</NeoButton>
+															.subject_user_id
+													}
+												</Text>
+											)
+										) : (
+											<View />
+										)}
+
+										<View className="flex-row flex-wrap items-center gap-1.5">
+											{caseDetail.targetPostId ? (
+												<NeoButton
+													size="sm"
+													variant="outline"
+													endContent={
+														<ArrowUpRight
+															size={12}
+															color={
+																colors.foreground
+															}
+															strokeWidth={2.5}
+														/>
+													}
+													onPress={() => {
+														const href =
+															caseDetail
+																.moderationCase
+																.target_type ===
+															"comment"
+																? `/post/${caseDetail.targetPostId}?commentId=${encodeURIComponent(caseDetail.moderationCase.target_id)}`
+																: `/post/${caseDetail.targetPostId}`;
+														handleNavigateTo(href);
+													}}>
+													{caseDetail.moderationCase
+														.target_type ===
+													"comment"
+														? "VIEW THREAD"
+														: "VIEW POST"}
+												</NeoButton>
+											) : null}
+
+											{caseDetail.moderationCase
+												.subject_user_id ? (
+												<NeoButton
+													size="sm"
+													variant="outline"
+													startContent={
+														<ShieldAlert
+															size={12}
+															color={
+																colors.foreground
+															}
+															strokeWidth={2.4}
+														/>
+													}
+													onPress={() =>
+														setTimelineUser({
+															id: caseDetail
+																.moderationCase
+																.subject_user_id!,
+															username:
+																caseDetail
+																	.moderationCase
+																	.subject_user
+																	?.username,
+														})
+													}>
+													SAFETY TIMELINE
+												</NeoButton>
+											) : null}
+										</View>
 									</View>
 								) : null}
 
@@ -683,7 +960,7 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 													updateCaseMutation.isPending
 												}
 												onPress={() =>
-													void updateCaseMutation.mutateAsync(
+													void handleUpdateCase(
 														{
 															caseId: caseDetail
 																.moderationCase
@@ -697,6 +974,7 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 																	.moderationCase
 																	.subject_user_id,
 														},
+														`Status set to ${st.replace(/_/g, " ")}.`,
 													)
 												}
 												className={`border border-border px-2.5 py-1.5 ${
@@ -740,7 +1018,7 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 													updateCaseMutation.isPending
 												}
 												onPress={() =>
-													void updateCaseMutation.mutateAsync(
+													void handleUpdateCase(
 														{
 															caseId: caseDetail
 																.moderationCase
@@ -754,6 +1032,7 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 																	.moderationCase
 																	.subject_user_id,
 														},
+														`Priority set to ${pr}.`,
 													)
 												}
 												className={`border border-border px-2.5 py-1.5 ${
@@ -784,8 +1063,11 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 									</Text>
 									<View className="flex-row flex-wrap gap-1.5">
 										<Pressable
+											disabled={
+												updateCaseMutation.isPending
+											}
 											onPress={() =>
-												void updateCaseMutation.mutateAsync(
+												void handleUpdateCase(
 													{
 														caseId: caseDetail
 															.moderationCase.id,
@@ -794,6 +1076,7 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 															.moderationCase
 															.guild,
 													},
+													"Case unassigned.",
 												)
 											}
 											className={`border border-border px-2.5 py-1.5 ${
@@ -819,8 +1102,11 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 											return (
 												<Pressable
 													key={staff.id}
+													disabled={
+														updateCaseMutation.isPending
+													}
 													onPress={() =>
-														void updateCaseMutation.mutateAsync(
+														void handleUpdateCase(
 															{
 																caseId: caseDetail
 																	.moderationCase
@@ -831,6 +1117,7 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 																	.moderationCase
 																	.guild,
 															},
+															`Assigned case to @${staff.username || "staff"}.`,
 														)
 													}
 													className={`flex-row items-center gap-1 border border-border px-2.5 py-1.5 ${
@@ -957,11 +1244,37 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 											<View
 												key={rep.id}
 												className="border border-border/40 bg-surface p-2.5">
-												<View className="flex-row items-center justify-between gap-2">
-													<Text className="font-bold text-2xs text-foreground uppercase">
-														{rep.reason} ·{" "}
-														{rep.target_type}
-													</Text>
+												<View className="flex-row flex-wrap items-center justify-between gap-2">
+													<View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
+														<Text className="font-bold text-2xs text-foreground uppercase">
+															{rep.reason} ·{" "}
+															{rep.target_type}
+														</Text>
+														{rep.reporter
+															?.username ? (
+															<Pressable
+																onPress={() =>
+																	handleNavigateTo(
+																		`/u/${rep.reporter?.username}`,
+																	)
+																}
+																accessibilityRole="button"
+																accessibilityLabel={`View reporter @${rep.reporter.username}`}
+																className="cursor-pointer active:opacity-75">
+																<Text className="font-mono text-2xs text-muted-foreground">
+																	by{" "}
+																	<Text className="font-bold text-foreground underline">
+																		@
+																		{
+																			rep
+																				.reporter
+																				.username
+																		}
+																	</Text>
+																</Text>
+															</Pressable>
+														) : null}
+													</View>
 													<NeoBadge
 														size="sm"
 														variant="outline">
@@ -1000,14 +1313,30 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 									<View className="gap-2">
 										{caseDetail.subjectRecentPosts.map(
 											(p) => (
-												<View
+												<Pressable
 													key={p.id}
-													className="border border-border/40 bg-surface p-2.5">
-													<Text
-														numberOfLines={1}
-														className="font-bold text-xs text-foreground">
-														{p.title}
-													</Text>
+													onPress={() =>
+														handleNavigateTo(
+															`/post/${p.id}`,
+														)
+													}
+													accessibilityRole="button"
+													accessibilityLabel={`Open post ${p.title}`}
+													className="cursor-pointer border border-border/40 bg-surface p-2.5 active:bg-secondary">
+													<View className="flex-row items-center justify-between gap-2">
+														<Text
+															numberOfLines={1}
+															className="flex-1 font-bold text-xs text-foreground">
+															{p.title}
+														</Text>
+														<ArrowUpRight
+															size={12}
+															color={
+																colors.mutedForeground
+															}
+															strokeWidth={2.4}
+														/>
+													</View>
 													{p.content ? (
 														<Text
 															numberOfLines={2}
@@ -1015,7 +1344,7 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 															{p.content}
 														</Text>
 													) : null}
-												</View>
+												</Pressable>
 											),
 										)}
 									</View>
@@ -1119,6 +1448,186 @@ export const AdminCasesDesk = memo(function AdminCasesDesk() {
 				userId={timelineUser?.id ?? null}
 				username={timelineUser?.username}
 			/>
+
+			<MobileSheet
+				open={newCaseOpen}
+				onOpenChange={(next) => {
+					if (!next && !createCaseMutation.isPending) {
+						setNewCaseOpen(false);
+					}
+				}}
+				size="full"
+				title="OPEN MODERATION CASE"
+				subtitle="Create an investigation dossier">
+				<MobileSheet.Body
+					keyboardShouldPersistTaps="handled"
+					contentContainerStyle={{ paddingBottom: 16 }}>
+					<View className="gap-4 pt-1">
+						<View className="gap-1.5">
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								CASE TITLE (REQUIRED)
+							</Text>
+							<NeoInput
+								value={newCaseTitle}
+								onChangeText={(text) => {
+									setNewCaseTitle(text);
+									if (newCaseError) setNewCaseError(null);
+								}}
+								placeholder="e.g. Repeat spam escalation for @handle"
+								maxLength={180}
+								editable={!createCaseMutation.isPending}
+							/>
+						</View>
+
+						<View className="gap-1.5">
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								PRIORITY
+							</Text>
+							<View className="flex-row flex-wrap gap-1.5">
+								{(
+									["low", "medium", "high", "urgent"] as const
+								).map((pr) => {
+									const isSelected = newCasePriority === pr;
+									return (
+										<Pressable
+											key={pr}
+											disabled={
+												createCaseMutation.isPending
+											}
+											onPress={() =>
+												setNewCasePriority(pr)
+											}
+											className={`border-2 px-3 py-1.5 ${
+												isSelected
+													? pr === "urgent"
+														? "border-destructive bg-destructive"
+														: "border-border bg-neo-yellow"
+													: "border-border bg-card"
+											}`}>
+											<Text
+												className={`font-bold text-xs uppercase ${
+													isSelected
+														? pr === "urgent"
+															? "text-destructive-solid-foreground"
+															: "text-neo-ink"
+														: "text-foreground"
+												}`}>
+												{pr}
+											</Text>
+										</Pressable>
+									);
+								})}
+							</View>
+						</View>
+
+						<View className="gap-1.5">
+							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								SUBJECT USERNAME (OPTIONAL)
+							</Text>
+							<NeoInput
+								value={newCaseSubjectUsername}
+								onChangeText={(text) => {
+									setNewCaseSubjectUsername(text);
+									if (newCaseError) setNewCaseError(null);
+								}}
+								placeholder="@username"
+								autoCapitalize="none"
+								autoCorrect={false}
+								editable={!createCaseMutation.isPending}
+							/>
+						</View>
+
+						{!isHouseMod ? (
+							<View className="gap-1.5">
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									HOUSE SCOPE
+								</Text>
+								<View className="flex-row flex-wrap gap-1.5">
+									<Pressable
+										disabled={createCaseMutation.isPending}
+										onPress={() => setNewCaseGuild(null)}
+										className={`border-2 px-3 py-1.5 ${
+											newCaseGuild === null
+												? "border-border bg-primary"
+												: "border-border bg-card"
+										}`}>
+										<Text
+											className={`font-bold text-xs uppercase ${
+												newCaseGuild === null
+													? "text-primary-foreground"
+													: "text-foreground"
+											}`}>
+											GLOBAL
+										</Text>
+									</Pressable>
+									{GUILD_LIST.map((g) => {
+										const isSelected =
+											newCaseGuild === g.id;
+										return (
+											<Pressable
+												key={g.id}
+												disabled={
+													createCaseMutation.isPending
+												}
+												onPress={() =>
+													setNewCaseGuild(g.id)
+												}
+												className={`border-2 px-3 py-1.5 ${
+													isSelected
+														? "border-border bg-primary"
+														: "border-border bg-card"
+												}`}>
+												<Text
+													className={`font-bold text-xs uppercase ${
+														isSelected
+															? "text-primary-foreground"
+															: "text-foreground"
+													}`}>
+													{g.name}
+												</Text>
+											</Pressable>
+										);
+									})}
+								</View>
+							</View>
+						) : null}
+
+						{newCaseError ? (
+							<View className="flex-row items-center gap-2 border-2 border-destructive bg-destructive/10 p-2.5">
+								<AlertTriangle
+									size={15}
+									color={colors.destructive}
+									strokeWidth={2.5}
+								/>
+								<Text className="flex-1 font-mono text-xs text-destructive">
+									{newCaseError}
+								</Text>
+							</View>
+						) : null}
+					</View>
+				</MobileSheet.Body>
+				<MobileSheet.Footer className="pt-3 pb-2">
+					<View className="flex-row gap-2">
+						<NeoButton
+							variant="outline"
+							disabled={createCaseMutation.isPending}
+							onPress={() => setNewCaseOpen(false)}>
+							CANCEL
+						</NeoButton>
+						<NeoButton
+							variant="primary"
+							className="flex-1"
+							loading={createCaseMutation.isPending}
+							disabled={
+								createCaseMutation.isPending ||
+								!newCaseTitle.trim()
+							}
+							onPress={() => void handleCreateManualCase()}>
+							OPEN CASE
+						</NeoButton>
+					</View>
+				</MobileSheet.Footer>
+			</MobileSheet>
 		</View>
 	);
 });

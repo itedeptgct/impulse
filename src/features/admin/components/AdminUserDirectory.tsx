@@ -34,6 +34,11 @@ import {
 } from "@/components/ui";
 import { GUILD_LIST } from "@/features/guilds/constants";
 import type { GuildId } from "@/features/guilds/types";
+import {
+	getRestrictionMeta,
+	RESTRICTION_DURATIONS,
+	type RestrictionDuration,
+} from "@/features/moderation/utils/restrictions";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 import { useThemeColors } from "@/theme";
@@ -119,23 +124,6 @@ const USER_SORT_OPTIONS: readonly AdminFilterOption<AdminUserSortBy>[] = [
 	{ key: "oldest", label: "Oldest" },
 	{ key: "karma", label: "Most Karma" },
 	{ key: "name", label: "A–Z" },
-];
-
-const RESTRICTION_DURATIONS: readonly {
-	value: "24h" | "7d";
-	label: string;
-	desc: string;
-}[] = [
-	{
-		value: "24h",
-		label: "24 Hours",
-		desc: "Short cooldown for minor infractions",
-	},
-	{
-		value: "7d",
-		label: "7 Days",
-		desc: "Extended suspension for repeated violations",
-	},
 ];
 
 const ROLE_OPTIONS: { role: UserRole; label: string; desc: string }[] = [
@@ -278,9 +266,8 @@ export const AdminUserDirectory = memo(function AdminUserDirectory({
 	const [restrictTarget, setRestrictTarget] = useState<AdminUserItem | null>(
 		null,
 	);
-	const [restrictDuration, setRestrictDuration] = useState<"24h" | "7d">(
-		"24h",
-	);
+	const [restrictDuration, setRestrictDuration] =
+		useState<RestrictionDuration>("24h");
 	const [restrictReason, setRestrictReason] = useState("");
 	const [restrictError, setRestrictError] = useState<string | null>(null);
 
@@ -375,10 +362,9 @@ export const AdminUserDirectory = memo(function AdminUserDirectory({
 				guild: restrictTarget.guild ?? null,
 			});
 			setNowMs(Date.now());
+			const durationMeta = getRestrictionMeta(restrictDuration);
 			toast.success(
-				`Restricted @${restrictTarget.username || "member"} for ${
-					restrictDuration === "24h" ? "24 hours" : "7 days"
-				}.`,
+				`Restricted @${restrictTarget.username || "member"} for ${durationMeta.durationText}.`,
 			);
 			setRestrictTarget(null);
 			setRestrictReason("");
@@ -1440,7 +1426,7 @@ export const AdminUserDirectory = memo(function AdminUserDirectory({
 							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
 								RESTRICTION DURATION
 							</Text>
-							<View className="flex-row gap-2">
+							<View className="flex-row flex-wrap gap-2">
 								{RESTRICTION_DURATIONS.map((opt) => {
 									const isSelected =
 										restrictDuration === opt.value;
@@ -1455,7 +1441,7 @@ export const AdminUserDirectory = memo(function AdminUserDirectory({
 											onPress={() =>
 												setRestrictDuration(opt.value)
 											}
-											className={`flex-1 border-2 p-3 ${
+											className={`min-w-[46%] flex-1 border-2 p-2.5 ${
 												isSelected
 													? "border-destructive bg-destructive/10 shadow-neo-xs"
 													: "border-border bg-card"
@@ -1544,9 +1530,7 @@ export const AdminUserDirectory = memo(function AdminUserDirectory({
 								/>
 							}
 							onPress={() => void handleConfirmRestrict()}>
-							{restrictDuration === "24h"
-								? "RESTRICT 24 HOURS"
-								: "RESTRICT 7 DAYS"}
+							{`RESTRICT ${getRestrictionMeta(restrictDuration).label.toUpperCase()}`}
 						</NeoButton>
 					</View>
 				</MobileSheet.Footer>

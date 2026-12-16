@@ -120,13 +120,28 @@ const ACTION_META: Record<
 		containerClass: "bg-neo-yellow",
 		textClass: "text-neo-ink",
 	},
-	restrict_24h: {
-		label: "RESTRICTED 24H",
+	restrict_1h: {
+		label: "RESTRICTED 1H",
 		containerClass: "bg-neo-magenta",
 		textClass: "text-white",
 	},
+	restrict_6h: {
+		label: "RESTRICTED 6H",
+		containerClass: "bg-neo-magenta",
+		textClass: "text-white",
+	},
+	restrict_24h: {
+		label: "RESTRICTED 1D",
+		containerClass: "bg-neo-magenta",
+		textClass: "text-white",
+	},
+	restrict_3d: {
+		label: "RESTRICTED 3D",
+		containerClass: "bg-destructive",
+		textClass: "text-destructive-solid-foreground",
+	},
 	restrict_7d: {
-		label: "RESTRICTED 7D",
+		label: "RESTRICTED 1W",
 		containerClass: "bg-destructive",
 		textClass: "text-destructive-solid-foreground",
 	},
@@ -210,6 +225,9 @@ export function GroupedReportCard({
 
 	if (compact) {
 		const primaryReasonMeta = REASON_META[uniqueReasons[0] ?? "other"];
+		const compactReporterUsername =
+			primaryReport?.reporter?.username?.trim() || null;
+		const extraReportersCount = Math.max(0, group.count - 1);
 		return (
 			<View
 				className={`gap-2 px-4 py-3 ${
@@ -280,11 +298,36 @@ export function GroupedReportCard({
 							<GuildBadge guildId={group.guild} size="sm" />
 						) : null}
 
-						<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
-							{group.count}{" "}
-							{group.count === 1 ? "report" : "reports"} · @
-							{authorUsername}
-						</Text>
+						<View className="flex-row flex-wrap items-center gap-1">
+							<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
+								{group.count}{" "}
+								{group.count === 1 ? "report" : "reports"} · @
+								{authorUsername}
+							</Text>
+							{compactReporterUsername ? (
+								<Pressable
+									onPress={() => {
+										triggerHaptic();
+										router.push(
+											`/u/${compactReporterUsername}` as any,
+										);
+									}}
+									hitSlop={4}
+									accessibilityRole="button"
+									accessibilityLabel={`View reporter @${compactReporterUsername}`}
+									className="cursor-pointer active:opacity-75">
+									<Text className="font-mono text-2xs text-muted-foreground">
+										· by{" "}
+										<Text className="font-bold text-foreground underline">
+											@{compactReporterUsername}
+										</Text>
+										{extraReportersCount > 0
+											? ` +${extraReportersCount}`
+											: ""}
+									</Text>
+								</Pressable>
+							) : null}
+						</View>
 					</View>
 
 					<Text className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
@@ -636,14 +679,36 @@ export function GroupedReportCard({
 										/>
 										<Text
 											numberOfLines={1}
-											className="min-w-0 flex-1 font-mono text-2xs text-muted-foreground">
+											className="font-mono text-2xs text-muted-foreground">
 											Reported by{" "}
-											<Text className="font-bold text-foreground">
-												@
-												{primaryReport.reporter
-													?.username || "member"}
-											</Text>
 										</Text>
+										{primaryReport.reporter?.username ? (
+											<Pressable
+												onPress={() => {
+													triggerHaptic();
+													router.push(
+														`/u/${primaryReport.reporter?.username}` as any,
+													);
+												}}
+												hitSlop={4}
+												accessibilityRole="button"
+												accessibilityLabel={`View reporter @${primaryReport.reporter.username}`}
+												className="min-w-0 shrink cursor-pointer active:opacity-75">
+												<Text
+													numberOfLines={1}
+													className="font-bold font-mono text-2xs text-foreground underline">
+													@
+													{
+														primaryReport.reporter
+															.username
+													}
+												</Text>
+											</Pressable>
+										) : (
+											<Text className="font-bold font-mono text-2xs text-foreground">
+												@member
+											</Text>
+										)}
 									</View>
 									<Text className="shrink-0 font-mono text-2xs text-muted-foreground uppercase tabular-nums">
 										{formatRelativeTime(
@@ -722,16 +787,41 @@ export function GroupedReportCard({
 																	2.2
 																}
 															/>
-															<Text
-																numberOfLines={
-																	1
-																}
-																className="shrink font-bold text-2xs text-foreground">
-																@
-																{report.reporter
-																	?.username ||
-																	"member"}
-															</Text>
+															{report.reporter
+																?.username ? (
+																<Pressable
+																	onPress={() => {
+																		triggerHaptic();
+																		router.push(
+																			`/u/${report.reporter?.username}` as any,
+																		);
+																	}}
+																	hitSlop={4}
+																	accessibilityRole="button"
+																	accessibilityLabel={`View reporter @${report.reporter.username}`}
+																	className="shrink cursor-pointer active:opacity-75">
+																	<Text
+																		numberOfLines={
+																			1
+																		}
+																		className="font-bold text-2xs text-foreground underline">
+																		@
+																		{
+																			report
+																				.reporter
+																				.username
+																		}
+																	</Text>
+																</Pressable>
+															) : (
+																<Text
+																	numberOfLines={
+																		1
+																	}
+																	className="shrink font-bold text-2xs text-foreground">
+																	@member
+																</Text>
+															)}
 															<View
 																className={`border border-border px-1.5 py-0.5 ${reasonMeta.containerClass}`}>
 																<Text

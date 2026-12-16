@@ -6,8 +6,10 @@ import {
 	ChevronRight,
 	Download,
 	X,
+	ZoomIn,
+	ZoomOut,
 } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import {
 	ActivityIndicator,
@@ -18,6 +20,7 @@ import {
 	Text,
 	View,
 } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { downloadMedia } from "@/features/posts/utils/downloadMedia";
@@ -28,6 +31,14 @@ import {
 } from "@/features/posts/utils/media-variants";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
+
+import {
+	MAX_MEDIA_ZOOM,
+	MIN_MEDIA_ZOOM,
+	ZoomableMediaSlide,
+} from "./ZoomableMediaSlide";
+
+const ZOOM_STEP = 0.5;
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -53,6 +64,8 @@ export function PostMediaLightboxModal({
 	const { isWideViewport } = useResponsiveLayout();
 	const [activeIndex, setActiveIndex] = useState(initialIndex);
 	const [viewportWidth, setViewportWidth] = useState(0);
+	const [viewportHeight, setViewportHeight] = useState(0);
+	const [zoomLevel, setZoomLevel] = useState(MIN_MEDIA_ZOOM);
 	const [isDownloading, setIsDownloading] = useState(false);
 	const [downloadSuccess, setDownloadSuccess] = useState(false);
 	const [thumbFallback, setThumbFallback] = useState<Record<string, true>>(
@@ -98,6 +111,7 @@ export function PostMediaLightboxModal({
 		);
 		queueMicrotask(() => {
 			setActiveIndex(clamped);
+			setZoomLevel(MIN_MEDIA_ZOOM);
 		});
 		if (viewportWidth > 0) {
 			queueMicrotask(() => {
@@ -113,6 +127,41 @@ export function PostMediaLightboxModal({
 		0,
 		Math.min(activeIndex, Math.max(0, safeMediaUrls.length - 1)),
 	);
+	const isZoomed = zoomLevel > 1.01;
+
+	const clampZoom = useCallback((next: number) => {
+		const clamped = Math.min(
+			Math.max(next, MIN_MEDIA_ZOOM),
+			MAX_MEDIA_ZOOM,
+		);
+		return Number(clamped.toFixed(2));
+	}, []);
+
+	const handleZoomIn = useCallback(() => {
+		setZoomLevel((prev) => clampZoom(prev + ZOOM_STEP));
+	}, [clampZoom]);
+
+	const handleZoomOut = useCallback(() => {
+		setZoomLevel((prev) => clampZoom(prev - ZOOM_STEP));
+	}, [clampZoom]);
+
+	const handleResetZoom = useCallback(() => {
+		setZoomLevel(MIN_MEDIA_ZOOM);
+	}, []);
+
+	useEffect(() => {
+		if (!visible) {
+			queueMicrotask(() => {
+				setZoomLevel(MIN_MEDIA_ZOOM);
+			});
+		}
+	}, [visible]);
+
+	useEffect(() => {
+		queueMicrotask(() => {
+			setZoomLevel(MIN_MEDIA_ZOOM);
+		});
+	}, [safeIndex]);
 
 	useEffect(() => {
 		if (
@@ -125,9 +174,19 @@ export function PostMediaLightboxModal({
 		const handleKeyDown = (event: KeyboardEvent) => {
 			if (event.key === "Escape") {
 				onClose();
+			} else if (event.key === "+" || event.key === "=") {
+				event.preventDefault();
+				handleZoomIn();
+			} else if (event.key === "-" || event.key === "_") {
+				event.preventDefault();
+				handleZoomOut();
+			} else if (event.key === "0") {
+				event.preventDefault();
+				handleResetZoom();
 			} else if (event.key === "ArrowLeft" && hasMultiple) {
 				const prev = Math.max(0, safeIndex - 1);
 				setActiveIndex(prev);
+				setZoomLevel(MIN_MEDIA_ZOOM);
 				if (viewportWidth > 0) {
 					scrollRef.current?.scrollTo({
 						x: prev * viewportWidth,
@@ -137,6 +196,7 @@ export function PostMediaLightboxModal({
 			} else if (event.key === "ArrowRight" && hasMultiple) {
 				const next = Math.min(safeMediaUrls.length - 1, safeIndex + 1);
 				setActiveIndex(next);
+				setZoomLevel(MIN_MEDIA_ZOOM);
 				if (viewportWidth > 0) {
 					scrollRef.current?.scrollTo({
 						x: next * viewportWidth,
@@ -145,9 +205,17 @@ export function PostMediaLightboxModal({
 				}
 			}
 		};
+		const handleWheel = (event: WheelEvent) => {
+			if (Math.abs(event.deltaY) < 1) return;
+			event.preventDefault();
+			const delta = event.deltaY < 0 ? 0.25 : -0.25;
+			setZoomLevel((prev) => clampZoom(prev + delta));
+		};
 		window.addEventListener("keydown", handleKeyDown);
+		window.addEventListener("wheel", handleWheel, { passive: false });
 		return () => {
 			window.removeEventListener("keydown", handleKeyDown);
+			window.removeEventListener("wheel", handleWheel);
 		};
 	}, [
 		visible,
@@ -156,6 +224,10 @@ export function PostMediaLightboxModal({
 		safeMediaUrls.length,
 		viewportWidth,
 		onClose,
+		handleZoomIn,
+		handleZoomOut,
+		handleResetZoom,
+		clampZoom,
 	]);
 
 	if (!visible || safeMediaUrls.length === 0) return null;
@@ -204,6 +276,63 @@ export function PostMediaLightboxModal({
 					</View>
 
 					<View className="flex-row items-center gap-2">
+						<View className="flex-row items-center border border-white/30 bg-white/10">
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Zoom out"
+								hitSlop={6}
+								disabled={zoomLevel <= MIN_MEDIA_ZOOM}
+								onPress={() => {
+									triggerHaptic();
+									handleZoomOut();
+								}}
+								className={`size-9 cursor-pointer items-center justify-center ${
+									zoomLevel <= MIN_MEDIA_ZOOM
+										? "opacity-40"
+										: "hover:bg-white/20 active:bg-white/20"
+								}`}>
+								<ZoomOut
+									size={15}
+									color="#ffffff"
+									strokeWidth={2.3}
+								/>
+							</Pressable>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Reset zoom"
+								hitSlop={4}
+								disabled={!isZoomed}
+								onPress={() => {
+									triggerHaptic();
+									handleResetZoom();
+								}}
+								className="h-9 min-w-12 cursor-pointer items-center justify-center border-x border-white/20 px-2 hover:bg-white/20 active:bg-white/20">
+								<Text className="font-mono text-2xs text-white tabular-nums">
+									{Math.round(zoomLevel * 100)}%
+								</Text>
+							</Pressable>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Zoom in"
+								hitSlop={6}
+								disabled={zoomLevel >= MAX_MEDIA_ZOOM}
+								onPress={() => {
+									triggerHaptic();
+									handleZoomIn();
+								}}
+								className={`size-9 cursor-pointer items-center justify-center ${
+									zoomLevel >= MAX_MEDIA_ZOOM
+										? "opacity-40"
+										: "hover:bg-white/20 active:bg-white/20"
+								}`}>
+								<ZoomIn
+									size={15}
+									color="#ffffff"
+									strokeWidth={2.3}
+								/>
+							</Pressable>
+						</View>
+
 						<Pressable
 							accessibilityRole="button"
 							accessibilityLabel={
@@ -260,8 +389,12 @@ export function PostMediaLightboxModal({
 				className="relative flex-1 bg-[#050505]"
 				onLayout={(e) => {
 					const w = Math.round(e.nativeEvent.layout.width);
+					const h = Math.round(e.nativeEvent.layout.height);
 					if (w > 0 && w !== viewportWidth) {
 						setViewportWidth(w);
+					}
+					if (h > 0 && h !== viewportHeight) {
+						setViewportHeight(h);
 					}
 				}}>
 				{viewportWidth > 0 && (
@@ -269,6 +402,7 @@ export function PostMediaLightboxModal({
 						ref={scrollRef}
 						horizontal
 						pagingEnabled
+						scrollEnabled={!isZoomed}
 						showsHorizontalScrollIndicator={false}
 						onMomentumScrollEnd={handleMomentumScrollEnd}
 						scrollEventThrottle={16}
@@ -290,17 +424,24 @@ export function PostMediaLightboxModal({
 									}`}>
 									<Pressable
 										accessibilityLabel="Dismiss maximized media"
-										onPress={onClose}
+										onPress={() => {
+											if (!isZoomed) {
+												onClose();
+											}
+										}}
 										className="absolute inset-0 cursor-pointer"
 									/>
 									{shouldLoadOriginal && (
-										<ExpoImage
-											source={{ uri: originalUri }}
-											style={{
-												width: "100%",
-												height: "100%",
-											}}
-											contentFit="contain"
+										<ZoomableMediaSlide
+											uri={originalUri}
+											width={viewportWidth}
+											height={viewportHeight}
+											zoomLevel={
+												idx === safeIndex
+													? zoomLevel
+													: MIN_MEDIA_ZOOM
+											}
+											onZoomChange={setZoomLevel}
 										/>
 									)}
 								</View>
@@ -411,7 +552,7 @@ export function PostMediaLightboxModal({
 
 	if (inlineOverlay) {
 		return (
-			<View
+			<GestureHandlerRootView
 				style={{
 					position: "absolute",
 					top: 0,
@@ -421,7 +562,7 @@ export function PostMediaLightboxModal({
 					zIndex: 50,
 				}}>
 				{content}
-			</View>
+			</GestureHandlerRootView>
 		);
 	}
 
@@ -433,7 +574,9 @@ export function PostMediaLightboxModal({
 			statusBarTranslucent
 			navigationBarTranslucent
 			onRequestClose={onClose}>
-			<SafeAreaProvider>{content}</SafeAreaProvider>
+			<GestureHandlerRootView style={{ flex: 1 }}>
+				<SafeAreaProvider>{content}</SafeAreaProvider>
+			</GestureHandlerRootView>
 		</Modal>
 	);
 }

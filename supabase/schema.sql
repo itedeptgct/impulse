@@ -1722,7 +1722,7 @@ CREATE TABLE IF NOT EXISTS public.reports (
     details TEXT,
     status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'dismissed')),
     moderator_note TEXT,
-    resolution_action TEXT CHECK (resolution_action IN ('dismiss', 'warn', 'restrict_24h', 'restrict_7d', 'remove_content')),
+    resolution_action TEXT CHECK (resolution_action IN ('dismiss', 'warn', 'restrict_1h', 'restrict_6h', 'restrict_24h', 'restrict_3d', 'restrict_7d', 'remove_content')),
     assigned_to UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     assigned_at TIMESTAMPTZ,
     resolved_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
@@ -1840,7 +1840,10 @@ CREATE TABLE IF NOT EXISTS public.moderation_actions (
         action IN (
             'dismiss',
             'warn',
+            'restrict_1h',
+            'restrict_6h',
             'restrict_24h',
+            'restrict_3d',
             'restrict_7d',
             'remove_content',
             'lift_restriction',
@@ -2380,7 +2383,7 @@ BEGIN
     SELECT COUNT(*) INTO v_actions_count
     FROM public.moderation_actions
     WHERE target_user_id = p_target_user_id
-      AND action IN ('warn', 'restrict_24h', 'restrict_7d', 'remove_content', 'lift_restriction');
+      AND action IN ('warn', 'restrict_1h', 'restrict_6h', 'restrict_24h', 'restrict_3d', 'restrict_7d', 'remove_content', 'lift_restriction');
 
     SELECT COUNT(*) INTO v_appeals_count
     FROM public.moderation_appeals
