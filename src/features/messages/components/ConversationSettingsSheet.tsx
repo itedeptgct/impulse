@@ -210,7 +210,7 @@ export function ConversationSettingsSheet({
 		const validation = validateUploadFileSize(asset.fileSize);
 		if (!validation.valid) {
 			toast.error(
-				validation.error || "File exceeds the 10 MB size limit.",
+				validation.error || "File exceeds the 20 MB size limit.",
 				"FILE TOO LARGE",
 			);
 			return;

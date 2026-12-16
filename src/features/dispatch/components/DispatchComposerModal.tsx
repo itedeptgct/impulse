@@ -213,7 +213,7 @@ export function DispatchComposerModal({
 				if (!sizeCheck.valid) {
 					triggerHaptic();
 					setError(
-						sizeCheck.error || "File exceeds the 10 MB size limit.",
+						sizeCheck.error || "File exceeds the 20 MB size limit.",
 					);
 					return;
 				}
@@ -883,7 +883,7 @@ export function DispatchComposerModal({
 										<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
 											{mediaUrls.length > 0
 												? "ATTACH MORE IMAGES"
-												: "ATTACH IMAGES (MAX 10 MB)"}
+												: "ATTACH IMAGES (MAX 20 MB)"}
 										</Text>
 									</View>
 									<Text className="font-mono text-2xs text-muted-foreground tabular-nums">

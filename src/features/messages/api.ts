@@ -926,7 +926,7 @@ export async function updateGroupAvatar(
 	const validation = validateUploadFileSize(fileSize);
 	if (!validation.valid) {
 		throw new Error(
-			validation.error || "File exceeds the 10 MB size limit.",
+			validation.error || "File exceeds the 20 MB size limit.",
 		);
 	}
 
@@ -979,7 +979,7 @@ export async function sendBatchImageMessage(
 	const validation = validateBatchFileSizes(assets);
 	if (!validation.valid) {
 		throw new Error(
-			validation.error || "File exceeds the 10 MB size limit.",
+			validation.error || "File exceeds the 20 MB size limit.",
 		);
 	}
 

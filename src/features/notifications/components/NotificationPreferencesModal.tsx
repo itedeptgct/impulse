@@ -10,6 +10,7 @@ import {
 	MessageSquare,
 	Radio,
 	Settings,
+	UserPlus,
 } from "lucide-react-native";
 import { Alert, cn, Item, Skeleton } from "panelui-native";
 import React, { useEffect, useState } from "react";
@@ -73,6 +74,12 @@ const CATEGORY_ROWS: CategoryRowConfig[] = [
 		label: "Official dispatches",
 		description: "When campus-wide or house dispatches are broadcast.",
 		icon: Radio,
+	},
+	{
+		key: "follows_enabled",
+		label: "New followers",
+		description: "When someone starts following you.",
+		icon: UserPlus,
 	},
 ];
 

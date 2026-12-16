@@ -2,7 +2,7 @@ import type { Profile } from "@auth/types";
 import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Camera, ImagePlus, Reply, Send, X } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Platform,
@@ -39,6 +39,13 @@ export interface ChatReplyTarget {
 	preview: string;
 }
 
+const INPUT_LINE_HEIGHT = 20;
+const MIN_INPUT_HEIGHT = 44;
+const INPUT_VERTICAL_PADDING = Platform.OS === "web" ? 24 : 20;
+const MAX_INPUT_LINES = Platform.OS === "web" ? 4 : 6;
+const MAX_INPUT_HEIGHT =
+	MAX_INPUT_LINES * INPUT_LINE_HEIGHT + INPUT_VERTICAL_PADDING;
+
 interface ChatComposerProps {
 	conversationId?: string;
 	onSend: (payload: {
@@ -71,6 +78,7 @@ export function ChatComposer({
 	const { isVisible: isKeyboardVisible } = useKeyboardState();
 	const [localText, setLocalText] = useState("");
 	const [textCursor, setTextCursor] = useState<number | undefined>(undefined);
+	const inputRef = useRef<TextInput>(null);
 	const storeDraft = useMessagesStore((s) =>
 		conversationId ? (s.drafts[conversationId] ?? "") : "",
 	);
@@ -92,6 +100,31 @@ export function ChatComposer({
 	const [localImages, setLocalImages] = useState<SelectedChatImage[]>([]);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 
+	useEffect(() => {
+		if (Platform.OS !== "web") return;
+		const node = inputRef.current as unknown as {
+			style?: { height?: string; overflowY?: string };
+			scrollHeight?: number;
+		} | null;
+		if (!node?.style || typeof node.scrollHeight !== "number") return;
+
+		if (text.length === 0) {
+			node.style.height = `${MIN_INPUT_HEIGHT}px`;
+			node.style.overflowY = "hidden";
+			return;
+		}
+
+		node.style.height = "0px";
+		const scrollHeight = node.scrollHeight;
+		const nextHeight = Math.min(
+			MAX_INPUT_HEIGHT,
+			Math.max(MIN_INPUT_HEIGHT, scrollHeight),
+		);
+		node.style.height = `${nextHeight}px`;
+		node.style.overflowY =
+			scrollHeight > MAX_INPUT_HEIGHT ? "auto" : "hidden";
+	}, [text]);
+
 	const hasImages = isGroup ? localImages.length > 0 : Boolean(localImageUri);
 	const canSend =
 		!disabled && !isSubmitting && (text.trim().length > 0 || hasImages);
@@ -110,7 +143,7 @@ export function ChatComposer({
 			const validation = validateBatchFileSizes(result.assets);
 			if (!validation.valid) {
 				toast.error(
-					validation.error || "File exceeds the 10 MB size limit.",
+					validation.error || "File exceeds the 20 MB size limit.",
 					"FILE TOO LARGE",
 				);
 				return;
@@ -137,7 +170,7 @@ export function ChatComposer({
 			const validation = validateUploadFileSize(asset.fileSize);
 			if (!validation.valid) {
 				toast.error(
-					validation.error || "File exceeds the 10 MB size limit.",
+					validation.error || "File exceeds the 20 MB size limit.",
 					"FILE TOO LARGE",
 				);
 				return;
@@ -167,7 +200,7 @@ export function ChatComposer({
 			const validation = validateUploadFileSize(asset.fileSize);
 			if (!validation.valid) {
 				toast.error(
-					validation.error || "File exceeds the 10 MB size limit.",
+					validation.error || "File exceeds the 20 MB size limit.",
 					"FILE TOO LARGE",
 				);
 				return;
@@ -431,6 +464,7 @@ export function ChatComposer({
 					</Pressable>
 
 					<TextInput
+						ref={inputRef}
 						value={text}
 						onChangeText={(next) => {
 							setTextCursor((prev) =>
@@ -453,7 +487,7 @@ export function ChatComposer({
 						placeholder="Write a message..."
 						placeholderTextColor={colors.placeholder}
 						multiline
-						numberOfLines={1}
+						numberOfLines={Platform.OS === "web" ? 1 : undefined}
 						submitBehavior="submit"
 						blurOnSubmit={false}
 						onSubmitEditing={handleSend}
@@ -462,18 +496,21 @@ export function ChatComposer({
 						style={
 							Platform.OS === "web"
 								? ({
-										minHeight: 44,
-										maxHeight: 112,
-										lineHeight: 20,
+										minHeight: MIN_INPUT_HEIGHT,
+										maxHeight: MAX_INPUT_HEIGHT,
+										lineHeight: INPUT_LINE_HEIGHT,
 										paddingTop: 12,
 										paddingBottom: 12,
 										resize: "none",
 										outlineStyle: "none",
-										fieldSizing: "content",
 									} as any)
-								: undefined
+								: {
+										minHeight: MIN_INPUT_HEIGHT,
+										maxHeight: MAX_INPUT_HEIGHT,
+										lineHeight: INPUT_LINE_HEIGHT,
+									}
 						}
-						className="max-h-28 min-h-11 flex-1 px-3 py-2.5 font-mono text-[13px] leading-5 text-foreground"
+						className="min-h-11 flex-1 px-3 py-2.5 font-mono text-[13px] leading-5 text-foreground"
 					/>
 				</View>
 

@@ -5,7 +5,7 @@ import { useCallback, useRef, useState } from "react";
 import { Platform, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { FeedColumn } from "@/components/layout";
+import { FeedColumn, useFloatingTabBarHeight } from "@/components/layout";
 import { MobileAlertSheet, MobileTopBar } from "@/components/ui";
 import { updateUserProfile } from "@/features/auth/api";
 import { canSwitchGuild } from "@/features/auth/permissions";
@@ -39,6 +39,7 @@ export default function GuildsScreen() {
 		useResponsiveLayout();
 	const fullBleed = !isWideViewport;
 	const insets = useSafeAreaInsets();
+	const floatingDockHeight = useFloatingTabBarHeight();
 	const colors = useThemeColors();
 	const scrollRef = useRef<ScrollView>(null);
 
@@ -323,14 +324,17 @@ export default function GuildsScreen() {
 					) : undefined
 				}
 				contentContainerStyle={{
+					flexGrow: 1,
 					paddingTop: isWideViewport ? 20 : 0,
 					paddingHorizontal: isWideViewport ? 24 : 0,
 					paddingBottom: showDesktopNav
 						? 40
-						: Math.max(insets.bottom, 12) + 128,
+						: floatingDockHeight > 0
+							? floatingDockHeight + 20
+							: Math.max(insets.bottom, 12) + 88,
 				}}
 				showsVerticalScrollIndicator={false}>
-				<FeedColumn>
+				<FeedColumn className={fullBleed ? "flex-1" : undefined}>
 					{phase === "quiz" ? (
 						<HouseQuizFlow
 							key={quizAttemptKey}

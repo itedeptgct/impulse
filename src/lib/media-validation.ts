@@ -1,4 +1,4 @@
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
 
 export interface FileSizeValidationResult {
 	valid: boolean;
@@ -6,7 +6,7 @@ export interface FileSizeValidationResult {
 }
 
 /**
- * Validates that a single file's size does not exceed the 10 MB upload limit.
+ * Validates that a single file's size does not exceed the 20 MB upload limit.
  */
 export function validateUploadFileSize(
 	fileSize?: number | null,
@@ -14,14 +14,14 @@ export function validateUploadFileSize(
 	if (typeof fileSize === "number" && fileSize > MAX_UPLOAD_BYTES) {
 		return {
 			valid: false,
-			error: "File exceeds the 10 MB size limit.",
+			error: "File exceeds the 20 MB size limit.",
 		};
 	}
 	return { valid: true };
 }
 
 /**
- * Validates all selected assets against the 10 MB upload limit before any upload starts.
+ * Validates all selected assets against the 20 MB upload limit before any upload starts.
  */
 export function validateBatchFileSizes(
 	assets: Array<{ fileSize?: number | null }>,

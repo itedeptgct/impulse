@@ -66,7 +66,7 @@ export function resolveNotificationRoute(
 		return "/(tabs)/alerts";
 	}
 
-	if (type === "profile") {
+	if (type === "profile" || type === "follow") {
 		const rawUsername = payload.username ?? (payload as any).actor_username;
 		const username =
 			typeof rawUsername === "string" ? rawUsername.trim() : "";

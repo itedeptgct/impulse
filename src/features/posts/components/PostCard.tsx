@@ -35,7 +35,7 @@ import { DispatchComposerModal } from "@/features/dispatch/components/DispatchCo
 import { SharePostModal } from "@/features/messages/components/SharePostModal";
 import { ReportModal } from "@/features/moderation/components/ReportModal";
 import { ActiveDot } from "@/features/presence";
-import { useSocialStore } from "@/features/social";
+import { FollowButton, useSocialStore } from "@/features/social";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 import { useThemeColors } from "@/theme";
@@ -326,6 +326,11 @@ function PostCardComponent({
 									</Text>
 								</View>
 							)}
+
+							<FollowButton
+								targetUserId={post.author_id}
+								targetLabel={`@${authorUsername}`}
+							/>
 
 							{(canManage || Boolean(user)) && (
 								<Pressable

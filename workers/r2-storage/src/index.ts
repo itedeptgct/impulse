@@ -16,9 +16,9 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 
 const MAX_UPLOAD_BYTES_BY_BUCKET: Record<string, number> = {
-	avatars: 5 * 1024 * 1024,
-	"id-documents": 10 * 1024 * 1024,
-	"post-media": 15 * 1024 * 1024,
+	avatars: 20 * 1024 * 1024,
+	"id-documents": 20 * 1024 * 1024,
+	"post-media": 20 * 1024 * 1024,
 };
 
 function matchesMimeMagicBytes(bytes: Uint8Array, mimeType: string): boolean {
@@ -252,7 +252,7 @@ export function createWorkerHandler(deps: WorkerDeps = {}) {
 
 					const maxBytes =
 						MAX_UPLOAD_BYTES_BY_BUCKET[bucketName] ??
-						10 * 1024 * 1024;
+						20 * 1024 * 1024;
 					const contentLengthHeader =
 						request.headers.get("Content-Length");
 					if (contentLengthHeader) {

@@ -43,6 +43,7 @@ import { PostPollCard } from "@/features/posts/components/PostPollCard";
 import type { Post } from "@/features/posts/types";
 import { formatHashtag } from "@/features/posts/utils/search-filter";
 import { isLongPostContent } from "@/features/posts/utils/truncation";
+import { FollowButton } from "@/features/social";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 import { useThemeColors } from "@/theme";
@@ -290,6 +291,11 @@ function DispatchCardComponent({
 							<Text className="font-mono text-2xs tracking-wider text-muted-foreground uppercase tabular-nums">
 								{relativeTime}
 							</Text>
+
+							<FollowButton
+								targetUserId={post.author_id}
+								targetLabel={`@${authorUsername}`}
+							/>
 
 							{canManage && (
 								<Pressable

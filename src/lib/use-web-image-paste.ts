@@ -146,7 +146,7 @@ export function useWebImagePaste({
 					if (!sizeCheck.valid) {
 						toast.error(
 							sizeCheck.error ||
-								"File exceeds the 10 MB size limit.",
+								"File exceeds the 20 MB size limit.",
 							"FILE TOO LARGE",
 						);
 						continue;

@@ -15,7 +15,8 @@ export interface NotificationRow {
 		| "mention"
 		| "message"
 		| "moderation"
-		| "dispatch";
+		| "dispatch"
+		| "follow";
 	title: string;
 	body: string;
 	post_id?: string | null;
@@ -310,6 +311,20 @@ export function formatPushNotificationContent(
 				),
 				channelId: "moderation",
 				categoryId: "moderation",
+			};
+		}
+
+		case "follow": {
+			return {
+				title: `${actorName} started following you`,
+				subtitle: usernameSubtitle,
+				body: rawBody
+					? truncateWords(rawBody, 160)
+					: actorUsername
+						? `@${actorUsername} is now following your posts.`
+						: "Tap to view their profile.",
+				channelId: "default",
+				categoryId: "follow",
 			};
 		}
 

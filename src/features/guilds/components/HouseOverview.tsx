@@ -14,7 +14,6 @@ import { Alert, Skeleton } from "panelui-native";
 import {
 	ActivityIndicator,
 	Pressable,
-	ScrollView,
 	StyleSheet,
 	Text,
 	View,
@@ -139,7 +138,7 @@ export function CurrentHouseView({
 			}>
 			{/* House Banner */}
 			<View
-				style={{ height: isDesktopWeb ? 240 : 164 }}
+				style={{ height: isDesktopWeb ? 240 : 216 }}
 				className="relative w-full overflow-hidden bg-[#0A0A0A]">
 				{guild.banner ? (
 					<ExpoImage
@@ -247,6 +246,31 @@ export function CurrentHouseView({
 							{metrics ? metrics.posts.toLocaleString() : "—"}
 						</Text>
 					)}
+				</View>
+			</View>
+
+			{/* Sector & Access Strip */}
+			<View className="flex-row border-t-2 border-border bg-surface">
+				<View className="min-w-0 flex-[1.3] border-r-2 border-border px-4 py-2.5">
+					<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
+						SECTOR
+					</Text>
+					<Text
+						numberOfLines={1}
+						className="mt-1 font-bold text-2xs tracking-wider text-foreground uppercase">
+						{guild.sector || guild.tagline}
+					</Text>
+				</View>
+
+				<View className="min-w-0 flex-1 px-4 py-2.5">
+					<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
+						ACCESS
+					</Text>
+					<Text
+						numberOfLines={1}
+						className="mt-1 font-bold text-2xs tracking-wider text-foreground uppercase">
+						FEED &amp; DISPATCHES
+					</Text>
 				</View>
 			</View>
 
@@ -414,8 +438,75 @@ export function CurrentHouseView({
 		</>
 	);
 
-	const dossierCard = fullBleed ? (
+	const housesReferenceContent = (
+		<>
+			<View className="border-b-2 border-border bg-surface px-4 py-2">
+				<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+					THE THREE HOUSES
+				</Text>
+			</View>
+
+			<View className="bg-card">
+				{GUILD_LIST.map((house, idx) => {
+					const isCurrent = house.id === guild.id;
+					return (
+						<View
+							key={house.id}
+							className={`flex-row items-center justify-between gap-3 px-4 py-3 ${
+								idx > 0 ? "border-t border-border/60" : ""
+							}`}>
+							<View className="min-w-0 flex-1 flex-row items-center gap-3">
+								<View
+									className={`min-w-12 items-center justify-center border border-border px-2 py-1 ${house.badgeBgColor}`}>
+									<Text
+										className={`font-bold text-3xs tracking-widest uppercase ${house.badgeTextColor}`}>
+										{house.houseSymbol || house.houseNumber}
+									</Text>
+								</View>
+								<View className="min-w-0 flex-1">
+									<Text
+										numberOfLines={1}
+										className="font-bold text-xs tracking-wider text-foreground uppercase">
+										{house.name}
+									</Text>
+									<Text
+										numberOfLines={1}
+										className="mt-0.5 font-mono text-2xs text-muted-foreground">
+										{house.tagline}
+									</Text>
+								</View>
+							</View>
+
+							{isCurrent ? (
+								<View className="shrink-0 border border-border bg-neo-green px-2 py-0.5">
+									<Text className="font-bold text-3xs tracking-widest text-neo-ink uppercase">
+										ACTIVE
+									</Text>
+								</View>
+							) : (
+								<Text className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
+									{house.houseNumber || `0${idx + 1}`}
+								</Text>
+							)}
+						</View>
+					);
+				})}
+			</View>
+		</>
+	);
+
+	const housesReferenceCard = fullBleed ? (
 		<View className="overflow-hidden border-b-2 border-border bg-surface">
+			{housesReferenceContent}
+		</View>
+	) : (
+		<View className="overflow-hidden border-2 border-border bg-card shadow-neo">
+			{housesReferenceContent}
+		</View>
+	);
+
+	const dossierCard = fullBleed ? (
+		<View className="mt-auto overflow-hidden border-b-2 border-border bg-surface">
 			{controlsContent}
 		</View>
 	) : (
@@ -425,7 +516,8 @@ export function CurrentHouseView({
 	);
 
 	return (
-		<View className={fullBleed ? "" : showDesktopNav ? "pt-1" : "pt-2"}>
+		<View
+			className={fullBleed ? "flex-1" : showDesktopNav ? "pt-1" : "pt-2"}>
 			{fullBleed ? (
 				<HouseStatusAlerts
 					isSwitchLocked={isSwitchLocked}
@@ -451,8 +543,9 @@ export function CurrentHouseView({
 				</View>
 			)}
 
-			<View className={fullBleed ? "" : "gap-5"}>
+			<View className={fullBleed ? "flex-1" : "gap-5"}>
 				{heroCard}
+				{housesReferenceCard}
 				{dossierCard}
 			</View>
 		</View>
@@ -480,7 +573,8 @@ export function UnalignedHouseView({
 	const isQuizLocked = isPending || isSwitchLocked;
 
 	return (
-		<View className={fullBleed ? "" : showDesktopNav ? "pt-1" : "pt-2"}>
+		<View
+			className={fullBleed ? "flex-1" : showDesktopNav ? "pt-1" : "pt-2"}>
 			{fullBleed ? (
 				<HouseStatusAlerts
 					isSwitchLocked={isSwitchLocked}
@@ -507,7 +601,7 @@ export function UnalignedHouseView({
 			)}
 
 			{fullBleed ? (
-				<View className="overflow-hidden border-b-2 border-border bg-card">
+				<View className="flex-1 overflow-hidden border-b-2 border-border bg-card">
 					<View className="gap-2.5 px-4 pt-5 pb-4">
 						<View className="flex-row items-center gap-1.5 self-start border border-border bg-surface px-2 py-1">
 							<Sparkles
@@ -529,18 +623,12 @@ export function UnalignedHouseView({
 						</Text>
 					</View>
 
-					{/* Three Houses Horizontal Peek Strip */}
-					<ScrollView
-						horizontal
-						showsHorizontalScrollIndicator={false}
-						contentContainerStyle={{
-							paddingHorizontal: 16,
-							gap: 10,
-						}}>
-						{GUILD_LIST.map((house) => (
+					{/* Three Houses Vertical Preview Stack */}
+					<View className="gap-3 px-4 pb-4">
+						{GUILD_LIST.map((house, idx) => (
 							<View
 								key={house.id}
-								className="relative h-32 w-56 overflow-hidden border-2 border-border bg-[#0A0A0A]">
+								className="relative h-32 w-full overflow-hidden border-2 border-border bg-[#0A0A0A]">
 								{house.banner ? (
 									<ExpoImage
 										source={house.banner}
@@ -550,17 +638,23 @@ export function UnalignedHouseView({
 								) : null}
 								<LinearGradient
 									colors={[
-										"rgba(0,0,0,0.32)",
-										"rgba(0,0,0,0.08)",
+										"rgba(0,0,0,0.34)",
+										"rgba(0,0,0,0.1)",
 										"rgba(0,0,0,0.78)",
 										"rgba(0,0,0,0.95)",
 									]}
-									locations={[0, 0.35, 0.72, 1]}
+									locations={[0, 0.35, 0.7, 1]}
 									style={StyleSheet.absoluteFill}
 									pointerEvents="none"
 								/>
 
-								<View className="absolute top-2.5 left-2.5 border border-white/30 bg-black/80 px-1.5 py-0.5">
+								<View className="absolute top-2.5 left-3 flex-row items-center gap-1.5 border border-white/30 bg-black/80 px-2 py-0.5">
+									<Text className="font-mono text-3xs tracking-widest text-white/75 uppercase">
+										{house.houseNumber || `0${idx + 1}`}
+									</Text>
+									<Text className="font-mono text-3xs text-white/40">
+										/
+									</Text>
 									<Text className="font-bold text-3xs tracking-widest text-white uppercase">
 										{house.houseSymbol}
 									</Text>
@@ -569,20 +663,29 @@ export function UnalignedHouseView({
 								<View className="absolute inset-x-3 bottom-2.5">
 									<Text
 										numberOfLines={1}
-										className="font-ndot-caps text-lg leading-none tracking-wide text-white uppercase">
+										className="font-ndot-caps text-xl leading-none tracking-wide text-white uppercase">
 										{house.name}
 									</Text>
-									<Text
-										numberOfLines={1}
-										className="mt-1 font-mono text-3xs tracking-wider text-white/80 uppercase">
-										{house.tagline}
-									</Text>
+									<View className="mt-1 flex-row items-center justify-between gap-2">
+										<Text
+											numberOfLines={1}
+											className="min-w-0 flex-1 font-mono text-3xs tracking-wider text-white/85 uppercase">
+											{house.tagline}
+										</Text>
+										{house.sector ? (
+											<Text
+												numberOfLines={1}
+												className="shrink-0 font-mono text-3xs tracking-wider text-white/60 uppercase">
+												{house.sector}
+											</Text>
+										) : null}
+									</View>
 								</View>
 							</View>
 						))}
-					</ScrollView>
+					</View>
 
-					<View className="p-4">
+					<View className="mt-auto border-t-2 border-border bg-surface p-4">
 						<NeoButton
 							variant="green"
 							size="lg"
