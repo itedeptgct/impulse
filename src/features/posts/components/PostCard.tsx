@@ -134,9 +134,10 @@ function PostCardComponent({
 	const [isDeleting, setIsDeleting] = useState(false);
 	const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 	const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
-	const [measuredOverflowPostId, setMeasuredOverflowPostId] = useState<
-		string | null
-	>(null);
+	const [measuredOverflow, setMeasuredOverflow] = useState<{
+		key: string;
+		overflows: boolean;
+	} | null>(null);
 
 	const tags = normalizePostTags(post.tags);
 	const mediaUrls = normalizePostMedia(post);
@@ -157,9 +158,12 @@ function PostCardComponent({
 
 	const isExpanded = expandedPostId === post.id;
 	const overflowCacheKey = `${post.id}:${post.content.length}:${Math.round(viewportWidth / 40)}`;
+	const hasMeasuredOverflow =
+		measuredOverflow?.key === overflowCacheKey
+			? measuredOverflow.overflows
+			: measuredOverflowCache.has(overflowCacheKey);
 	const isTruncatable =
-		measuredOverflowPostId === post.id ||
-		measuredOverflowCache.has(overflowCacheKey) ||
+		hasMeasuredOverflow ||
 		isLongPostContent(post.content, {
 			hideStandaloneUrls: showLinkPreview && !hasInlineLinkPreview,
 			compactInlineLinks: true,
@@ -389,18 +393,49 @@ function PostCardComponent({
 									selectable={false}
 									maxHeight={isExpanded ? undefined : 132}
 									onOverflowChange={(overflows) => {
-										if (!isExpanded && overflows) {
+										if (isExpanded) return;
+										if (overflows) {
 											rememberOverflowKey(
 												overflowCacheKey,
 											);
-											if (
-												measuredOverflowPostId !==
-												post.id
-											) {
-												setMeasuredOverflowPostId(
-													post.id,
+											setMeasuredOverflow((prev) =>
+												prev?.key ===
+													overflowCacheKey &&
+												prev.overflows
+													? prev
+													: {
+															key: overflowCacheKey,
+															overflows: true,
+														},
+											);
+										} else {
+											const wasCached =
+												measuredOverflowCache.delete(
+													overflowCacheKey,
 												);
-											}
+											setMeasuredOverflow((prev) => {
+												if (
+													prev?.key ===
+														overflowCacheKey &&
+													!prev.overflows
+												) {
+													return prev;
+												}
+												if (
+													!wasCached &&
+													!(
+														prev?.key ===
+															overflowCacheKey &&
+														prev.overflows
+													)
+												) {
+													return prev;
+												}
+												return {
+													key: overflowCacheKey,
+													overflows: false,
+												};
+											});
 										}
 									}}
 									className="mb-3"

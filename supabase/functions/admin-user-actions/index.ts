@@ -165,7 +165,8 @@ export async function handleAdminUserActions(
 		}
 
 		if (
-			targetPrivate?.email?.trim().toLowerCase() === "janleigh@pm.me" ||
+			targetPrivate?.email?.trim().toLowerCase() ===
+				"support@impulse.rocks" ||
 			targetProfile?.role === "admin"
 		) {
 			return jsonResponse(

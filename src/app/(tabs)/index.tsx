@@ -619,48 +619,6 @@ export default function FeedScreen() {
 			);
 		});
 
-		if (activeFilter === "following") {
-			return (
-				<FeedColumn>
-					<View className={isWideViewport ? undefined : "px-4"}>
-						<View className="my-6 items-center justify-center border-2 border-border bg-surface p-8 shadow-neo">
-							<View className="size-12 items-center justify-center border-2 border-border bg-secondary shadow-neo-xs">
-								<Users
-									size={24}
-									color={themeColors.foreground}
-									strokeWidth={2.5}
-								/>
-							</View>
-							<Text className="mt-4 font-display text-lg tracking-tight text-foreground uppercase">
-								NO FOLLOWING POSTS YET
-							</Text>
-							<Text className="mt-1.5 text-center font-mono text-xs leading-relaxed text-foreground/70">
-								Follow students and instructors to see their
-								posts here.
-							</Text>
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Find users to follow"
-								onPress={() => {
-									triggerHaptic();
-									router.push("/(tabs)/search");
-								}}
-								className="mt-5 cursor-pointer flex-row items-center gap-1.5 border-2 border-border bg-neo-green px-4 py-2.5 shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5">
-								<Search
-									size={14}
-									color={themeColors.inkOnAccent}
-									strokeWidth={2.8}
-								/>
-								<Text className="font-bold text-xs text-neo-ink uppercase">
-									[ FIND PEOPLE ]
-								</Text>
-							</Pressable>
-						</View>
-					</View>
-				</FeedColumn>
-			);
-		}
-
 		return (
 			<FeedColumn>
 				<View
@@ -765,7 +723,12 @@ export default function FeedScreen() {
 									/>
 									{activeFilter !== "all" ? (
 										<View
-											className={`size-2 border border-border ${HOUSE_META[activeFilter].dotClass}`}
+											className={`size-2 border border-border ${
+												activeFilter === "following"
+													? "bg-neo-green"
+													: HOUSE_META[activeFilter]
+															.dotClass
+											}`}
 										/>
 									) : null}
 									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
