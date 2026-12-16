@@ -92,7 +92,7 @@ export function ImpulseToastView({
 			<View className="justify-center pr-2.5">
 				<Pressable
 					accessibilityRole="button"
-					accessibilityLabel="Dismiss notification"
+					accessibilityLabel="Dismiss alert"
 					hitSlop={8}
 					onPress={handle.hide}
 					className="cursor-pointer border border-border bg-card p-1 hover:bg-secondary">

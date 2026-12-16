@@ -1,25 +1,36 @@
 import * as Haptics from "expo-haptics";
 import {
 	ArrowUpRight,
+	BarChart3,
 	CheckCircle2,
 	Clock,
 	FileText,
 	Flag,
 	Lock,
 	Scale,
+	TrendingDown,
+	TrendingUp,
 	Users,
 	XCircle,
 } from "lucide-react-native";
 import { type ComponentType, memo } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import {
+	ActivityIndicator,
+	Platform,
+	Pressable,
+	Text,
+	View,
+} from "react-native";
 
 import { useResponsiveLayout } from "@/lib/responsive";
 import { useThemeColors } from "@/theme";
 
+import { useModerationAnalytics } from "../hooks/useAdmin";
 import type { AdminStats, AdminUserStatusFilter } from "../types";
 
 export type AdminSection =
 	| "queue"
+	| "cases"
 	| "reports"
 	| "appeals"
 	| "posts"
@@ -138,6 +149,8 @@ export const AdminStatsGrid = memo(function AdminStatsGrid({
 }: AdminStatsGridProps) {
 	const colors = useThemeColors();
 	const { isDesktopWeb } = useResponsiveLayout();
+	const analyticsQuery = useModerationAnalytics(true);
+	const analytics = analyticsQuery.data;
 	const totalUsers = stats?.totalUsers ?? 0;
 	const totalPosts = stats?.totalPosts ?? 0;
 	const pending = stats?.pendingVerifications ?? 0;
@@ -570,6 +583,259 @@ export const AdminStatsGrid = memo(function AdminStatsGrid({
 							</View>
 						</View>
 					) : null}
+				</View>
+			</View>
+
+			{/* Section 3: Operational Moderation Analytics */}
+			<View>
+				<View className="mb-3 flex-row items-center justify-between gap-2">
+					<View className="flex-row items-center gap-1.5">
+						<BarChart3
+							size={13}
+							color={colors.foreground}
+							strokeWidth={2.5}
+						/>
+						<Text className="font-bold text-xs tracking-wider text-muted-foreground uppercase">
+							OPERATIONAL ANALYTICS (30D)
+						</Text>
+					</View>
+					{analytics ? (
+						<Text className="font-mono text-2xs text-muted-foreground uppercase tabular-nums">
+							{analytics.resolved30dCount} RESOLVED IN 30D
+						</Text>
+					) : null}
+				</View>
+
+				<View className="border-2 border-border bg-card shadow-neo-sm">
+					{analyticsQuery.isLoading ? (
+						<View className="items-center py-6">
+							<ActivityIndicator
+								size="small"
+								color={colors.foreground}
+							/>
+						</View>
+					) : analytics ? (
+						<>
+							{/* Resolution Speed & 7d Volume Trend */}
+							<View className="flex-row border-b-2 border-border">
+								<View className="flex-1 border-r-2 border-border p-3.5">
+									<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+										TIME TO RESOLVE
+									</Text>
+									<Text className="mt-2 font-display text-2xl leading-none text-foreground tabular-nums">
+										{analytics.medianResolutionHours !==
+										null
+											? `${analytics.medianResolutionHours}H`
+											: "—"}
+									</Text>
+									<Text className="mt-1 font-mono text-2xs text-muted-foreground">
+										Median · Avg{" "}
+										{analytics.avgResolutionHours !== null
+											? `${analytics.avgResolutionHours}h`
+											: "—"}
+									</Text>
+								</View>
+
+								<View className="flex-1 p-3.5">
+									<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+										7-DAY REPORT VOLUME
+									</Text>
+									<View className="mt-2 flex-row items-center gap-2">
+										<Text className="font-display text-2xl leading-none text-foreground tabular-nums">
+											{analytics.reportsLast7d}
+										</Text>
+										{analytics.reportsLast7d !==
+										analytics.reportsPrev7d ? (
+											<View
+												className={`flex-row items-center gap-0.5 border border-border px-1.5 py-0.5 ${
+													analytics.reportsLast7d >
+													analytics.reportsPrev7d
+														? "bg-destructive/15"
+														: "bg-neo-green/30"
+												}`}>
+												{analytics.reportsLast7d >
+												analytics.reportsPrev7d ? (
+													<TrendingUp
+														size={10}
+														color={
+															colors.destructive
+														}
+														strokeWidth={2.5}
+													/>
+												) : (
+													<TrendingDown
+														size={10}
+														color={colors.greenDark}
+														strokeWidth={2.5}
+													/>
+												)}
+												<Text className="font-bold font-mono text-3xs text-foreground tabular-nums">
+													{analytics.reportsLast7d >
+													analytics.reportsPrev7d
+														? "+"
+														: ""}
+													{analytics.reportsLast7d -
+														analytics.reportsPrev7d}{" "}
+													vs prev 7d
+												</Text>
+											</View>
+										) : null}
+									</View>
+									<Text className="mt-1 font-mono text-2xs text-muted-foreground">
+										Prev 7d: {analytics.reportsPrev7d}
+									</Text>
+								</View>
+							</View>
+
+							{/* Queue Age Buckets & Appeal Outcomes */}
+							<View className="flex-row border-b-2 border-border">
+								<View className="flex-1 border-r-2 border-border p-3.5">
+									<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+										OPEN QUEUE AGE
+									</Text>
+									<View className="mt-2 flex-row items-center gap-3">
+										<View>
+											<Text className="font-display text-lg leading-none text-foreground tabular-nums">
+												{
+													analytics.openQueueAge
+														.under24h
+												}
+											</Text>
+											<Text className="mt-0.5 font-mono text-3xs text-muted-foreground">
+												&lt;24H
+											</Text>
+										</View>
+										<View>
+											<Text className="font-display text-lg leading-none text-foreground tabular-nums">
+												{
+													analytics.openQueueAge
+														.oneToThreeDays
+												}
+											</Text>
+											<Text className="mt-0.5 font-mono text-3xs text-muted-foreground">
+												1–3D
+											</Text>
+										</View>
+										<View>
+											<Text
+												className={`font-display text-lg leading-none tabular-nums ${
+													analytics.openQueueAge
+														.overThreeDays > 0
+														? "text-destructive"
+														: "text-foreground"
+												}`}>
+												{
+													analytics.openQueueAge
+														.overThreeDays
+												}
+											</Text>
+											<Text className="mt-0.5 font-mono text-3xs text-muted-foreground">
+												&gt;3D
+											</Text>
+										</View>
+									</View>
+								</View>
+
+								<View className="flex-1 p-3.5">
+									<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+										APPEAL OUTCOMES
+									</Text>
+									<Text className="mt-2 font-display text-2xl leading-none text-foreground tabular-nums">
+										{analytics.appealOutcomes
+											.overturnRatePercent !== null
+											? `${analytics.appealOutcomes.overturnRatePercent}%`
+											: "—"}
+									</Text>
+									<Text className="mt-1 font-mono text-2xs text-muted-foreground">
+										Overturn (
+										{analytics.appealOutcomes.approved}
+										W / {analytics.appealOutcomes.rejected}D
+										/ {analytics.appealOutcomes.pending}P)
+									</Text>
+								</View>
+							</View>
+
+							{/* Category Distribution */}
+							<View className="bg-surface p-3.5">
+								<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+									REPORT CATEGORIES (30D)
+								</Text>
+								<View className="gap-1.5">
+									{(
+										[
+											[
+												"SPAM",
+												analytics.reportCategories.spam,
+											],
+											[
+												"HARASSMENT",
+												analytics.reportCategories
+													.harassment,
+											],
+											[
+												"MISINFO",
+												analytics.reportCategories
+													.misinformation,
+											],
+											[
+												"INAPPROPRIATE",
+												analytics.reportCategories
+													.inappropriate,
+											],
+											[
+												"OTHER",
+												analytics.reportCategories
+													.other,
+											],
+										] as const
+									).map(([label, count]) => {
+										const maxCount = Math.max(
+											1,
+											analytics.reportCategories.spam,
+											analytics.reportCategories
+												.harassment,
+											analytics.reportCategories
+												.misinformation,
+											analytics.reportCategories
+												.inappropriate,
+											analytics.reportCategories.other,
+										);
+										const widthPct = Math.round(
+											(count / maxCount) * 100,
+										);
+										return (
+											<View
+												key={label}
+												className="flex-row items-center gap-2">
+												<Text className="w-24 font-mono text-3xs text-foreground">
+													{label}
+												</Text>
+												<View className="h-2.5 flex-1 border border-border bg-card">
+													{count > 0 ? (
+														<View
+															style={{
+																width: `${widthPct}%`,
+															}}
+															className="h-full bg-primary"
+														/>
+													) : null}
+												</View>
+												<Text className="w-7 text-right font-bold font-mono text-3xs text-foreground tabular-nums">
+													{count}
+												</Text>
+											</View>
+										);
+									})}
+								</View>
+							</View>
+						</>
+					) : (
+						<View className="p-4">
+							<Text className="font-mono text-xs text-muted-foreground">
+								Analytics unavailable right now.
+							</Text>
+						</View>
+					)}
 				</View>
 			</View>
 		</View>

@@ -6,12 +6,13 @@ import { View } from "react-native";
 
 import {
 	isStandaloneWebRoute,
-	isWideWebRoute,
-	LAYOUT_WIDTHS,
+	isWorkspaceWebRoute,
 	useResponsiveLayout,
 } from "@/lib/responsive";
 
+import { useDesktopNavStore } from "./desktop-nav-store";
 import { DesktopNavSidebar } from "./DesktopNavSidebar";
+import { DesktopRightRail } from "./DesktopRightRail";
 
 interface WebAppShellProps {
 	children: React.ReactNode;
@@ -35,6 +36,10 @@ export function WebAppShell({ children }: WebAppShellProps) {
 		(state) => state.isPasswordRecovery,
 	);
 	const { showDesktopNav, isTabletWeb, isWideWeb } = useResponsiveLayout();
+	const isCollapsed = useDesktopNavStore((state) => state.isCollapsed);
+	const toggleCollapsed = useDesktopNavStore(
+		(state) => state.toggleCollapsed,
+	);
 
 	const accessState = resolveVerificationAccess({
 		session,
@@ -55,22 +60,18 @@ export function WebAppShell({ children }: WebAppShellProps) {
 		return <>{children}</>;
 	}
 
-	const maxWidth = isWideWebRoute(pathname)
-		? LAYOUT_WIDTHS.contentWide
-		: LAYOUT_WIDTHS.contentStandard;
+	const isWorkspace = isWorkspaceWebRoute(pathname);
+	const showRightRail = isWideWeb && !isWorkspace;
 
 	return (
-		<View className="flex-1 flex-row bg-card">
-			<DesktopNavSidebar compact={isTabletWeb} />
-			<View className="min-w-0 flex-1 items-center bg-card">
-				<View
-					style={{ maxWidth }}
-					className={`w-full flex-1 bg-background ${
-						isWideWeb ? "border-x-2 border-border" : ""
-					}`}>
-					{children}
-				</View>
-			</View>
+		<View className="flex-1 flex-row bg-background">
+			<DesktopNavSidebar
+				compact={isTabletWeb || isCollapsed}
+				canToggleCollapse={!isTabletWeb}
+				onToggleCollapse={toggleCollapsed}
+			/>
+			<View className="min-w-0 flex-1 bg-background">{children}</View>
+			{showRightRail ? <DesktopRightRail /> : null}
 		</View>
 	);
 }

@@ -134,6 +134,44 @@ export function normalizePostTags(tags: unknown): string[] {
 	return result;
 }
 
+const HASHTAG_TOKEN_REGEX =
+	/(?:^|[\s([{"'])#([a-zA-Z0-9][a-zA-Z0-9_-]{1,23})(?=$|[\s.,!?;:)\]}"'])/g;
+
+export function extractHashtagsFromText(
+	...texts: (string | null | undefined)[]
+): string[] {
+	const extracted: string[] = [];
+
+	for (const rawText of texts) {
+		if (!rawText) continue;
+		const cleaned = rawText
+			.replace(/```[\s\S]*?```/g, " ")
+			.replace(/`[^`]*`/g, " ")
+			.replace(/https?:\/\/\S+|www\.\S+/gi, " ");
+
+		HASHTAG_TOKEN_REGEX.lastIndex = 0;
+		let match: RegExpExecArray | null;
+		while ((match = HASHTAG_TOKEN_REGEX.exec(cleaned)) !== null) {
+			if (match[1]) {
+				extracted.push(match[1]);
+			}
+		}
+	}
+
+	return normalizePostTags(extracted);
+}
+
+export function mergePostTagsWithHashtags(
+	explicitTags: unknown,
+	...texts: (string | null | undefined)[]
+): string[] {
+	const merged = normalizePostTags([
+		...normalizePostTags(explicitTags),
+		...extractHashtagsFromText(...texts),
+	]);
+	return merged.slice(0, 10);
+}
+
 const ALLOWED_MEDIA_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "gif"]);
 const ALLOWED_MEDIA_MIME_TYPES = new Set([
 	"image/png",

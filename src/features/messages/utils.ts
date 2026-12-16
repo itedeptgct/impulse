@@ -1,4 +1,5 @@
 import type {
+	ConversationParticipant,
 	ConversationType,
 	DirectConversationSummary,
 	Message,
@@ -217,6 +218,68 @@ export function isMessageSeenByOthers(
 		const readTime = Date.parse(p.last_read_at);
 		return !Number.isNaN(readTime) && readTime >= msgTime;
 	});
+}
+
+export function buildSeenByMessageMap(
+	messages: Array<
+		Pick<Message, "id" | "sender_id" | "created_at" | "message_type"> & {
+			status?: "sending" | "sent" | "failed";
+		}
+	>,
+	participants?: ConversationParticipant[],
+	currentUserId?: string,
+): Map<string, ConversationParticipant[]> {
+	const result = new Map<string, ConversationParticipant[]>();
+	if (!participants || participants.length === 0 || messages.length === 0) {
+		return result;
+	}
+
+	for (const participant of participants) {
+		if (participant.user_id === currentUserId) {
+			continue;
+		}
+		const parsedReadTime = participant.last_read_at
+			? Date.parse(participant.last_read_at)
+			: Number.NaN;
+		const readTime = Number.isNaN(parsedReadTime) ? null : parsedReadTime;
+
+		let lastSeenMessageId: string | null = null;
+		for (let i = messages.length - 1; i >= 0; i--) {
+			const msg = messages[i];
+			if (msg.message_type === "system") continue;
+			if (msg.status === "sending" || msg.status === "failed") continue;
+
+			// If this participant sent the message, they have seen it — move their
+			// seen indicator down to their own newest message unless a newer message was read.
+			if (msg.sender_id === participant.user_id) {
+				lastSeenMessageId = msg.id;
+				break;
+			}
+
+			const msgTime = Date.parse(msg.created_at);
+			if (
+				readTime === null ||
+				Number.isNaN(msgTime) ||
+				msgTime > readTime
+			) {
+				continue;
+			}
+
+			lastSeenMessageId = msg.id;
+			break;
+		}
+
+		if (lastSeenMessageId) {
+			const existing = result.get(lastSeenMessageId);
+			if (existing) {
+				existing.push(participant);
+			} else {
+				result.set(lastSeenMessageId, [participant]);
+			}
+		}
+	}
+
+	return result;
 }
 
 const URL_REGEX = /(?:https?:\/\/|www\.)[^\s<>"'`]+/gi;

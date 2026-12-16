@@ -2,7 +2,9 @@ import { deleteOwnR2Objects, uploadToR2 } from "@lib/r2-storage";
 import { supabase } from "@lib/supabase";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import type { GuildId } from "@/features/guilds/types";
 import { unregisterPushTokenAsync } from "@/features/notifications/push";
+import { isReservedUsername } from "@/features/posts/utils/mentions";
 
 import { useAuthStore } from "./store";
 import type { AccountType, IdVerification, Profile } from "./types";
@@ -68,7 +70,7 @@ export async function signOut() {
 	} catch (e) {
 		console.warn("Failed to unregister push token during sign out:", e);
 	}
-	const { error } = await supabase.auth.signOut();
+	const { error } = await supabase.auth.signOut({ scope: "local" });
 	if (error) throw error;
 }
 
@@ -319,6 +321,34 @@ export async function uploadAvatar(
 	);
 	if (!publicUrl) {
 		throw new Error("Avatar upload did not return a public URL");
+	}
+	return publicUrl;
+}
+
+export async function uploadBanner(
+	userId: string,
+	uri: string,
+	originalName?: string | null,
+): Promise<string> {
+	const extFromName = originalName?.split(".").pop()?.toLowerCase();
+	const extFromUri = uri.split("?")[0].split(".").pop()?.toLowerCase();
+	const extension =
+		(extFromName && extFromName.length <= 5 ? extFromName : null) ||
+		(extFromUri && extFromUri.length <= 5 ? extFromUri : null) ||
+		"jpg";
+	const filePath = `${userId}/banner-${Date.now()}.${extension}`;
+	const contentType = getContentTypeFromExtension(extension);
+
+	const { data: binaryData } = await readUriAsBinary(uri, contentType);
+
+	const { publicUrl } = await uploadToR2(
+		"avatars",
+		filePath,
+		binaryData,
+		contentType,
+	);
+	if (!publicUrl) {
+		throw new Error("Banner upload did not return a public URL");
 	}
 	return publicUrl;
 }
@@ -689,14 +719,26 @@ export async function fetchProfileByUsername(
 	return null;
 }
 
+const PUBLIC_PROFILE_SEARCH_SELECT =
+	"id, username, display_name, avatar_url, role, account_type, guild, karma, show_active_status, last_seen_at, created_at, updated_at";
+
+function sanitizePostgrestSearch(query: string): string {
+	return query
+		.trim()
+		.toLowerCase()
+		.replace(/[,()"'{}*\\]/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
 export async function searchUsers(query: string): Promise<Profile[]> {
-	const trimmed = query.trim().toLowerCase();
+	const trimmed = sanitizePostgrestSearch(query);
 	if (!trimmed) return [];
 
 	try {
 		const { data, error } = await supabase
 			.from("profiles")
-			.select("*")
+			.select(PUBLIC_PROFILE_SEARCH_SELECT)
 			.or(
 				`username.ilike.%${trimmed}%,display_name.ilike.%${trimmed}%,guild.ilike.%${trimmed}%`,
 			)
@@ -731,12 +773,54 @@ export async function searchUsers(query: string): Promise<Profile[]> {
 export async function searchMentionUsers(
 	query: string,
 	limit = 8,
+	guild?: GuildId | null,
 ): Promise<Profile[]> {
-	const trimmed = query.trim().toLowerCase();
+	const trimmed = sanitizePostgrestSearch(query);
 
 	if (trimmed) {
-		const users = await searchUsers(trimmed);
-		const withUsername = users.filter((u) => Boolean(u.username));
+		let users: Profile[] = [];
+		if (guild) {
+			try {
+				const { data, error } = await supabase
+					.from("profiles")
+					.select(PUBLIC_PROFILE_SEARCH_SELECT)
+					.eq("guild", guild)
+					.or(
+						`username.ilike.%${trimmed}%,display_name.ilike.%${trimmed}%`,
+					)
+					.limit(20);
+
+				if (!error && data && data.length > 0) {
+					users = data.map((item: any) => ({
+						...item,
+						karma: typeof item.karma === "number" ? item.karma : 0,
+						email: item.email || "",
+					})) as Profile[];
+				}
+			} catch {}
+
+			if (users.length === 0) {
+				try {
+					const current = useAuthStore?.getState?.()?.profile;
+					if (
+						current &&
+						current.guild === guild &&
+						(current.username?.toLowerCase().includes(trimmed) ||
+							current.display_name
+								?.toLowerCase()
+								.includes(trimmed))
+					) {
+						users = [current];
+					}
+				} catch {}
+			}
+		} else {
+			users = await searchUsers(trimmed);
+		}
+
+		const withUsername = users.filter(
+			(u) => Boolean(u.username) && (!guild || u.guild === guild),
+		);
 		withUsername.sort((a, b) => {
 			const aUser = (a.username || "").toLowerCase();
 			const bUser = (b.username || "").toLowerCase();
@@ -752,9 +836,11 @@ export async function searchMentionUsers(
 	}
 
 	try {
-		const { data, error } = await supabase
-			.from("profiles")
-			.select("*")
+		let q = supabase.from("profiles").select(PUBLIC_PROFILE_SEARCH_SELECT);
+		if (guild) {
+			q = q.eq("guild", guild);
+		}
+		const { data, error } = await q
 			.order("karma", { ascending: false })
 			.limit(limit);
 
@@ -765,14 +851,15 @@ export async function searchMentionUsers(
 					karma: typeof item.karma === "number" ? item.karma : 0,
 					email: item.email || "",
 				}))
-				.filter((u) => Boolean(u.username)) as Profile[];
+				.filter(
+					(u) => Boolean(u.username) && (!guild || u.guild === guild),
+				) as Profile[];
 		}
 	} catch {}
 
 	try {
-		const { useAuthStore } = require("./store");
 		const current = useAuthStore?.getState?.()?.profile;
-		if (current?.username) {
+		if (current?.username && (!guild || current.guild === guild)) {
 			return [current];
 		}
 	} catch {}
@@ -795,6 +882,9 @@ export async function changeUsername(
 	}
 
 	const normalized = trimmed.toLowerCase();
+	if (isReservedUsername(normalized)) {
+		throw new Error("This username is reserved for a special mention.");
+	}
 
 	const { error: profileError } = await supabase
 		.from("profiles")

@@ -11,7 +11,7 @@ import type { GuildId } from "@/features/guilds/types";
 import type {
 	ModerationAppealStatus,
 	ModerationAuditActionType,
-	ReportTargetType,
+	ModerationAuditTargetType,
 } from "@/features/moderation/types";
 import { deletePost } from "@/features/posts/api";
 
@@ -30,10 +30,12 @@ import {
 	fetchAdminStats,
 	fetchAdminUsers,
 	fetchAdminVerifications,
+	fetchModerationAnalytics,
 	fetchPendingAppealsCount,
 	fetchPlatformSettings,
 	liftUserRestriction,
 	rejectVerification,
+	requestUserReverification,
 	restrictUserAccount,
 	reviewModerationAppeal,
 	updateUserAccountType,
@@ -63,6 +65,16 @@ import type {
 
 const ADMIN_PAGE_SIZE = 24;
 const ADMIN_USERS_PAGE_SIZE = 24;
+
+export function useModerationAnalytics(enabled = true) {
+	return useQuery({
+		queryKey: ["admin", "analytics"],
+		queryFn: fetchModerationAnalytics,
+		enabled,
+		refetchInterval: 60_000,
+		refetchIntervalInBackground: false,
+	});
+}
 
 export function useAdminStats(enabled = true) {
 	return useQuery({
@@ -712,7 +724,7 @@ export function useReviewModerationAppeal() {
 export function useInfiniteAdminAuditLog(
 	params: {
 		action?: ModerationAuditActionType | "all";
-		targetType?: ReportTargetType | "user" | "all";
+		targetType?: ModerationAuditTargetType | "all";
 		search?: string;
 		pageSize?: number;
 	} = {},
@@ -817,6 +829,39 @@ export function useAdminUpdateUserAccount() {
 			});
 			void queryClient.invalidateQueries({
 				queryKey: ["admin", "stats"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "audit"],
+			});
+		},
+	});
+}
+
+export function useRequestUserReverification() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			targetUserId,
+			reason,
+		}: {
+			targetUserId: string;
+			reason?: string;
+		}) => requestUserReverification(targetUserId, reason),
+		onSuccess: () => {
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "verifications"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "users"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "stats"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "audit"],
+			});
+			void queryClient.invalidateQueries({
+				queryKey: ["admin", "safety-timeline"],
 			});
 		},
 	});

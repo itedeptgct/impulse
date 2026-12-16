@@ -6,6 +6,7 @@ import { Platform, Pressable, Text, View } from "react-native";
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 
 import { NeoButton } from "@/components/ui";
+import { useThemeColors } from "@/theme";
 
 import {
 	HOUSE_QUIZ_QUESTIONS,
@@ -18,6 +19,7 @@ export interface HouseQuizFlowProps {
 	isRetake: boolean;
 	currentGuild: GuildInfo | null;
 	isSubmitting: boolean;
+	fullBleed?: boolean;
 	onCancel: () => void;
 	onComplete: (result: HouseQuizResult) => void;
 }
@@ -34,9 +36,11 @@ export function HouseQuizFlow({
 	isRetake,
 	currentGuild,
 	isSubmitting,
+	fullBleed = false,
 	onCancel,
 	onComplete,
 }: HouseQuizFlowProps) {
+	const colors = useThemeColors();
 	const reducedMotion = Boolean(useReducedMotion());
 	const [currentIndex, setCurrentIndex] = useState(0);
 	const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -100,50 +104,13 @@ export function HouseQuizFlow({
 	const progressLabel = `Question ${stepNumber} of ${total}`;
 
 	return (
-		<View className="overflow-hidden border-2 border-border bg-card shadow-neo">
-			{/* Top Terminal Header */}
-			<View className="flex-row items-center justify-between gap-3 border-b-2 border-border bg-primary px-4 py-3">
-				<View className="min-w-0 flex-1">
-					<View className="flex-row items-center gap-2">
-						<Sparkles size={14} color="#00FF66" strokeWidth={2.4} />
-						<Text
-							numberOfLines={1}
-							className="font-ndot-caps text-sm tracking-wider text-primary-foreground uppercase">
-							{isRetake
-								? "RETAKE ALIGNMENT QUIZ"
-								: "HOUSE ALIGNMENT QUIZ"}
-						</Text>
-					</View>
-					{currentGuild ? (
-						<Text
-							numberOfLines={1}
-							className="mt-1 font-mono text-3xs tracking-widest text-primary-foreground/75 uppercase">
-							CURRENT: {currentGuild.houseSymbol} ·{" "}
-							{currentGuild.name}
-						</Text>
-					) : null}
-				</View>
-
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel="Exit house quiz"
-					onPress={() => {
-						triggerHaptic();
-						onCancel();
-					}}
-					disabled={isSubmitting}
-					className={cn(
-						"cursor-pointer flex-row items-center gap-1.5 border-2 border-primary-foreground/40 bg-primary-container px-2.5 py-1.5 active:opacity-80",
-						isSubmitting && "opacity-50",
-					)}>
-					<X size={13} color="#FAF9F5" strokeWidth={2.6} />
-					<Text className="font-bold text-3xs tracking-widest text-primary-foreground uppercase">
-						EXIT
-					</Text>
-				</Pressable>
-			</View>
-
-			{/* Progress Strip */}
+		<View
+			className={
+				fullBleed
+					? "overflow-hidden border-b-2 border-border bg-card"
+					: "overflow-hidden border-2 border-border bg-card shadow-neo"
+			}>
+			{/* Compact Header + Progress Strip */}
 			<View
 				accessibilityRole="progressbar"
 				accessibilityLabel="House alignment quiz progress"
@@ -153,15 +120,48 @@ export function HouseQuizFlow({
 					now: stepNumber,
 					text: progressLabel,
 				}}
-				className="gap-2 border-b-2 border-border bg-surface px-4 py-3">
-				<View className="flex-row items-center justify-between">
-					<Text className="font-bold text-2xs tracking-widest text-foreground uppercase tabular-nums">
-						QUESTION {String(stepNumber).padStart(2, "0")} /{" "}
-						{String(total).padStart(2, "0")}
-					</Text>
-					<Text className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
-						SELECT ONE OPTION
-					</Text>
+				className="gap-2.5 border-b-2 border-border bg-surface px-4 py-3">
+				<View className="flex-row items-center justify-between gap-3">
+					<View className="min-w-0 flex-1 flex-row items-center gap-2">
+						<Sparkles
+							size={14}
+							color={colors.green}
+							strokeWidth={2.4}
+						/>
+						<Text className="font-bold text-xs tracking-widest text-foreground uppercase tabular-nums">
+							QUESTION {String(stepNumber).padStart(2, "0")} /{" "}
+							{String(total).padStart(2, "0")}
+						</Text>
+						{isRetake && currentGuild ? (
+							<Text
+								numberOfLines={1}
+								className="font-mono text-3xs tracking-widest text-muted-foreground uppercase">
+								RETAKE · {currentGuild.houseSymbol}
+							</Text>
+						) : null}
+					</View>
+
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="Exit house quiz"
+						onPress={() => {
+							triggerHaptic();
+							onCancel();
+						}}
+						disabled={isSubmitting}
+						className={cn(
+							"min-h-8 cursor-pointer flex-row items-center gap-1 border-2 border-border bg-card px-2.5 py-1 shadow-neo-xs active:translate-x-px active:translate-y-px",
+							isSubmitting && "opacity-50",
+						)}>
+						<X
+							size={13}
+							color={colors.foreground}
+							strokeWidth={2.6}
+						/>
+						<Text className="font-bold text-3xs tracking-widest text-foreground uppercase">
+							EXIT
+						</Text>
+					</Pressable>
 				</View>
 
 				<View className="flex-row gap-1.5">
@@ -189,9 +189,9 @@ export function HouseQuizFlow({
 			<Animated.View
 				key={currentQuestion.name}
 				entering={reducedMotion ? undefined : FadeIn.duration(160)}
-				className="gap-4 px-4 py-5 sm:px-5">
+				className="gap-3.5 px-4 py-4 sm:px-5 sm:py-5">
 				<View className="gap-2">
-					<Text className="font-display text-2xl leading-tight tracking-tight text-foreground uppercase sm:text-3xl">
+					<Text className="font-display text-xl leading-snug tracking-tight text-foreground uppercase sm:text-3xl">
 						{currentQuestion.prompt}
 					</Text>
 					<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
@@ -214,7 +214,7 @@ export function HouseQuizFlow({
 								value={option.value}
 								hideIndicator
 								className={cn(
-									"cursor-pointer rounded-none border-2 p-3.5",
+									"cursor-pointer rounded-none border-2 p-3 sm:p-3.5",
 									isSelected
 										? "border-border bg-neo-yellow shadow-neo-sm"
 										: showError && !selectedValue
@@ -224,42 +224,56 @@ export function HouseQuizFlow({
 								<View className="flex-row items-start gap-3">
 									<View
 										className={cn(
-											"mt-0.5 size-5 shrink-0 items-center justify-center border-2 border-border",
+											"mt-0.5 size-5 shrink-0 items-center justify-center border-2",
 											isSelected
-												? "bg-surface"
-												: "bg-background",
+												? "border-neo-ink bg-surface"
+												: "border-border bg-background",
 										)}>
 										{isSelected ? (
-											<View className="size-2.5 bg-primary" />
+											<View className="size-2.5 bg-neo-ink" />
 										) : null}
 									</View>
 
 									<View className="min-w-0 flex-1 gap-1">
-										<Text className="font-bold text-sm leading-snug tracking-wide text-foreground uppercase">
+										<Text
+											className={cn(
+												"font-bold text-sm leading-snug tracking-wide uppercase",
+												isSelected
+													? "text-neo-ink"
+													: "text-foreground",
+											)}>
 											{option.title}
 										</Text>
-										<Text className="font-sans text-xs leading-relaxed text-foreground/80">
+										<Text
+											className={cn(
+												"font-mono text-xs leading-relaxed",
+												isSelected
+													? "text-neo-ink/80"
+													: "text-muted-foreground",
+											)}>
 											{option.subtitle}
 										</Text>
 									</View>
 
-									<View
-										className={cn(
-											"mt-0.5 h-5 min-w-5 shrink-0 items-center justify-center border border-border px-1",
-											isSelected
-												? "bg-primary"
-												: "bg-card",
-										)}>
-										<Text
+									{!fullBleed ? (
+										<View
 											className={cn(
-												"font-code text-3xs tabular-nums",
+												"mt-0.5 h-5 min-w-5 shrink-0 items-center justify-center border px-1",
 												isSelected
-													? "text-primary-foreground"
-													: "text-foreground",
+													? "border-neo-ink bg-neo-ink"
+													: "border-border bg-card",
 											)}>
-											{shortcut}
-										</Text>
-									</View>
+											<Text
+												className={cn(
+													"font-code text-3xs tabular-nums",
+													isSelected
+														? "text-white"
+														: "text-foreground",
+												)}>
+												{shortcut}
+											</Text>
+										</View>
+									) : null}
 								</View>
 							</RadioGroup.Item>
 						);
@@ -278,7 +292,11 @@ export function HouseQuizFlow({
 			</Animated.View>
 
 			{/* Action Footer */}
-			<View className="flex-row items-center justify-between gap-3 border-t-2 border-border bg-surface px-4 py-3.5">
+			<View
+				className={cn(
+					"flex-row items-center gap-3 border-t-2 border-border bg-surface px-4 py-3",
+					!fullBleed && "justify-between",
+				)}>
 				{!isFirst ? (
 					<NeoButton
 						variant="outline"
@@ -287,16 +305,16 @@ export function HouseQuizFlow({
 						startContent={
 							<ArrowLeft
 								size={15}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						}
 						onPress={handleBack}>
 						BACK
 					</NeoButton>
-				) : (
+				) : !fullBleed ? (
 					<View />
-				)}
+				) : null}
 
 				{isLast ? (
 					<NeoButton
@@ -305,13 +323,14 @@ export function HouseQuizFlow({
 						loading={isSubmitting}
 						disabled={isSubmitting}
 						className={cn(
+							fullBleed && "flex-1",
 							isUnanswered && !isSubmitting && "opacity-60",
 						)}
 						endContent={
 							!isSubmitting ? (
 								<Sparkles
 									size={15}
-									color="#000000"
+									color={colors.inkOnAccent}
 									strokeWidth={2.5}
 								/>
 							) : undefined
@@ -323,11 +342,14 @@ export function HouseQuizFlow({
 					<NeoButton
 						variant="primary"
 						size="md"
-						className={cn(isUnanswered && "opacity-60")}
+						className={cn(
+							fullBleed && "flex-1",
+							isUnanswered && "opacity-60",
+						)}
 						endContent={
 							<ArrowRight
 								size={15}
-								color="#FAF9F5"
+								color={colors.primaryForeground}
 								strokeWidth={2.5}
 							/>
 						}

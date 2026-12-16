@@ -1,5 +1,4 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Constants from "expo-constants";
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
@@ -50,8 +49,6 @@ export function WipNoticeDialog({ suppressed = false }: WipNoticeDialogProps) {
 	const [visible, setVisible] = useState(false);
 	const [dontShowAgain, setDontShowAgain] = useState(false);
 	const colors = useThemeColors();
-
-	const appVersion = Constants.expoConfig?.version ?? "1.0.0";
 
 	useEffect(() => {
 		if (suppressed || dismissedForSession) return;
@@ -149,11 +146,6 @@ export function WipNoticeDialog({ suppressed = false }: WipNoticeDialogProps) {
 								</Text>
 							</View>
 							<View className="flex-row items-center gap-2">
-								<View className="border border-border bg-background px-1.5 py-0.5">
-									<Text className="font-code text-3xs text-foreground">
-										v{appVersion}
-									</Text>
-								</View>
 								<Pressable
 									accessibilityRole="button"
 									accessibilityLabel="Close dialog"
@@ -177,9 +169,9 @@ export function WipNoticeDialog({ suppressed = false }: WipNoticeDialogProps) {
 								IMPULSE IS STILL BEING BUILT
 							</Text>
 							<Text className="mt-2.5 font-mono text-xs leading-relaxed text-muted-foreground">
-								You&apos;re using an early build of Impulse.
-								Things may shift, break, or look rough around
-								the edges as we ship updates.
+								Impulse is still under active development.
+								Features and functionality may change as we
+								continue improving and refining the experience.
 							</Text>
 
 							{/* GitHub Issue Link Card */}
@@ -246,7 +238,7 @@ export function WipNoticeDialog({ suppressed = false }: WipNoticeDialogProps) {
 							</Pressable>
 
 							{/* Action Footer */}
-							<View className="mt-5 border-t-2 border-border pt-4">
+							<View className="mt-4">
 								<NeoButton
 									variant="primary"
 									size="lg"

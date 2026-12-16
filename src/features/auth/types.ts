@@ -5,6 +5,14 @@ export type AccountType = "student" | "instructor";
 export type VerificationStatus = "pending" | "approved" | "rejected";
 export type Course = "BSIT" | "BSCS";
 export type YearLevel = 1 | 2 | 3 | 4 | 5;
+export type SocialPlatform =
+	| "facebook"
+	| "instagram"
+	| "github"
+	| "x"
+	| "linkedin"
+	| "website";
+export type ProfileSocialLinks = Partial<Record<SocialPlatform, string>>;
 
 export interface Profile {
 	id: string;
@@ -20,6 +28,8 @@ export interface Profile {
 	year_level?: YearLevel | null;
 	bio?: string | null;
 	avatar_url?: string | null;
+	banner_url?: string | null;
+	social_links?: ProfileSocialLinks | null;
 	major?: string | null;
 	karma?: number;
 	show_active_status?: boolean;

@@ -15,6 +15,69 @@ const ALLOWED_MIME_TYPES = new Set([
 	"application/pdf",
 ]);
 
+const MAX_UPLOAD_BYTES_BY_BUCKET: Record<string, number> = {
+	avatars: 5 * 1024 * 1024,
+	"id-documents": 10 * 1024 * 1024,
+	"post-media": 15 * 1024 * 1024,
+};
+
+function matchesMimeMagicBytes(bytes: Uint8Array, mimeType: string): boolean {
+	switch (mimeType) {
+		case "image/jpeg":
+			return (
+				bytes.length >= 3 &&
+				bytes[0] === 0xff &&
+				bytes[1] === 0xd8 &&
+				bytes[2] === 0xff
+			);
+		case "image/png":
+			return (
+				bytes.length >= 8 &&
+				bytes[0] === 0x89 &&
+				bytes[1] === 0x50 &&
+				bytes[2] === 0x4e &&
+				bytes[3] === 0x47 &&
+				bytes[4] === 0x0d &&
+				bytes[5] === 0x0a &&
+				bytes[6] === 0x1a &&
+				bytes[7] === 0x0a
+			);
+		case "image/gif":
+			return (
+				bytes.length >= 6 &&
+				bytes[0] === 0x47 &&
+				bytes[1] === 0x49 &&
+				bytes[2] === 0x46 &&
+				bytes[3] === 0x38 &&
+				(bytes[4] === 0x37 || bytes[4] === 0x39) &&
+				bytes[5] === 0x61
+			);
+		case "image/webp":
+			return (
+				bytes.length >= 12 &&
+				bytes[0] === 0x52 &&
+				bytes[1] === 0x49 &&
+				bytes[2] === 0x46 &&
+				bytes[3] === 0x46 &&
+				bytes[8] === 0x57 &&
+				bytes[9] === 0x45 &&
+				bytes[10] === 0x42 &&
+				bytes[11] === 0x50
+			);
+		case "application/pdf":
+			return (
+				bytes.length >= 5 &&
+				bytes[0] === 0x25 &&
+				bytes[1] === 0x50 &&
+				bytes[2] === 0x44 &&
+				bytes[3] === 0x46 &&
+				bytes[4] === 0x2d
+			);
+		default:
+			return false;
+	}
+}
+
 const MAX_SIGNED_URL_TTL_SECONDS = 3600;
 const DEFAULT_SIGNED_URL_TTL_SECONDS = 300;
 const PUBLIC_CACHE_CONTROL = "public, max-age=31536000, immutable";
@@ -187,7 +250,48 @@ export function createWorkerHandler(deps: WorkerDeps = {}) {
 						);
 					}
 
+					const maxBytes =
+						MAX_UPLOAD_BYTES_BY_BUCKET[bucketName] ??
+						10 * 1024 * 1024;
+					const contentLengthHeader =
+						request.headers.get("Content-Length");
+					if (contentLengthHeader) {
+						const declaredLength = Number(contentLengthHeader);
+						if (
+							Number.isFinite(declaredLength) &&
+							declaredLength > maxBytes
+						) {
+							return jsonResponse(
+								{ error: "Payload Too Large" },
+								413,
+							);
+						}
+					}
+
 					const body = await request.arrayBuffer();
+					if (body.byteLength === 0) {
+						return jsonResponse(
+							{ error: "Empty upload body" },
+							400,
+						);
+					}
+					if (body.byteLength > maxBytes) {
+						return jsonResponse(
+							{ error: "Payload Too Large" },
+							413,
+						);
+					}
+					if (
+						!matchesMimeMagicBytes(new Uint8Array(body), mimeType)
+					) {
+						return jsonResponse(
+							{
+								error: "Unsupported Media Type: file signature mismatch",
+							},
+							415,
+						);
+					}
+
 					const isPublicBucket =
 						bucketName === "avatars" || bucketName === "post-media";
 					await bucketConfig.bucket.put(key, body, {
@@ -354,6 +458,7 @@ export function createWorkerHandler(deps: WorkerDeps = {}) {
 						headers.set("ETag", obj.httpEtag);
 					}
 					headers.set("Cache-Control", PUBLIC_CACHE_CONTROL);
+					headers.set("X-Content-Type-Options", "nosniff");
 
 					const response = new Response(obj.body, {
 						status: 200,
@@ -419,6 +524,7 @@ export function createWorkerHandler(deps: WorkerDeps = {}) {
 						headers.set("Content-Type", "application/octet-stream");
 					}
 					headers.set("Cache-Control", PRIVATE_CACHE_CONTROL);
+					headers.set("X-Content-Type-Options", "nosniff");
 
 					return new Response(obj.body, {
 						status: 200,

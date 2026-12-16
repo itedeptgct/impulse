@@ -12,13 +12,16 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     year_level INT CHECK (year_level BETWEEN 1 AND 5),
     bio TEXT,
     avatar_url TEXT,
+    banner_url TEXT,
+    social_links JSONB NOT NULL DEFAULT '{}'::jsonb,
     karma INTEGER NOT NULL DEFAULT 0,
     restricted_until TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
     CONSTRAINT username_min_length CHECK (char_length(TRIM(username)) >= 2),
     CONSTRAINT profiles_username_length_chk CHECK (char_length(username) <= 20),
-    CONSTRAINT display_name_min_length CHECK (char_length(TRIM(display_name)) >= 2)
+    CONSTRAINT display_name_min_length CHECK (char_length(TRIM(display_name)) >= 2),
+    CONSTRAINT profiles_social_links_object_chk CHECK (jsonb_typeof(social_links) = 'object')
 );
 
 CREATE TABLE IF NOT EXISTS public.private_profiles (
@@ -251,6 +254,8 @@ BEGIN
             NEW.account_type IS DISTINCT FROM OLD.account_type OR
             NEW.bio IS DISTINCT FROM OLD.bio OR
             NEW.avatar_url IS DISTINCT FROM OLD.avatar_url OR
+            NEW.banner_url IS DISTINCT FROM OLD.banner_url OR
+            NEW.social_links IS DISTINCT FROM OLD.social_links OR
             NEW.karma IS DISTINCT FROM OLD.karma OR
             NEW.show_active_status IS DISTINCT FROM OLD.show_active_status OR
             NEW.last_seen_at IS DISTINCT FROM OLD.last_seen_at OR
@@ -270,6 +275,34 @@ CREATE TRIGGER trg_guard_profile_moderation_fields
     BEFORE UPDATE ON public.profiles
     FOR EACH ROW
     EXECUTE FUNCTION public.guard_profile_moderation_fields();
+
+CREATE OR REPLACE FUNCTION public.guard_reserved_usernames()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+    IF (TG_OP = 'INSERT' OR NEW.username IS DISTINCT FROM OLD.username)
+       AND lower(trim(COALESCE(NEW.username, ''))) IN (
+           'everyone',
+           'octagram',
+           'chameleon',
+           'bluejays',
+           'blue_jays'
+       ) THEN
+        RAISE EXCEPTION 'Username is reserved for a special mention.'
+            USING ERRCODE = '23514';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_guard_reserved_usernames ON public.profiles;
+CREATE TRIGGER trg_guard_reserved_usernames
+    BEFORE INSERT OR UPDATE OF username ON public.profiles
+    FOR EACH ROW
+    EXECUTE FUNCTION public.guard_reserved_usernames();
 
 CREATE OR REPLACE FUNCTION public.auto_confirm_user_email()
 RETURNS TRIGGER
@@ -733,14 +766,285 @@ CREATE POLICY "Users can delete own bookmarks"
     ON public.post_bookmarks FOR DELETE
     USING (auth.uid() = user_id);
 
+-- Post Polls tables and policies
+CREATE TABLE IF NOT EXISTS public.post_polls (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    post_id UUID NOT NULL UNIQUE REFERENCES public.posts(id) ON DELETE CASCADE,
+    allow_custom_choices BOOLEAN NOT NULL DEFAULT false,
+    expires_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
+);
+
+ALTER TABLE public.post_polls ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Post polls are viewable for accessible posts"
+    ON public.post_polls FOR SELECT
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.posts
+            WHERE posts.id = post_polls.post_id
+        )
+    );
+
+CREATE POLICY "Post authors can create polls"
+    ON public.post_polls FOR INSERT
+    TO authenticated
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.posts
+            WHERE posts.id = post_polls.post_id
+              AND posts.author_id = auth.uid()
+        )
+    );
+
+CREATE POLICY "Post authors and mods can update polls"
+    ON public.post_polls FOR UPDATE
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.posts
+            WHERE posts.id = post_polls.post_id
+              AND posts.author_id = auth.uid()
+        )
+        OR EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role IN ('admin', 'mod')
+        )
+    )
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.posts
+            WHERE posts.id = post_polls.post_id
+              AND posts.author_id = auth.uid()
+        )
+        OR EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role IN ('admin', 'mod')
+        )
+    );
+
+CREATE POLICY "Post authors and mods can delete polls"
+    ON public.post_polls FOR DELETE
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.posts
+            WHERE posts.id = post_polls.post_id
+              AND posts.author_id = auth.uid()
+        )
+        OR EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role IN ('admin', 'mod')
+        )
+    );
+
+CREATE TABLE IF NOT EXISTS public.post_poll_options (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    poll_id UUID NOT NULL REFERENCES public.post_polls(id) ON DELETE CASCADE,
+    label TEXT NOT NULL CHECK (char_length(trim(label)) BETWEEN 1 AND 80),
+    position INT NOT NULL DEFAULT 0,
+    created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    is_custom BOOLEAN NOT NULL DEFAULT false,
+    votes_count INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_poll_options_poll_id
+    ON public.post_poll_options(poll_id, position, created_at);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_post_poll_options_unique_label
+    ON public.post_poll_options(poll_id, lower(trim(label)));
+
+CREATE OR REPLACE FUNCTION public.enforce_poll_option_limit()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_count INT;
+BEGIN
+    SELECT COUNT(*) INTO v_count
+    FROM public.post_poll_options
+    WHERE poll_id = NEW.poll_id;
+
+    IF v_count >= 20 THEN
+        RAISE EXCEPTION 'Poll has reached the maximum of 20 choices.';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_enforce_poll_option_limit ON public.post_poll_options;
+CREATE TRIGGER trg_enforce_poll_option_limit
+    BEFORE INSERT ON public.post_poll_options
+    FOR EACH ROW
+    EXECUTE FUNCTION public.enforce_poll_option_limit();
+
+ALTER TABLE public.post_poll_options ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Poll options are viewable for accessible polls"
+    ON public.post_poll_options FOR SELECT
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.post_polls
+            WHERE post_polls.id = post_poll_options.poll_id
+        )
+    );
+
+CREATE POLICY "Authors and voters can add poll options"
+    ON public.post_poll_options FOR INSERT
+    TO authenticated
+    WITH CHECK (
+        EXISTS (
+            SELECT 1
+            FROM public.post_polls pp
+            JOIN public.posts po ON po.id = pp.post_id
+            WHERE pp.id = post_poll_options.poll_id
+              AND (
+                  po.author_id = auth.uid()
+                  OR (
+                      pp.allow_custom_choices = true
+                      AND (pp.expires_at IS NULL OR pp.expires_at > NOW())
+                      AND post_poll_options.is_custom = true
+                      AND post_poll_options.created_by = auth.uid()
+                  )
+              )
+        )
+    );
+
+CREATE POLICY "Authors, creators, and mods can delete poll options"
+    ON public.post_poll_options FOR DELETE
+    TO authenticated
+    USING (
+        created_by = auth.uid()
+        OR EXISTS (
+            SELECT 1
+            FROM public.post_polls pp
+            JOIN public.posts po ON po.id = pp.post_id
+            WHERE pp.id = post_poll_options.poll_id
+              AND po.author_id = auth.uid()
+        )
+        OR EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role IN ('admin', 'mod')
+        )
+    );
+
+CREATE TABLE IF NOT EXISTS public.post_poll_votes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    poll_id UUID NOT NULL REFERENCES public.post_polls(id) ON DELETE CASCADE,
+    option_id UUID NOT NULL REFERENCES public.post_poll_options(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
+    UNIQUE (poll_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_poll_votes_option_id
+    ON public.post_poll_votes(option_id);
+
+ALTER TABLE public.post_poll_votes ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view own poll votes"
+    ON public.post_poll_votes FOR SELECT
+    TO authenticated
+    USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can insert own poll vote"
+    ON public.post_poll_votes FOR INSERT
+    TO authenticated
+    WITH CHECK (
+        auth.uid() = user_id
+        AND EXISTS (
+            SELECT 1
+            FROM public.post_polls pp
+            JOIN public.post_poll_options o ON o.poll_id = pp.id
+            WHERE pp.id = post_poll_votes.poll_id
+              AND o.id = post_poll_votes.option_id
+              AND (pp.expires_at IS NULL OR pp.expires_at > NOW())
+        )
+    );
+
+CREATE POLICY "Users can update own poll vote"
+    ON public.post_poll_votes FOR UPDATE
+    TO authenticated
+    USING (auth.uid() = user_id)
+    WITH CHECK (
+        auth.uid() = user_id
+        AND EXISTS (
+            SELECT 1
+            FROM public.post_polls pp
+            JOIN public.post_poll_options o ON o.poll_id = pp.id
+            WHERE pp.id = post_poll_votes.poll_id
+              AND o.id = post_poll_votes.option_id
+              AND (pp.expires_at IS NULL OR pp.expires_at > NOW())
+        )
+    );
+
+CREATE POLICY "Users can delete own poll vote"
+    ON public.post_poll_votes FOR DELETE
+    TO authenticated
+    USING (auth.uid() = user_id);
+
+CREATE OR REPLACE FUNCTION public.handle_post_poll_vote_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        UPDATE public.post_poll_options
+        SET votes_count = COALESCE((
+            SELECT COUNT(*) FROM public.post_poll_votes WHERE option_id = OLD.option_id
+        ), 0)
+        WHERE id = OLD.option_id;
+        RETURN OLD;
+    ELSIF TG_OP = 'UPDATE' THEN
+        IF OLD.option_id IS DISTINCT FROM NEW.option_id THEN
+            UPDATE public.post_poll_options
+            SET votes_count = COALESCE((
+                SELECT COUNT(*) FROM public.post_poll_votes WHERE option_id = OLD.option_id
+            ), 0)
+            WHERE id = OLD.option_id;
+        END IF;
+        UPDATE public.post_poll_options
+        SET votes_count = COALESCE((
+            SELECT COUNT(*) FROM public.post_poll_votes WHERE option_id = NEW.option_id
+        ), 0)
+        WHERE id = NEW.option_id;
+        RETURN NEW;
+    ELSE
+        UPDATE public.post_poll_options
+        SET votes_count = COALESCE((
+            SELECT COUNT(*) FROM public.post_poll_votes WHERE option_id = NEW.option_id
+        ), 0)
+        WHERE id = NEW.option_id;
+        RETURN NEW;
+    END IF;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_post_poll_vote_change ON public.post_poll_votes;
+CREATE TRIGGER on_post_poll_vote_change
+    AFTER INSERT OR UPDATE OR DELETE ON public.post_poll_votes
+    FOR EACH ROW
+    EXECUTE FUNCTION public.handle_post_poll_vote_change();
+
 -- Comments table and policies
 CREATE TABLE IF NOT EXISTS public.comments (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     post_id UUID NOT NULL REFERENCES public.posts(id) ON DELETE CASCADE,
     author_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     content TEXT NOT NULL,
+    image_url TEXT,
     parent_id UUID REFERENCES public.comments(id) ON DELETE CASCADE,
     reply_to_username TEXT,
+    upvotes_count INT NOT NULL DEFAULT 0,
+    downvotes_count INT NOT NULL DEFAULT 0,
     is_deleted BOOLEAN NOT NULL DEFAULT false,
     updated_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
@@ -874,6 +1178,146 @@ DROP TRIGGER IF EXISTS on_comment_count_change ON public.comments;
 CREATE TRIGGER on_comment_count_change
     AFTER INSERT OR UPDATE OR DELETE ON public.comments
     FOR EACH ROW EXECUTE FUNCTION public.handle_comment_count_change();
+
+-- Comment votes table and policies
+CREATE TABLE IF NOT EXISTS public.comment_votes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    comment_id UUID NOT NULL REFERENCES public.comments(id) ON DELETE CASCADE,
+    vote INT NOT NULL CHECK (vote IN (-1, 1)),
+    created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
+    UNIQUE (user_id, comment_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_comment_votes_comment_id
+    ON public.comment_votes(comment_id);
+
+CREATE INDEX IF NOT EXISTS idx_comment_votes_comment_id_vote
+    ON public.comment_votes(comment_id, vote);
+
+ALTER TABLE public.comment_votes ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view own comment votes"
+    ON public.comment_votes FOR SELECT
+    TO authenticated
+    USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can cast or change own comment vote"
+    ON public.comment_votes FOR ALL
+    TO authenticated
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
+
+CREATE OR REPLACE FUNCTION public.handle_comment_vote_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        UPDATE public.comments
+        SET upvotes_count = COALESCE((SELECT COUNT(*) FROM public.comment_votes WHERE comment_id = OLD.comment_id AND vote = 1), 0),
+            downvotes_count = COALESCE((SELECT COUNT(*) FROM public.comment_votes WHERE comment_id = OLD.comment_id AND vote = -1), 0)
+        WHERE id = OLD.comment_id;
+        RETURN OLD;
+    ELSE
+        UPDATE public.comments
+        SET upvotes_count = COALESCE((SELECT COUNT(*) FROM public.comment_votes WHERE comment_id = NEW.comment_id AND vote = 1), 0),
+            downvotes_count = COALESCE((SELECT COUNT(*) FROM public.comment_votes WHERE comment_id = NEW.comment_id AND vote = -1), 0)
+        WHERE id = NEW.comment_id;
+        RETURN NEW;
+    END IF;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_comment_vote_change ON public.comment_votes;
+CREATE TRIGGER on_comment_vote_change
+    AFTER INSERT OR UPDATE OR DELETE ON public.comment_votes
+    FOR EACH ROW EXECUTE FUNCTION public.handle_comment_vote_change();
+
+CREATE OR REPLACE FUNCTION public.sync_author_karma_from_comment_vote()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_author_id UUID;
+    v_old_author_id UUID;
+    v_delta INT;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        SELECT author_id INTO v_author_id
+        FROM public.comments
+        WHERE id = NEW.comment_id;
+
+        IF v_author_id IS NOT NULL AND NEW.user_id <> v_author_id THEN
+            UPDATE public.profiles
+            SET karma = COALESCE(karma, 0) + NEW.vote
+            WHERE id = v_author_id;
+        END IF;
+        RETURN NEW;
+
+    ELSIF TG_OP = 'DELETE' THEN
+        SELECT author_id INTO v_author_id
+        FROM public.comments
+        WHERE id = OLD.comment_id;
+
+        IF v_author_id IS NOT NULL AND OLD.user_id <> v_author_id THEN
+            UPDATE public.profiles
+            SET karma = COALESCE(karma, 0) - OLD.vote
+            WHERE id = v_author_id;
+        END IF;
+        RETURN OLD;
+
+    ELSIF TG_OP = 'UPDATE' THEN
+        IF NEW.comment_id = OLD.comment_id THEN
+            SELECT author_id INTO v_author_id
+            FROM public.comments
+            WHERE id = NEW.comment_id;
+
+            IF v_author_id IS NOT NULL AND NEW.user_id <> v_author_id THEN
+                v_delta := NEW.vote - OLD.vote;
+                IF v_delta <> 0 THEN
+                    UPDATE public.profiles
+                    SET karma = COALESCE(karma, 0) + v_delta
+                    WHERE id = v_author_id;
+                END IF;
+            END IF;
+        ELSE
+            SELECT author_id INTO v_old_author_id
+            FROM public.comments
+            WHERE id = OLD.comment_id;
+
+            IF v_old_author_id IS NOT NULL AND OLD.user_id <> v_old_author_id THEN
+                UPDATE public.profiles
+                SET karma = COALESCE(karma, 0) - OLD.vote
+                WHERE id = v_old_author_id;
+            END IF;
+
+            SELECT author_id INTO v_author_id
+            FROM public.comments
+            WHERE id = NEW.comment_id;
+
+            IF v_author_id IS NOT NULL AND NEW.user_id <> v_author_id THEN
+                UPDATE public.profiles
+                SET karma = COALESCE(karma, 0) + NEW.vote
+                WHERE id = v_author_id;
+            END IF;
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_sync_author_karma_from_comment_vote ON public.comment_votes;
+CREATE TRIGGER trg_sync_author_karma_from_comment_vote
+    AFTER INSERT OR UPDATE OR DELETE ON public.comment_votes
+    FOR EACH ROW
+    EXECUTE FUNCTION public.sync_author_karma_from_comment_vote();
 
 -- ID Verification table and policies
 CREATE TABLE IF NOT EXISTS public.id_verifications (
@@ -1389,13 +1833,47 @@ CREATE TABLE IF NOT EXISTS public.moderation_actions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     actor_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     target_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
-    target_type TEXT NOT NULL CHECK (target_type IN ('post', 'comment', 'user')),
+    target_type TEXT NOT NULL CHECK (target_type IN ('post', 'comment', 'user', 'verification', 'appeal', 'case', 'settings')),
     target_id UUID NOT NULL,
     guild TEXT CHECK (guild IN ('octagram', 'chameleon', 'blue_jays')),
-    action TEXT NOT NULL CHECK (action IN ('dismiss', 'warn', 'restrict_24h', 'restrict_7d', 'remove_content', 'lift_restriction')),
+    action TEXT NOT NULL CHECK (
+        action IN (
+            'dismiss',
+            'warn',
+            'restrict_24h',
+            'restrict_7d',
+            'remove_content',
+            'lift_restriction',
+            'verify_approve',
+            'verify_reject',
+            'verify_bulk_approve',
+            'verify_bulk_reject',
+            'verify_reverify',
+            'intake_mode_update',
+            'user_role_update',
+            'user_guild_update',
+            'user_account_type_update',
+            'user_account_update',
+            'user_delete',
+            'user_bulk_delete',
+            'post_delete',
+            'post_bulk_delete',
+            'report_assign',
+            'report_bulk_dismiss',
+            'appeal_approve',
+            'appeal_reject',
+            'case_create',
+            'case_assign',
+            'case_priority_update',
+            'case_status_update',
+            'case_note_add',
+            'safety_signals_view'
+        )
+    ),
     moderator_note TEXT,
     public_explanation TEXT,
     report_ids UUID[] NOT NULL DEFAULT ARRAY[]::UUID[],
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT TIMEZONE('utc'::text, NOW())
 );
 
@@ -1586,6 +2064,371 @@ CREATE POLICY "House mods can update guild moderation appeals"
         )
     );
 
+-- Unified moderation cases & internal notes
+CREATE TABLE IF NOT EXISTS public.moderation_cases (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    subject_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    target_type TEXT NOT NULL CHECK (target_type IN ('post', 'comment', 'user', 'appeal')),
+    target_id UUID NOT NULL,
+    guild TEXT CHECK (guild IN ('octagram', 'chameleon', 'blue_jays')),
+    title TEXT NOT NULL CHECK (char_length(trim(title)) BETWEEN 1 AND 180),
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_review', 'resolved', 'dismissed')),
+    priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'urgent')),
+    assigned_to UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    assigned_at TIMESTAMPTZ,
+    created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    resolved_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    resolved_at TIMESTAMPTZ,
+    report_ids UUID[] NOT NULL DEFAULT ARRAY[]::UUID[],
+    action_ids UUID[] NOT NULL DEFAULT ARRAY[]::UUID[],
+    appeal_ids UUID[] NOT NULL DEFAULT ARRAY[]::UUID[],
+    created_at TIMESTAMPTZ NOT NULL DEFAULT TIMEZONE('utc'::text, NOW()),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT TIMEZONE('utc'::text, NOW())
+);
+
+CREATE INDEX IF NOT EXISTS idx_moderation_cases_status_priority
+    ON public.moderation_cases (status, priority, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_moderation_cases_assigned
+    ON public.moderation_cases (assigned_to, status, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_moderation_cases_subject
+    ON public.moderation_cases (subject_user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_moderation_cases_guild_status
+    ON public.moderation_cases (guild, status, created_at DESC);
+
+ALTER TABLE public.moderation_cases ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Admins and mods can manage all moderation cases"
+    ON public.moderation_cases FOR ALL
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role IN ('admin', 'mod')
+        )
+    )
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid() AND role IN ('admin', 'mod')
+        )
+    );
+
+CREATE POLICY "House mods can manage guild moderation cases"
+    ON public.moderation_cases FOR ALL
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid()
+              AND role = 'house_mod'
+              AND guild IS NOT NULL
+              AND guild = public.moderation_cases.guild
+        )
+    )
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.profiles
+            WHERE id = auth.uid()
+              AND role = 'house_mod'
+              AND guild IS NOT NULL
+              AND guild = public.moderation_cases.guild
+        )
+    );
+
+CREATE TABLE IF NOT EXISTS public.moderation_case_notes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    case_id UUID NOT NULL REFERENCES public.moderation_cases(id) ON DELETE CASCADE,
+    author_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    body TEXT NOT NULL CHECK (char_length(trim(body)) BETWEEN 1 AND 2000),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT TIMEZONE('utc'::text, NOW())
+);
+
+CREATE INDEX IF NOT EXISTS idx_moderation_case_notes_case_created
+    ON public.moderation_case_notes (case_id, created_at ASC);
+
+ALTER TABLE public.moderation_case_notes ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Staff can view accessible case notes"
+    ON public.moderation_case_notes FOR SELECT
+    TO authenticated
+    USING (
+        EXISTS (
+            SELECT 1 FROM public.moderation_cases mc
+            WHERE mc.id = moderation_case_notes.case_id
+        )
+    );
+
+CREATE POLICY "Staff can insert notes on accessible cases"
+    ON public.moderation_case_notes FOR INSERT
+    TO authenticated
+    WITH CHECK (
+        auth.uid() = author_id
+        AND EXISTS (
+            SELECT 1 FROM public.moderation_cases mc
+            WHERE mc.id = moderation_case_notes.case_id
+        )
+    );
+
+CREATE OR REPLACE FUNCTION public.admin_request_reverification(
+    p_target_user_id UUID,
+    p_reason TEXT DEFAULT NULL
+)
+RETURNS public.id_verifications
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_actor_id UUID := auth.uid();
+    v_actor_role TEXT;
+    v_target_role TEXT;
+    v_target_guild TEXT;
+    v_target_account_type TEXT;
+    v_latest_doc_url TEXT;
+    v_now TIMESTAMPTZ := TIMEZONE('utc'::text, NOW());
+    v_reason TEXT;
+    v_inserted public.id_verifications;
+BEGIN
+    IF v_actor_id IS NULL THEN
+        RAISE EXCEPTION 'Not authenticated';
+    END IF;
+
+    SELECT role INTO v_actor_role
+    FROM public.profiles
+    WHERE id = v_actor_id;
+
+    IF v_actor_role IS DISTINCT FROM 'admin' THEN
+        RAISE EXCEPTION 'Only administrators can require user reverification.';
+    END IF;
+
+    SELECT role, guild, COALESCE(account_type, 'student')
+    INTO v_target_role, v_target_guild, v_target_account_type
+    FROM public.profiles
+    WHERE id = p_target_user_id;
+
+    IF v_target_role IS NULL THEN
+        RAISE EXCEPTION 'Target user profile not found.';
+    END IF;
+
+    IF v_target_role = 'admin' THEN
+        RAISE EXCEPTION 'Cannot force reverification on an administrator account.';
+    END IF;
+
+    SELECT document_url, COALESCE(requested_account_type, v_target_account_type)
+    INTO v_latest_doc_url, v_target_account_type
+    FROM public.id_verifications
+    WHERE user_id = p_target_user_id
+    ORDER BY created_at DESC, id DESC
+    LIMIT 1;
+
+    v_reason := COALESCE(
+        NULLIF(trim(p_reason), ''),
+        'An administrator has requested that you re-verify your GCT ID. Please upload a fresh, clear photo of your ID.'
+    );
+
+    INSERT INTO public.id_verifications (
+        user_id,
+        document_url,
+        status,
+        rejection_reason,
+        reviewed_by,
+        reviewed_at,
+        requested_account_type,
+        created_at,
+        updated_at
+    )
+    VALUES (
+        p_target_user_id,
+        COALESCE(NULLIF(trim(v_latest_doc_url), ''), 'reverification-required'),
+        'rejected',
+        v_reason,
+        v_actor_id,
+        v_now,
+        v_target_account_type,
+        v_now,
+        v_now
+    )
+    RETURNING * INTO v_inserted;
+
+    INSERT INTO public.moderation_actions (
+        actor_id,
+        target_user_id,
+        target_type,
+        target_id,
+        guild,
+        action,
+        moderator_note,
+        public_explanation,
+        report_ids,
+        metadata,
+        created_at
+    )
+    VALUES (
+        v_actor_id,
+        p_target_user_id,
+        'verification',
+        v_inserted.id,
+        v_target_guild,
+        'verify_reverify',
+        v_reason,
+        v_reason,
+        ARRAY[]::UUID[],
+        jsonb_build_object('requested_account_type', v_target_account_type),
+        v_now
+    );
+
+    INSERT INTO public.notifications (
+        recipient_id,
+        actor_id,
+        type,
+        title,
+        body,
+        profile_id,
+        data,
+        created_at
+    )
+    VALUES (
+        p_target_user_id,
+        v_actor_id,
+        'moderation',
+        'ID Reverification Required',
+        v_reason,
+        p_target_user_id,
+        jsonb_build_object(
+            'type', 'moderation',
+            'verificationId', v_inserted.id,
+            'action', 'verify_reverify'
+        ),
+        v_now
+    );
+
+    RETURN v_inserted;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_request_reverification(UUID, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_request_reverification(UUID, TEXT) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_user_safety_signals(
+    p_target_user_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_actor_id UUID := auth.uid();
+    v_actor_role TEXT;
+    v_actor_guild TEXT;
+    v_target_guild TEXT;
+    v_blocked_by_count INT := 0;
+    v_blocked_by_30d_count INT := 0;
+    v_blocking_count INT := 0;
+    v_reports_against_count INT := 0;
+    v_open_reports_against_count INT := 0;
+    v_actions_count INT := 0;
+    v_appeals_count INT := 0;
+    v_now TIMESTAMPTZ := TIMEZONE('utc'::text, NOW());
+BEGIN
+    IF v_actor_id IS NULL THEN
+        RAISE EXCEPTION 'Not authenticated';
+    END IF;
+
+    SELECT role, guild INTO v_actor_role, v_actor_guild
+    FROM public.profiles
+    WHERE id = v_actor_id;
+
+    SELECT guild INTO v_target_guild
+    FROM public.profiles
+    WHERE id = p_target_user_id;
+
+    IF v_actor_role NOT IN ('admin', 'mod', 'house_mod') THEN
+        RAISE EXCEPTION 'Not authorized to inspect user safety signals.';
+    END IF;
+
+    IF v_actor_role = 'house_mod' THEN
+        IF v_actor_guild IS NULL OR v_target_guild IS DISTINCT FROM v_actor_guild THEN
+            RAISE EXCEPTION 'House moderators can only inspect safety signals within their assigned house.';
+        END IF;
+    END IF;
+
+    SELECT
+        COUNT(*) FILTER (WHERE blocked_id = p_target_user_id),
+        COUNT(*) FILTER (
+            WHERE blocked_id = p_target_user_id
+              AND created_at >= (v_now - INTERVAL '30 days')
+        ),
+        COUNT(*) FILTER (WHERE blocker_id = p_target_user_id)
+    INTO v_blocked_by_count, v_blocked_by_30d_count, v_blocking_count
+    FROM public.user_blocks
+    WHERE blocked_id = p_target_user_id OR blocker_id = p_target_user_id;
+
+    SELECT
+        COUNT(*),
+        COUNT(*) FILTER (WHERE r.status = 'open')
+    INTO v_reports_against_count, v_open_reports_against_count
+    FROM public.reports r
+    LEFT JOIN public.posts p ON r.target_type = 'post' AND p.id = r.target_id
+    LEFT JOIN public.comments c ON r.target_type = 'comment' AND c.id = r.target_id
+    WHERE (r.target_type = 'post' AND p.author_id = p_target_user_id)
+       OR (r.target_type = 'comment' AND c.author_id = p_target_user_id);
+
+    SELECT COUNT(*) INTO v_actions_count
+    FROM public.moderation_actions
+    WHERE target_user_id = p_target_user_id
+      AND action IN ('warn', 'restrict_24h', 'restrict_7d', 'remove_content', 'lift_restriction');
+
+    SELECT COUNT(*) INTO v_appeals_count
+    FROM public.moderation_appeals
+    WHERE appellant_id = p_target_user_id;
+
+    INSERT INTO public.moderation_actions (
+        actor_id,
+        target_user_id,
+        target_type,
+        target_id,
+        guild,
+        action,
+        moderator_note,
+        report_ids,
+        metadata,
+        created_at
+    )
+    VALUES (
+        v_actor_id,
+        p_target_user_id,
+        'user',
+        p_target_user_id,
+        COALESCE(v_target_guild, v_actor_guild),
+        'safety_signals_view',
+        'Viewed aggregate user safety signals.',
+        ARRAY[]::UUID[],
+        jsonb_build_object(
+            'blocked_by_count', v_blocked_by_count,
+            'reports_against_count', v_reports_against_count
+        ),
+        v_now
+    );
+
+    RETURN jsonb_build_object(
+        'blocked_by_count', v_blocked_by_count,
+        'blocked_by_30d_count', v_blocked_by_30d_count,
+        'blocking_count', v_blocking_count,
+        'reports_against_count', v_reports_against_count,
+        'open_reports_against_count', v_open_reports_against_count,
+        'actions_count', v_actions_count,
+        'appeals_count', v_appeals_count
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_user_safety_signals(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_user_safety_signals(UUID) TO authenticated;
+
 -- -----------------------------------------------------------------------------
 -- MESSAGING & PRESENCE (Direct & Group Messages)
 -- -----------------------------------------------------------------------------
@@ -1646,6 +2489,7 @@ CREATE TABLE IF NOT EXISTS public.messages (
 CREATE INDEX IF NOT EXISTS idx_conversations_updated ON public.conversations (updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_participants_user ON public.conversation_participants (user_id, last_read_at);
 CREATE INDEX IF NOT EXISTS idx_messages_conversation_created ON public.messages (conversation_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_conversation_created_at_desc ON public.messages (conversation_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_shared_post ON public.messages (shared_post_id) WHERE shared_post_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_messages_reply_to_id ON public.messages (reply_to_id) WHERE reply_to_id IS NOT NULL;
 
@@ -1762,6 +2606,15 @@ CREATE POLICY "Users can insert messages into their conversations"
             SELECT 1 FROM public.conversation_participants
             WHERE conversation_participants.conversation_id = messages.conversation_id
               AND conversation_participants.user_id = auth.uid()
+        ) AND
+        NOT EXISTS (
+            SELECT 1
+            FROM public.conversations c
+            JOIN public.conversation_participants cp ON cp.conversation_id = c.id
+            WHERE c.id = messages.conversation_id
+              AND c.type = 'direct'
+              AND cp.user_id <> auth.uid()
+              AND public.is_user_blocked_between(auth.uid(), cp.user_id)
         )
     );
 
@@ -1769,6 +2622,93 @@ CREATE POLICY "Members can update messages in their conversations"
     ON public.messages FOR UPDATE
     USING (public.is_conversation_member(conversation_id))
     WITH CHECK (public.is_conversation_member(conversation_id));
+
+CREATE OR REPLACE FUNCTION public.get_conversation_message_summaries(
+    p_conversation_ids UUID[]
+)
+RETURNS TABLE (
+    conversation_id UUID,
+    unread_count INT,
+    last_message_id UUID,
+    last_message_sender_id UUID,
+    last_message_content TEXT,
+    last_message_media_urls TEXT[],
+    last_message_attachments JSONB,
+    last_message_shared_post_id UUID,
+    last_message_type TEXT,
+    last_message_edited_at TIMESTAMPTZ,
+    last_message_is_pinned BOOLEAN,
+    last_message_pinned_by UUID,
+    last_message_unsent_at TIMESTAMPTZ,
+    last_message_created_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Not authenticated';
+    END IF;
+
+    IF p_conversation_ids IS NULL OR cardinality(p_conversation_ids) = 0 THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT
+        cp.conversation_id,
+        COALESCE(unread.unread_count, 0)::INT AS unread_count,
+        latest.id AS last_message_id,
+        latest.sender_id AS last_message_sender_id,
+        latest.content AS last_message_content,
+        latest.media_urls AS last_message_media_urls,
+        latest.attachments AS last_message_attachments,
+        latest.shared_post_id AS last_message_shared_post_id,
+        latest.message_type AS last_message_type,
+        latest.edited_at AS last_message_edited_at,
+        latest.is_pinned AS last_message_is_pinned,
+        latest.pinned_by AS last_message_pinned_by,
+        latest.unsent_at AS last_message_unsent_at,
+        latest.created_at AS last_message_created_at
+    FROM public.conversation_participants cp
+    LEFT JOIN LATERAL (
+        SELECT
+            m.id,
+            m.sender_id,
+            m.content,
+            m.media_urls,
+            m.attachments,
+            m.shared_post_id,
+            m.message_type,
+            m.edited_at,
+            m.is_pinned,
+            m.pinned_by,
+            m.unsent_at,
+            m.created_at
+        FROM public.messages m
+        WHERE m.conversation_id = cp.conversation_id
+        ORDER BY m.created_at DESC
+        LIMIT 1
+    ) latest ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT COUNT(*) AS unread_count
+        FROM public.messages m
+        WHERE m.conversation_id = cp.conversation_id
+          AND m.sender_id <> v_uid
+          AND m.unsent_at IS NULL
+          AND (cp.last_read_at IS NULL OR m.created_at > cp.last_read_at)
+    ) unread ON TRUE
+    WHERE cp.user_id = v_uid
+      AND cp.conversation_id = ANY(p_conversation_ids);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_conversation_message_summaries(UUID[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_conversation_message_summaries(UUID[]) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.get_or_create_direct_conversation(target_user_id UUID)
 RETURNS UUID
@@ -1787,6 +2727,9 @@ BEGIN
     END IF;
     IF current_uid = target_user_id THEN
         RAISE EXCEPTION 'Cannot start conversation with yourself';
+    END IF;
+    IF public.is_user_blocked_between(current_uid, target_user_id) THEN
+        RAISE EXCEPTION 'Cannot start a conversation with this user.';
     END IF;
 
     SELECT cp1.conversation_id INTO existing_conv_id
@@ -2174,18 +3117,28 @@ AS $$
 DECLARE
     v_actor_name TEXT;
     v_actor_username TEXT;
+    v_actor_role TEXT;
+    v_actor_guild TEXT;
     v_post_author_id UUID;
     v_post_title TEXT;
     v_post_visibility TEXT;
     v_post_guild TEXT;
     v_parent_author_id UUID;
     v_preview TEXT;
+    v_short_post_title TEXT;
     v_payload JSONB;
+    v_handles TEXT[];
+    v_can_everyone BOOLEAN;
+    v_allowed_guilds TEXT[];
+    v_has_everyone BOOLEAN;
+    v_target_guilds TEXT[];
 BEGIN
     SELECT
         COALESCE(NULLIF(trim(display_name), ''), username, 'Someone'),
-        username
-    INTO v_actor_name, v_actor_username
+        username,
+        role,
+        guild
+    INTO v_actor_name, v_actor_username, v_actor_role, v_actor_guild
     FROM public.profiles
     WHERE id = NEW.author_id;
 
@@ -2207,10 +3160,20 @@ BEGIN
         WHERE id = NEW.parent_id;
     END IF;
 
-    v_preview := left(trim(COALESCE(NEW.content, '')), 140);
+    v_preview := left(
+        regexp_replace(trim(COALESCE(NEW.content, '')), '\s+', ' ', 'g'),
+        160
+    );
+    v_short_post_title := left(
+        regexp_replace(trim(COALESCE(v_post_title, '')), '\s+', ' ', 'g'),
+        48
+    );
+
     v_payload := jsonb_build_object(
+        'actor_name', v_actor_name,
         'actor_username', v_actor_username,
-        'post_title', v_post_title
+        'post_title', v_post_title,
+        'mention_source', 'comment'
     );
 
     IF NEW.parent_id IS NOT NULL
@@ -2228,7 +3191,7 @@ BEGIN
             NEW.author_id,
             'reply',
             v_actor_name || ' replied to your comment',
-            v_preview,
+            COALESCE(NULLIF(v_preview, ''), 'Tap to view the reply.'),
             NEW.post_id,
             NEW.id,
             v_payload
@@ -2249,42 +3212,163 @@ BEGIN
             v_post_author_id,
             NEW.author_id,
             'comment',
-            v_actor_name || ' commented on your post',
-            v_preview,
+            CASE
+                WHEN length(v_short_post_title) > 0 THEN v_actor_name || ' commented on "' || v_short_post_title || '"'
+                ELSE v_actor_name || ' commented on your post'
+            END,
+            COALESCE(NULLIF(v_preview, ''), 'Tap to view the comment.'),
             NEW.post_id,
             NEW.id,
             v_payload
         );
     END IF;
 
+    SELECT COALESCE(array_agg(DISTINCT lower(m[1])), ARRAY[]::TEXT[])
+    INTO v_handles
+    FROM regexp_matches(
+        COALESCE(NEW.content, ''),
+        '(?:^|[^A-Za-z0-9_@])@([A-Za-z0-9_]{2,20})(?=[^A-Za-z0-9_]|$)',
+        'g'
+    ) AS m;
+
+    IF COALESCE(array_length(v_handles, 1), 0) = 0 THEN
+        RETURN NEW;
+    END IF;
+
+    v_can_everyone :=
+        (v_actor_role IN ('admin', 'mod'))
+        OR (
+            v_actor_role = 'house_mod'
+            AND v_post_visibility = 'house'
+            AND v_post_guild IS NOT NULL
+            AND v_actor_guild = v_post_guild
+        );
+
+    IF v_actor_role IN ('admin', 'mod') THEN
+        v_allowed_guilds := ARRAY['octagram', 'chameleon', 'blue_jays'];
+    ELSIF v_actor_role = 'house_mod' AND v_actor_guild IS NOT NULL THEN
+        v_allowed_guilds := ARRAY[v_actor_guild];
+    ELSE
+        v_allowed_guilds := ARRAY[]::TEXT[];
+    END IF;
+
+    v_has_everyone := v_can_everyone AND ('everyone' = ANY(v_handles));
+
+    SELECT COALESCE(array_agg(mapped.guild_id), ARRAY[]::TEXT[])
+    INTO v_target_guilds
+    FROM (
+        SELECT CASE h
+            WHEN 'octagram' THEN 'octagram'
+            WHEN 'chameleon' THEN 'chameleon'
+            WHEN 'bluejays' THEN 'blue_jays'
+            ELSE NULL
+        END AS guild_id
+        FROM unnest(v_handles) AS h
+    ) AS mapped
+    WHERE mapped.guild_id IS NOT NULL
+      AND mapped.guild_id = ANY(v_allowed_guilds);
+
+    WITH candidate_mentions AS (
+        SELECT
+            p.id AS recipient_id,
+            1 AS priority,
+            v_actor_name || ' mentioned you in a comment' AS title,
+            'user'::TEXT AS mention_kind,
+            NULL::TEXT AS mention_target
+        FROM public.profiles p
+        LEFT JOIN public.notification_preferences np ON np.user_id = p.id
+        WHERE lower(p.username) = ANY(v_handles)
+          AND p.id <> NEW.author_id
+          AND (v_parent_author_id IS NULL OR p.id <> v_parent_author_id)
+          AND (v_post_author_id IS NULL OR p.id <> v_post_author_id)
+          AND COALESCE(np.mentions_enabled, true) = true
+          AND (
+              v_post_visibility <> 'house'
+              OR v_post_guild IS NULL
+              OR p.guild = v_post_guild
+              OR p.role IN ('admin', 'mod')
+          )
+
+        UNION ALL
+
+        SELECT
+            p.id AS recipient_id,
+            2 AS priority,
+            v_actor_name || ' mentioned @' || (
+                CASE p.guild
+                    WHEN 'blue_jays' THEN 'bluejays'
+                    ELSE p.guild
+                END
+            ) || ' in a comment' AS title,
+            'house'::TEXT AS mention_kind,
+            CASE p.guild
+                WHEN 'blue_jays' THEN 'bluejays'
+                ELSE p.guild
+            END AS mention_target
+        FROM public.profiles p
+        LEFT JOIN public.notification_preferences np ON np.user_id = p.id
+        WHERE COALESCE(array_length(v_target_guilds, 1), 0) > 0
+          AND p.guild = ANY(v_target_guilds)
+          AND p.id <> NEW.author_id
+          AND (v_parent_author_id IS NULL OR p.id <> v_parent_author_id)
+          AND (v_post_author_id IS NULL OR p.id <> v_post_author_id)
+          AND COALESCE(np.mentions_enabled, true) = true
+          AND (
+              v_post_visibility <> 'house'
+              OR v_post_guild IS NULL
+              OR p.guild = v_post_guild
+              OR p.role IN ('admin', 'mod')
+          )
+
+        UNION ALL
+
+        SELECT
+            p.id AS recipient_id,
+            3 AS priority,
+            v_actor_name || ' mentioned @everyone in a comment' AS title,
+            'everyone'::TEXT AS mention_kind,
+            'everyone'::TEXT AS mention_target
+        FROM public.profiles p
+        LEFT JOIN public.notification_preferences np ON np.user_id = p.id
+        WHERE v_has_everyone
+          AND p.id <> NEW.author_id
+          AND (v_parent_author_id IS NULL OR p.id <> v_parent_author_id)
+          AND (v_post_author_id IS NULL OR p.id <> v_post_author_id)
+          AND COALESCE(np.mentions_enabled, true) = true
+          AND (
+              v_post_visibility <> 'house'
+              OR v_post_guild IS NULL
+              OR p.guild = v_post_guild
+              OR p.role IN ('admin', 'mod')
+          )
+    ),
+    deduped_mentions AS (
+        SELECT DISTINCT ON (cm.recipient_id)
+            cm.recipient_id,
+            cm.title,
+            cm.mention_kind,
+            cm.mention_target
+        FROM candidate_mentions cm
+        ORDER BY cm.recipient_id, cm.priority ASC
+    )
     INSERT INTO public.notifications (
         recipient_id, actor_id, type, title, body, post_id, comment_id, data
     )
     SELECT
-        p.id,
+        dm.recipient_id,
         NEW.author_id,
         'mention',
-        v_actor_name || ' mentioned you in a comment',
-        v_preview,
+        dm.title,
+        COALESCE(NULLIF(v_preview, ''), 'Tap to view where you were mentioned.'),
         NEW.post_id,
         NEW.id,
-        v_payload
-    FROM (
-        SELECT DISTINCT lower(m[1]) AS uname
-        FROM regexp_matches(COALESCE(NEW.content, ''), '@([A-Za-z0-9_]{1,20})', 'g') AS m
-    ) AS mentioned
-    JOIN public.profiles p ON lower(p.username) = mentioned.uname
-    LEFT JOIN public.notification_preferences np ON np.user_id = p.id
-    WHERE p.id <> NEW.author_id
-      AND (v_parent_author_id IS NULL OR p.id <> v_parent_author_id)
-      AND (v_post_author_id IS NULL OR p.id <> v_post_author_id)
-      AND COALESCE(np.mentions_enabled, true) = true
-      AND (
-          v_post_visibility <> 'house'
-          OR v_post_guild IS NULL
-          OR p.guild = v_post_guild
-          OR p.role = 'admin'
-      );
+        v_payload || jsonb_strip_nulls(
+            jsonb_build_object(
+                'mention_kind', dm.mention_kind,
+                'mention_target', dm.mention_target
+            )
+        )
+    FROM deduped_mentions dm;
 
     RETURN NEW;
 END;
@@ -2305,52 +3389,190 @@ AS $$
 DECLARE
     v_actor_name TEXT;
     v_actor_username TEXT;
+    v_actor_role TEXT;
+    v_actor_guild TEXT;
     v_preview TEXT;
     v_payload JSONB;
+    v_handles TEXT[];
+    v_can_everyone BOOLEAN;
+    v_allowed_guilds TEXT[];
+    v_has_everyone BOOLEAN;
+    v_target_guilds TEXT[];
 BEGIN
     SELECT
         COALESCE(NULLIF(trim(display_name), ''), username, 'Someone'),
-        username
-    INTO v_actor_name, v_actor_username
+        username,
+        role,
+        guild
+    INTO v_actor_name, v_actor_username, v_actor_role, v_actor_guild
     FROM public.profiles
     WHERE id = NEW.author_id;
 
     v_actor_name := COALESCE(v_actor_name, 'Someone');
-    v_preview := left(trim(COALESCE(NULLIF(trim(NEW.title), ''), NEW.content, '')), 140);
+    v_preview := left(
+        regexp_replace(
+            trim(COALESCE(NULLIF(trim(NEW.title), ''), NEW.content, '')),
+            '\s+',
+            ' ',
+            'g'
+        ),
+        160
+    );
     v_payload := jsonb_build_object(
+        'actor_name', v_actor_name,
         'actor_username', v_actor_username,
-        'post_title', NEW.title
+        'post_title', NEW.title,
+        'mention_source', 'post'
     );
 
+    SELECT COALESCE(array_agg(DISTINCT lower(m[1])), ARRAY[]::TEXT[])
+    INTO v_handles
+    FROM regexp_matches(
+        COALESCE(NEW.title, '') || ' ' || COALESCE(NEW.content, ''),
+        '(?:^|[^A-Za-z0-9_@])@([A-Za-z0-9_]{2,20})(?=[^A-Za-z0-9_]|$)',
+        'g'
+    ) AS m;
+
+    IF COALESCE(array_length(v_handles, 1), 0) = 0 THEN
+        RETURN NEW;
+    END IF;
+
+    v_can_everyone :=
+        (v_actor_role IN ('admin', 'mod'))
+        OR (
+            v_actor_role = 'house_mod'
+            AND NEW.visibility = 'house'
+            AND NEW.guild IS NOT NULL
+            AND v_actor_guild = NEW.guild
+        );
+
+    IF v_actor_role IN ('admin', 'mod') THEN
+        v_allowed_guilds := ARRAY['octagram', 'chameleon', 'blue_jays'];
+    ELSIF v_actor_role = 'house_mod' AND v_actor_guild IS NOT NULL THEN
+        v_allowed_guilds := ARRAY[v_actor_guild];
+    ELSE
+        v_allowed_guilds := ARRAY[]::TEXT[];
+    END IF;
+
+    IF NEW.post_type = 'dispatch' THEN
+        v_can_everyone := false;
+        IF NEW.guild IS NULL THEN
+            v_allowed_guilds := ARRAY[]::TEXT[];
+        ELSE
+            v_allowed_guilds := array_remove(v_allowed_guilds, NEW.guild);
+        END IF;
+    END IF;
+
+    v_has_everyone := v_can_everyone AND ('everyone' = ANY(v_handles));
+
+    SELECT COALESCE(array_agg(mapped.guild_id), ARRAY[]::TEXT[])
+    INTO v_target_guilds
+    FROM (
+        SELECT CASE h
+            WHEN 'octagram' THEN 'octagram'
+            WHEN 'chameleon' THEN 'chameleon'
+            WHEN 'bluejays' THEN 'blue_jays'
+            ELSE NULL
+        END AS guild_id
+        FROM unnest(v_handles) AS h
+    ) AS mapped
+    WHERE mapped.guild_id IS NOT NULL
+      AND mapped.guild_id = ANY(v_allowed_guilds);
+
+    WITH candidate_mentions AS (
+        SELECT
+            p.id AS recipient_id,
+            1 AS priority,
+            v_actor_name || ' mentioned you in a post' AS title,
+            'user'::TEXT AS mention_kind,
+            NULL::TEXT AS mention_target
+        FROM public.profiles p
+        LEFT JOIN public.notification_preferences np ON np.user_id = p.id
+        WHERE lower(p.username) = ANY(v_handles)
+          AND p.id <> NEW.author_id
+          AND COALESCE(np.mentions_enabled, true) = true
+          AND (
+              NEW.visibility <> 'house'
+              OR NEW.guild IS NULL
+              OR p.guild = NEW.guild
+              OR p.role IN ('admin', 'mod')
+          )
+
+        UNION ALL
+
+        SELECT
+            p.id AS recipient_id,
+            2 AS priority,
+            v_actor_name || ' mentioned @' || (
+                CASE p.guild
+                    WHEN 'blue_jays' THEN 'bluejays'
+                    ELSE p.guild
+                END
+            ) || ' in a post' AS title,
+            'house'::TEXT AS mention_kind,
+            CASE p.guild
+                WHEN 'blue_jays' THEN 'bluejays'
+                ELSE p.guild
+            END AS mention_target
+        FROM public.profiles p
+        LEFT JOIN public.notification_preferences np ON np.user_id = p.id
+        WHERE COALESCE(array_length(v_target_guilds, 1), 0) > 0
+          AND p.guild = ANY(v_target_guilds)
+          AND p.id <> NEW.author_id
+          AND COALESCE(np.mentions_enabled, true) = true
+          AND (
+              NEW.visibility <> 'house'
+              OR NEW.guild IS NULL
+              OR p.guild = NEW.guild
+              OR p.role IN ('admin', 'mod')
+          )
+
+        UNION ALL
+
+        SELECT
+            p.id AS recipient_id,
+            3 AS priority,
+            v_actor_name || ' mentioned @everyone in a post' AS title,
+            'everyone'::TEXT AS mention_kind,
+            'everyone'::TEXT AS mention_target
+        FROM public.profiles p
+        LEFT JOIN public.notification_preferences np ON np.user_id = p.id
+        WHERE v_has_everyone
+          AND p.id <> NEW.author_id
+          AND COALESCE(np.mentions_enabled, true) = true
+          AND (
+              NEW.visibility <> 'house'
+              OR NEW.guild IS NULL
+              OR p.guild = NEW.guild
+              OR p.role IN ('admin', 'mod')
+          )
+    ),
+    deduped_mentions AS (
+        SELECT DISTINCT ON (cm.recipient_id)
+            cm.recipient_id,
+            cm.title,
+            cm.mention_kind,
+            cm.mention_target
+        FROM candidate_mentions cm
+        ORDER BY cm.recipient_id, cm.priority ASC
+    )
     INSERT INTO public.notifications (
         recipient_id, actor_id, type, title, body, post_id, data
     )
     SELECT
-        p.id,
+        dm.recipient_id,
         NEW.author_id,
         'mention',
-        v_actor_name || ' mentioned you in a post',
-        v_preview,
+        dm.title,
+        COALESCE(NULLIF(v_preview, ''), 'Tap to view where you were mentioned.'),
         NEW.id,
-        v_payload
-    FROM (
-        SELECT DISTINCT lower(m[1]) AS uname
-        FROM regexp_matches(
-            COALESCE(NEW.title, '') || ' ' || COALESCE(NEW.content, ''),
-            '@([A-Za-z0-9_]{1,20})',
-            'g'
-        ) AS m
-    ) AS mentioned
-    JOIN public.profiles p ON lower(p.username) = mentioned.uname
-    LEFT JOIN public.notification_preferences np ON np.user_id = p.id
-    WHERE p.id <> NEW.author_id
-      AND COALESCE(np.mentions_enabled, true) = true
-      AND (
-          NEW.visibility <> 'house'
-          OR NEW.guild IS NULL
-          OR p.guild = NEW.guild
-          OR p.role = 'admin'
-      );
+        v_payload || jsonb_strip_nulls(
+            jsonb_build_object(
+                'mention_kind', dm.mention_kind,
+                'mention_target', dm.mention_target
+            )
+        )
+    FROM deduped_mentions dm;
 
     RETURN NEW;
 END;
@@ -2373,8 +3595,11 @@ DECLARE
     v_actor_username TEXT;
     v_conv_type TEXT;
     v_conv_title TEXT;
+    v_clean_conv_title TEXT;
     v_notif_title TEXT;
     v_body TEXT;
+    v_media_count INTEGER;
+    v_attachment_count INTEGER;
     v_payload JSONB;
 BEGIN
     IF NEW.message_type = 'system' THEN
@@ -2395,46 +3620,146 @@ BEGIN
     FROM public.conversations
     WHERE id = NEW.conversation_id;
 
-    IF v_conv_type = 'group' AND NULLIF(trim(COALESCE(v_conv_title, '')), '') IS NOT NULL THEN
-        v_notif_title := v_actor_name || ' in ' || trim(v_conv_title);
+    v_clean_conv_title := NULLIF(
+        regexp_replace(trim(COALESCE(v_conv_title, '')), '\s+', ' ', 'g'),
+        ''
+    );
+
+    v_media_count := COALESCE(array_length(NEW.media_urls, 1), 0);
+    v_attachment_count := CASE
+        WHEN NEW.attachments IS NOT NULL AND jsonb_typeof(NEW.attachments) = 'array'
+            THEN jsonb_array_length(NEW.attachments)
+        ELSE 0
+    END;
+
+    IF v_conv_type = 'group' AND v_clean_conv_title IS NOT NULL THEN
+        v_notif_title := v_actor_name || ' in ' || left(v_clean_conv_title, 44);
     ELSE
         v_notif_title := v_actor_name;
     END IF;
 
     IF NEW.content IS NOT NULL AND length(trim(NEW.content)) > 0 THEN
-        v_body := left(trim(NEW.content), 140);
+        v_body := left(regexp_replace(trim(NEW.content), '\s+', ' ', 'g'), 160);
     ELSIF NEW.shared_post_id IS NOT NULL THEN
         v_body := 'Shared a post';
-    ELSIF (NEW.media_urls IS NOT NULL AND array_length(NEW.media_urls, 1) > 0)
-       OR (NEW.attachments IS NOT NULL AND jsonb_typeof(NEW.attachments) = 'array' AND jsonb_array_length(NEW.attachments) > 0) THEN
+    ELSIF v_media_count = 1 THEN
+        v_body := 'Sent a photo';
+    ELSIF v_media_count > 1 THEN
+        v_body := 'Sent ' || v_media_count || ' photos';
+    ELSIF v_attachment_count > 0 THEN
         v_body := 'Sent an attachment';
     ELSE
         v_body := 'Sent a message';
     END IF;
 
     v_payload := jsonb_build_object(
+        'actor_name', v_actor_name,
         'actor_username', v_actor_username,
         'message_id', NEW.id,
-        'conversation_type', COALESCE(v_conv_type, 'direct')
+        'conversation_type', COALESCE(v_conv_type, 'direct'),
+        'conversation_title', v_clean_conv_title,
+        'media_count', v_media_count,
+        'attachment_count', v_attachment_count,
+        'has_shared_post', (NEW.shared_post_id IS NOT NULL)
     );
 
-    INSERT INTO public.notifications (
-        recipient_id, actor_id, type, title, body, conversation_id, data
-    )
-    SELECT
-        cp.user_id,
-        NEW.sender_id,
-        'message',
-        v_notif_title,
-        v_body,
-        NEW.conversation_id,
-        v_payload
-    FROM public.conversation_participants cp
-    LEFT JOIN public.notification_preferences np ON np.user_id = cp.user_id
-    WHERE cp.conversation_id = NEW.conversation_id
-      AND cp.user_id <> NEW.sender_id
-      AND COALESCE(cp.is_muted, FALSE) = FALSE
-      AND COALESCE(np.messages_enabled, true) = true;
+    IF v_conv_type = 'group' THEN
+        WITH extracted_handles AS (
+            SELECT COALESCE(array_agg(DISTINCT lower(m[1])), ARRAY[]::TEXT[]) AS handles
+            FROM regexp_matches(
+                COALESCE(NEW.content, ''),
+                '(?:^|[^A-Za-z0-9_@])@([A-Za-z0-9_]{2,20})(?=[^A-Za-z0-9_]|$)',
+                'g'
+            ) AS m
+        ),
+        participant_matches AS (
+            SELECT
+                cp.user_id,
+                COALESCE(np.mentions_enabled, true) AS mentions_enabled,
+                COALESCE(np.messages_enabled, true) AS messages_enabled,
+                CASE
+                    WHEN lower(p.username) = ANY(eh.handles) THEN 'user'
+                    WHEN (
+                        (p.guild = 'octagram' AND 'octagram' = ANY(eh.handles))
+                        OR (p.guild = 'chameleon' AND 'chameleon' = ANY(eh.handles))
+                        OR (p.guild = 'blue_jays' AND 'bluejays' = ANY(eh.handles))
+                    ) THEN 'house'
+                    WHEN 'everyone' = ANY(eh.handles) THEN 'everyone'
+                    ELSE NULL
+                END AS mention_kind,
+                CASE
+                    WHEN lower(p.username) = ANY(eh.handles) THEN NULL
+                    WHEN p.guild = 'octagram' AND 'octagram' = ANY(eh.handles) THEN 'octagram'
+                    WHEN p.guild = 'chameleon' AND 'chameleon' = ANY(eh.handles) THEN 'chameleon'
+                    WHEN p.guild = 'blue_jays' AND 'bluejays' = ANY(eh.handles) THEN 'bluejays'
+                    WHEN 'everyone' = ANY(eh.handles) THEN 'everyone'
+                    ELSE NULL
+                END AS mention_target
+            FROM public.conversation_participants cp
+            JOIN public.profiles p ON p.id = cp.user_id
+            LEFT JOIN public.notification_preferences np ON np.user_id = cp.user_id
+            CROSS JOIN extracted_handles eh
+            WHERE cp.conversation_id = NEW.conversation_id
+              AND cp.user_id <> NEW.sender_id
+        )
+        INSERT INTO public.notifications (
+            recipient_id, actor_id, type, title, body, conversation_id, data
+        )
+        SELECT
+            pm.user_id,
+            NEW.sender_id,
+            CASE
+                WHEN pm.mention_kind IS NOT NULL AND pm.mentions_enabled THEN 'mention'
+                ELSE 'message'
+            END,
+            CASE
+                WHEN pm.mention_kind IS NOT NULL AND pm.mentions_enabled THEN
+                    v_actor_name || ' mentioned ' ||
+                    CASE pm.mention_kind
+                        WHEN 'everyone' THEN '@everyone'
+                        WHEN 'house' THEN '@' || pm.mention_target
+                        ELSE 'you'
+                    END ||
+                    ' in ' || COALESCE(left(v_clean_conv_title, 44), 'a group chat')
+                ELSE v_notif_title
+            END,
+            v_body,
+            NEW.conversation_id,
+            CASE
+                WHEN pm.mention_kind IS NOT NULL AND pm.mentions_enabled THEN
+                    v_payload || jsonb_strip_nulls(
+                        jsonb_build_object(
+                            'mention_source', 'message',
+                            'mention_kind', pm.mention_kind,
+                            'mention_target', pm.mention_target
+                        )
+                    )
+                ELSE v_payload
+            END
+        FROM participant_matches pm
+        WHERE (pm.mention_kind IS NOT NULL AND pm.mentions_enabled)
+           OR (
+               (pm.mention_kind IS NULL OR NOT pm.mentions_enabled)
+               AND pm.messages_enabled
+           );
+    ELSE
+        INSERT INTO public.notifications (
+            recipient_id, actor_id, type, title, body, conversation_id, data
+        )
+        SELECT
+            cp.user_id,
+            NEW.sender_id,
+            'message',
+            v_notif_title,
+            v_body,
+            NEW.conversation_id,
+            v_payload
+        FROM public.conversation_participants cp
+        LEFT JOIN public.notification_preferences np ON np.user_id = cp.user_id
+        WHERE cp.conversation_id = NEW.conversation_id
+          AND cp.user_id <> NEW.sender_id
+          AND COALESCE(np.messages_enabled, true) = true;
+    END IF;
 
     RETURN NEW;
 END;
@@ -2616,3 +3941,113 @@ CREATE TRIGGER dispatch_push_on_notification_insert
     AFTER INSERT ON public.notifications
     FOR EACH ROW
     EXECUTE FUNCTION public.dispatch_push_notification();
+
+-- -----------------------------------------------------------------------------
+-- User Blocking & Following
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.user_blocks (
+    blocker_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    blocked_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT TIMEZONE('utc'::text, NOW()),
+    PRIMARY KEY (blocker_id, blocked_id),
+    CHECK (blocker_id <> blocked_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_blocks_blocker_id
+    ON public.user_blocks (blocker_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked_id
+    ON public.user_blocks (blocked_id);
+
+ALTER TABLE public.user_blocks ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view own block relationships"
+    ON public.user_blocks FOR SELECT
+    TO authenticated
+    USING (auth.uid() = blocker_id OR auth.uid() = blocked_id);
+
+CREATE POLICY "Users can block other users"
+    ON public.user_blocks FOR INSERT
+    TO authenticated
+    WITH CHECK (auth.uid() = blocker_id AND blocker_id <> blocked_id);
+
+CREATE POLICY "Users can unblock users they blocked"
+    ON public.user_blocks FOR DELETE
+    TO authenticated
+    USING (auth.uid() = blocker_id);
+
+CREATE OR REPLACE FUNCTION public.is_user_blocked_between(
+    user_a UUID,
+    user_b UUID
+)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.user_blocks
+        WHERE (blocker_id = user_a AND blocked_id = user_b)
+           OR (blocker_id = user_b AND blocked_id = user_a)
+    );
+$$;
+
+GRANT EXECUTE ON FUNCTION public.is_user_blocked_between(UUID, UUID) TO authenticated;
+
+CREATE TABLE IF NOT EXISTS public.user_follows (
+    follower_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    following_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT TIMEZONE('utc'::text, NOW()),
+    PRIMARY KEY (follower_id, following_id),
+    CHECK (follower_id <> following_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_follows_following_id
+    ON public.user_follows (following_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_user_follows_follower_id
+    ON public.user_follows (follower_id, created_at DESC);
+
+ALTER TABLE public.user_follows ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Follow relationships are viewable by authenticated users"
+    ON public.user_follows FOR SELECT
+    TO authenticated
+    USING (true);
+
+CREATE POLICY "Users can follow non-blocked users"
+    ON public.user_follows FOR INSERT
+    TO authenticated
+    WITH CHECK (
+        auth.uid() = follower_id
+        AND follower_id <> following_id
+        AND NOT public.is_user_blocked_between(follower_id, following_id)
+    );
+
+CREATE POLICY "Users can unfollow or remove followers"
+    ON public.user_follows FOR DELETE
+    TO authenticated
+    USING (auth.uid() = follower_id OR auth.uid() = following_id);
+
+CREATE OR REPLACE FUNCTION public.handle_user_block_cleanup()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    DELETE FROM public.user_follows
+    WHERE (follower_id = NEW.blocker_id AND following_id = NEW.blocked_id)
+       OR (follower_id = NEW.blocked_id AND following_id = NEW.blocker_id);
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_user_block_cleanup ON public.user_blocks;
+CREATE TRIGGER trg_user_block_cleanup
+    AFTER INSERT ON public.user_blocks
+    FOR EACH ROW
+    EXECUTE FUNCTION public.handle_user_block_cleanup();

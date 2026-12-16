@@ -1,8 +1,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const BASE_VERSION = "1.1.1";
-const RUNTIME_VERSION = process.env.IMPULSE_RUNTIME_VERSION?.trim() || "1.1";
+const BASE_VERSION = "1.2.0";
+const RUNTIME_VERSION = process.env.IMPULSE_RUNTIME_VERSION?.trim() || "1.2";
 const IS_DEV = process.env.APP_VARIANT === "development";
 const APP_VERSION = process.env.IMPULSE_APP_VERSION?.trim() || BASE_VERSION;
 const ANDROID_PACKAGE = IS_DEV
@@ -56,6 +56,7 @@ module.exports = {
 			permissions: [
 				"android.permission.RECORD_AUDIO",
 				"android.permission.POST_NOTIFICATIONS",
+				"android.permission.REQUEST_INSTALL_PACKAGES",
 			],
 			intentFilters: [
 				{
@@ -129,6 +130,16 @@ module.exports = {
 			],
 			"expo-sharing",
 			[
+				"expo-media-library",
+				{
+					photosPermission: "Allow Impulse to access your photos.",
+					savePhotosPermission:
+						"Allow Impulse to save photos to your library.",
+					isAccessMediaLocationEnabled: false,
+					granularPermissions: ["photo"],
+				},
+			],
+			[
 				"expo-notifications",
 				{
 					icon: "./assets/notification-icon.png",
@@ -139,6 +150,7 @@ module.exports = {
 			"@react-native-community/datetimepicker",
 		],
 		extra: {
+			appVariant: IS_DEV ? "development" : "production",
 			router: {},
 			eas: {
 				projectId: "9a4799d7-c269-4a7c-93b8-09fec77e0b50",

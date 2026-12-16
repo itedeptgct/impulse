@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import {
 	ArrowDown,
 	ArrowUp,
+	Ban,
 	Bookmark,
 	Flag,
 	Lock,
@@ -34,6 +35,7 @@ import { DispatchComposerModal } from "@/features/dispatch/components/DispatchCo
 import { SharePostModal } from "@/features/messages/components/SharePostModal";
 import { ReportModal } from "@/features/moderation/components/ReportModal";
 import { ActiveDot } from "@/features/presence";
+import { useSocialStore } from "@/features/social";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 import { useThemeColors } from "@/theme";
@@ -46,6 +48,7 @@ import { isLongPostContent } from "../utils/truncation";
 import { PostComposerModal } from "./PostComposerModal";
 import { PostMediaCarousel } from "./PostMediaCarousel";
 import { PostMediaLightboxModal } from "./PostMediaLightboxModal";
+import { PostPollCard } from "./PostPollCard";
 
 interface PostCardProps {
 	post: Post;
@@ -54,6 +57,7 @@ interface PostCardProps {
 	onPress?: (post: Post) => void;
 	onPostUpdated?: (post: Post) => void;
 	onPostDeleted?: (postId: string) => void;
+	fullBleed?: boolean;
 }
 
 const GUILD_META: Record<
@@ -80,6 +84,22 @@ const GUILD_META: Record<
 	},
 };
 
+const MAX_OVERFLOW_CACHE = 500;
+const measuredOverflowCache = new Set<string>();
+
+function rememberOverflowKey(key: string): void {
+	if (
+		!measuredOverflowCache.has(key) &&
+		measuredOverflowCache.size >= MAX_OVERFLOW_CACHE
+	) {
+		const oldest = measuredOverflowCache.values().next().value;
+		if (oldest !== undefined) {
+			measuredOverflowCache.delete(oldest);
+		}
+	}
+	measuredOverflowCache.add(key);
+}
+
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
 		Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -93,10 +113,11 @@ function PostCardComponent({
 	onPress,
 	onPostUpdated,
 	onPostDeleted,
+	fullBleed = false,
 }: PostCardProps) {
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
-	const { isWideViewport } = useResponsiveLayout();
+	const { isWideViewport, width: viewportWidth } = useResponsiveLayout();
 	const colors = useThemeColors();
 	const isBookmarked = useBookmarksStore((s) =>
 		Boolean(s.bookmarkedIds[post.id]),
@@ -107,6 +128,8 @@ function PostCardComponent({
 	const [isEditOpen, setIsEditOpen] = useState(false);
 	const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 	const [isReportOpen, setIsReportOpen] = useState(false);
+	const [isBlockOpen, setIsBlockOpen] = useState(false);
+	const [isBlocking, setIsBlocking] = useState(false);
 	const [isShareOpen, setIsShareOpen] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
 	const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -117,6 +140,13 @@ function PostCardComponent({
 
 	const tags = normalizePostTags(post.tags);
 	const mediaUrls = normalizePostMedia(post);
+	const hasContent = post.content.trim().length > 0;
+	const hasBodyAttachments = Boolean(
+		post.code_snippet ||
+		mediaUrls.length > 0 ||
+		post.poll ||
+		tags.length > 0,
+	);
 	const enableLinkPreviews = mediaUrls.length === 0;
 	const showLinkPreview = shouldShowLinkPreview(
 		post.content,
@@ -126,8 +156,10 @@ function PostCardComponent({
 		enableLinkPreviews && hasStandaloneMarkdownLink(post.content);
 
 	const isExpanded = expandedPostId === post.id;
+	const overflowCacheKey = `${post.id}:${post.content.length}:${Math.round(viewportWidth / 40)}`;
 	const isTruncatable =
 		measuredOverflowPostId === post.id ||
+		measuredOverflowCache.has(overflowCacheKey) ||
 		isLongPostContent(post.content, {
 			hideStandaloneUrls: showLinkPreview && !hasInlineLinkPreview,
 			compactInlineLinks: true,
@@ -175,13 +207,24 @@ function PostCardComponent({
 	};
 
 	return (
-		<View className="mb-6">
-			<View className="bg-card shadow-neo">
-				<View className="overflow-hidden border-2 border-border bg-card">
+		<View className={fullBleed ? "" : "mb-6"}>
+			<View className={fullBleed ? "bg-surface" : "bg-card shadow-neo"}>
+				<View
+					className={
+						fullBleed
+							? "overflow-hidden border-b-2 border-border bg-surface"
+							: "overflow-hidden border-2 border-border bg-card"
+					}>
 					{/* Author Header Strip */}
 					<View
-						className={`flex-row items-center justify-between border-b-2 border-border bg-surface ${
-							isWideViewport ? "px-5 py-3" : "px-3.5 py-2.5"
+						className={`flex-row items-center justify-between ${
+							fullBleed
+								? "bg-surface px-4 pt-3.5 pb-2"
+								: `border-b-2 border-border bg-surface ${
+										isWideViewport
+											? "px-5 py-3"
+											: "px-3.5 py-2.5"
+									}`
 						}`}>
 						<Pressable
 							accessibilityRole="button"
@@ -207,7 +250,11 @@ function PostCardComponent({
 							className="min-w-0 flex-1 cursor-pointer flex-row items-center gap-2.5 pr-2 hover:opacity-80 active:opacity-75">
 							<View className="relative shrink-0">
 								<View
-									className={`size-8 items-center justify-center overflow-hidden border-2 border-border ${guildMeta?.bg ?? "bg-primary"}`}>
+									className={`items-center justify-center overflow-hidden ${
+										fullBleed
+											? "size-9 border-2 border-border"
+											: "size-8 border-2 border-border"
+									} ${guildMeta?.bg ?? "bg-primary"}`}>
 									{post.author?.avatar_url?.startsWith(
 										"http",
 									) ? (
@@ -263,7 +310,12 @@ function PostCardComponent({
 
 						<View className="shrink-0 flex-row items-center gap-1.5">
 							{post.visibility === "house" && (
-								<View className="flex-row items-center gap-1 border border-border bg-neo-border px-1.5 py-0.5">
+								<View
+									className={`flex-row items-center gap-1 px-1.5 py-0.5 ${
+										fullBleed
+											? "border border-border bg-primary"
+											: "border border-border bg-neo-border"
+									}`}>
 									<Lock
 										size={9}
 										color="#00FF66"
@@ -284,7 +336,11 @@ function PostCardComponent({
 										triggerHaptic();
 										setIsMenuOpen(true);
 									}}
-									className="size-9 cursor-pointer items-center justify-center hover:bg-secondary active:bg-secondary">
+									className={`size-9 cursor-pointer items-center justify-center hover:bg-secondary active:bg-secondary ${
+										fullBleed
+											? "border border-border bg-card"
+											: ""
+									}`}>
 									<MoreHorizontal
 										size={16}
 										color={colors.foreground}
@@ -298,63 +354,90 @@ function PostCardComponent({
 					{/* Editorial Body */}
 					<Pressable
 						onPress={handleCardPress}
-						className={`cursor-pointer bg-card active:opacity-95 ${
-							isWideViewport ? "px-5 py-5" : "px-4 py-4"
+						className={`cursor-pointer active:opacity-95 ${
+							fullBleed
+								? "bg-surface px-4 pt-1 pb-3.5"
+								: `bg-card ${isWideViewport ? "px-5 py-5" : "px-4 py-4"}`
 						}`}>
-						<Text className="mb-2 font-display text-2xl leading-tight tracking-tight text-foreground uppercase">
+						<Text
+							className={`${
+								hasContent || hasBodyAttachments
+									? "mb-2"
+									: "mb-0"
+							} font-display tracking-tight text-foreground uppercase ${
+								fullBleed
+									? "text-[22px] leading-snug"
+									: "text-2xl leading-tight"
+							}`}>
 							{post.title}
 						</Text>
 
-						<MarkdownContent
-							content={post.content}
-							hideStandaloneUrls={
-								showLinkPreview && !hasInlineLinkPreview
-							}
-							enableLinkPreviews={enableLinkPreviews}
-							fontSize={isWideViewport ? 15 : 14}
-							selectable={false}
-							maxHeight={isExpanded ? undefined : 132}
-							onOverflowChange={(overflows) => {
-								if (
-									!isExpanded &&
-									overflows &&
-									measuredOverflowPostId !== post.id
-								) {
-									setMeasuredOverflowPostId(post.id);
-								}
-							}}
-							className={isTruncatable ? "mb-2" : "mb-3"}
-						/>
+						{hasContent && (
+							<>
+								<MarkdownContent
+									content={post.content}
+									hideStandaloneUrls={
+										showLinkPreview && !hasInlineLinkPreview
+									}
+									enableLinkPreviews={enableLinkPreviews}
+									fontSize={isWideViewport ? 15 : 14}
+									selectable={false}
+									maxHeight={isExpanded ? undefined : 132}
+									onOverflowChange={(overflows) => {
+										if (!isExpanded && overflows) {
+											rememberOverflowKey(
+												overflowCacheKey,
+											);
+											if (
+												measuredOverflowPostId !==
+												post.id
+											) {
+												setMeasuredOverflowPostId(
+													post.id,
+												);
+											}
+										}
+									}}
+									className="mb-3"
+								/>
 
-						{isTruncatable && (
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel={
-									isExpanded
-										? "Show less post content"
-										: "See more post content"
-								}
-								hitSlop={6}
-								onPress={(e) => {
-									e.stopPropagation();
-									triggerHaptic();
-									setExpandedPostId(
-										isExpanded ? null : post.id,
-									);
-								}}
-								className="mb-3 cursor-pointer self-start border border-border bg-surface px-2.5 py-1 hover:bg-secondary active:bg-neo-green">
-								<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
-									{isExpanded ? "SHOW LESS" : "READ MORE"}
-								</Text>
-							</Pressable>
-						)}
+								{isTruncatable && (
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel={
+											isExpanded
+												? "Show less post content"
+												: "See more post content"
+										}
+										hitSlop={6}
+										onPress={(e) => {
+											e.stopPropagation();
+											triggerHaptic();
+											setExpandedPostId(
+												isExpanded ? null : post.id,
+											);
+										}}
+										className={`mb-3 cursor-pointer self-start px-2.5 py-1 hover:bg-secondary active:bg-neo-green ${
+											fullBleed
+												? "border border-border bg-card"
+												: "border border-border bg-surface"
+										}`}>
+										<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+											{isExpanded
+												? "SHOW LESS"
+												: "READ MORE"}
+										</Text>
+									</Pressable>
+								)}
 
-						{!hasInlineLinkPreview && (
-							<LinkPreviewList
-								text={post.content}
-								hasMedia={mediaUrls.length > 0}
-								className="mb-3"
-							/>
+								{!hasInlineLinkPreview && (
+									<LinkPreviewList
+										text={post.content}
+										hasMedia={mediaUrls.length > 0}
+										className="mb-3"
+									/>
+								)}
+							</>
 						)}
 
 						{post.code_snippet && (
@@ -368,9 +451,24 @@ function PostCardComponent({
 						{mediaUrls.length > 0 && (
 							<PostMediaCarousel
 								mediaUrls={mediaUrls}
-								height={isWideViewport ? 320 : 220}
+								height={
+									fullBleed ? 240 : isWideViewport ? 320 : 220
+								}
 								onMediaPress={(index) =>
 									setLightboxIndex(index)
+								}
+								className="mb-3"
+							/>
+						)}
+
+						{post.poll && (
+							<PostPollCard
+								poll={post.poll}
+								onPollUpdated={(updatedPoll) =>
+									onPostUpdated?.({
+										...post,
+										poll: updatedPoll,
+									})
 								}
 								className="mb-3"
 							/>
@@ -394,7 +492,11 @@ function PostCardComponent({
 													params: { q: formattedTag },
 												} as any);
 											}}
-											className="cursor-pointer border border-border/60 bg-surface px-2 py-0.5 hover:bg-neo-green active:bg-neo-green">
+											className={`cursor-pointer px-2 py-0.5 hover:bg-neo-green active:bg-neo-green ${
+												fullBleed
+													? "border border-border bg-card"
+													: "border border-border/60 bg-surface"
+											}`}>
 											<Text className="font-mono text-2xs tracking-wider text-foreground uppercase">
 												{formattedTag}
 											</Text>
@@ -406,167 +508,305 @@ function PostCardComponent({
 					</Pressable>
 
 					{/* Docked Structural Action Rail */}
-					<View className="flex-row items-stretch justify-between border-t-2 border-border bg-surface">
-						<View className="flex-row items-stretch">
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Upvote"
-								onPress={() => {
-									triggerHaptic();
-									onVote(post, 1);
-								}}
-								className={`h-11 w-11 cursor-pointer items-center justify-center border-r-2 border-border ${
-									isUpvoted
-										? "bg-neo-green hover:opacity-90"
-										: "hover:bg-secondary active:bg-secondary"
-								}`}>
-								<ArrowUp
-									size={16}
-									color={
+					{fullBleed ? (
+						<View className="flex-row items-center justify-between border-t border-border bg-card px-4 py-2">
+							<View className="flex-row items-center border border-border bg-surface">
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Upvote"
+									onPress={() => {
+										triggerHaptic();
+										onVote(post, 1);
+									}}
+									className={`h-9 w-9 cursor-pointer items-center justify-center ${
 										isUpvoted
-											? colors.inkOnAccent
-											: colors.foreground
-									}
-									strokeWidth={isUpvoted ? 3 : 2.3}
-								/>
-							</Pressable>
+											? "bg-neo-green hover:opacity-90"
+											: "hover:bg-secondary active:bg-secondary"
+									}`}>
+									<ArrowUp
+										size={15}
+										color={
+											isUpvoted
+												? colors.inkOnAccent
+												: colors.foreground
+										}
+										strokeWidth={isUpvoted ? 3 : 2.2}
+									/>
+								</Pressable>
 
-							<View className="min-w-11 items-center justify-center border-r-2 border-border bg-card px-2.5">
-								<Text className="font-display text-sm text-foreground tabular-nums">
-									{score}
-								</Text>
+								<View className="h-9 min-w-10 items-center justify-center border-x border-border px-2">
+									<Text className="font-display text-sm text-foreground tabular-nums">
+										{score}
+									</Text>
+								</View>
+
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Downvote"
+									onPress={() => {
+										triggerHaptic();
+										onVote(post, -1);
+									}}
+									className={`h-9 w-9 cursor-pointer items-center justify-center ${
+										isDownvoted
+											? "bg-primary hover:opacity-90"
+											: "hover:bg-secondary active:bg-secondary"
+									}`}>
+									<ArrowDown
+										size={15}
+										color={
+											isDownvoted
+												? colors.primaryForeground
+												: colors.foreground
+										}
+										strokeWidth={isDownvoted ? 3 : 2.2}
+									/>
+								</Pressable>
 							</View>
 
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Downvote"
-								onPress={() => {
-									triggerHaptic();
-									onVote(post, -1);
-								}}
-								className={`h-11 w-11 cursor-pointer items-center justify-center border-r-2 border-border ${
-									isDownvoted
-										? "bg-primary hover:opacity-90"
-										: "hover:bg-secondary active:bg-secondary"
-								}`}>
-								<ArrowDown
-									size={16}
-									color={
-										isDownvoted
-											? colors.primaryForeground
-											: colors.foreground
-									}
-									strokeWidth={isDownvoted ? 3 : 2.3}
-								/>
-							</Pressable>
-						</View>
-
-						<View className="flex-row items-stretch">
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Comments"
-								onPress={() => {
-									triggerHaptic();
-									onOpenComments(post);
-								}}
-								className="h-11 cursor-pointer flex-row items-center gap-1.5 border-l-2 border-border px-3.5 hover:bg-secondary active:bg-secondary">
-								<MessageSquare
-									size={15}
-									color={colors.foreground}
-									strokeWidth={2.2}
-								/>
-								<Text className="font-bold text-xs text-foreground tabular-nums">
-									{post.comments_count}
-								</Text>
-								{isWideViewport && (
-									<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
-										{post.comments_count === 1
-											? "COMMENT"
-											: "COMMENTS"}
+							<View className="flex-row items-center gap-2">
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Comments"
+									onPress={() => {
+										triggerHaptic();
+										onOpenComments(post);
+									}}
+									className="h-9 cursor-pointer flex-row items-center gap-1.5 border border-border bg-surface px-2.5 hover:bg-secondary active:bg-secondary">
+									<MessageSquare
+										size={15}
+										color={colors.foreground}
+										strokeWidth={2.1}
+									/>
+									<Text className="font-bold text-xs text-foreground tabular-nums">
+										{post.comments_count}
 									</Text>
-								)}
-							</Pressable>
+								</Pressable>
 
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel={
-									isBookmarked
-										? "Remove bookmark"
-										: "Save post"
-								}
-								onPress={() => {
-									if (!user?.id) return;
-									triggerHaptic();
-									void toggleBookmark(user.id, post).then(
-										(saved) => {
-											if (saved) {
-												toast.success(
-													"Saved to bookmarks",
-												);
-											} else {
-												toast.info(
-													"Removed from saved",
-												);
-											}
-										},
-									);
-								}}
-								className={`h-11 cursor-pointer flex-row items-center justify-center gap-1.5 border-l-2 border-border ${
-									isWideViewport ? "px-3.5" : "w-11"
-								} ${
-									isBookmarked
-										? "bg-neo-yellow hover:opacity-90"
-										: "hover:bg-secondary active:bg-secondary"
-								}`}>
-								<Bookmark
-									size={15}
-									color={
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel={
 										isBookmarked
-											? colors.inkOnAccent
-											: colors.foreground
+											? "Remove bookmark"
+											: "Save post"
 									}
-									fill={
+									onPress={() => {
+										if (!user?.id) return;
+										triggerHaptic();
+										void toggleBookmark(user.id, post).then(
+											(saved) => {
+												if (saved) {
+													toast.success(
+														"Saved to bookmarks",
+													);
+												} else {
+													toast.info(
+														"Removed from saved",
+													);
+												}
+											},
+										);
+									}}
+									className={`h-9 w-9 cursor-pointer items-center justify-center border border-border ${
 										isBookmarked
-											? colors.inkOnAccent
-											: "none"
-									}
-									strokeWidth={2.2}
-								/>
-								{isWideViewport && (
-									<Text
-										className={`font-bold text-2xs tracking-wider uppercase ${
+											? "bg-neo-yellow hover:opacity-90"
+											: "bg-surface hover:bg-secondary active:bg-secondary"
+									}`}>
+									<Bookmark
+										size={15}
+										color={
 											isBookmarked
-												? "text-neo-ink"
-												: "text-foreground"
-										}`}>
-										{isBookmarked ? "SAVED" : "SAVE"}
-									</Text>
-								)}
-							</Pressable>
+												? colors.inkOnAccent
+												: colors.foreground
+										}
+										fill={
+											isBookmarked
+												? colors.inkOnAccent
+												: "none"
+										}
+										strokeWidth={2.1}
+									/>
+								</Pressable>
 
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Share post"
-								onPress={() => {
-									triggerHaptic();
-									setIsShareOpen(true);
-								}}
-								className={`h-11 cursor-pointer flex-row items-center justify-center gap-1.5 border-l-2 border-border hover:bg-secondary active:bg-secondary ${
-									isWideViewport ? "px-3.5" : "w-11"
-								}`}>
-								<Share2
-									size={15}
-									color={colors.foreground}
-									strokeWidth={2.2}
-								/>
-								{isWideViewport && (
-									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
-										SHARE
-									</Text>
-								)}
-							</Pressable>
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Share post"
+									onPress={() => {
+										triggerHaptic();
+										setIsShareOpen(true);
+									}}
+									className="h-9 w-9 cursor-pointer items-center justify-center border border-border bg-surface hover:bg-secondary active:bg-secondary">
+									<Share2
+										size={15}
+										color={colors.foreground}
+										strokeWidth={2.1}
+									/>
+								</Pressable>
+							</View>
 						</View>
-					</View>
+					) : (
+						<View className="flex-row items-stretch justify-between border-t-2 border-border bg-surface">
+							<View className="flex-row items-stretch">
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Upvote"
+									onPress={() => {
+										triggerHaptic();
+										onVote(post, 1);
+									}}
+									className={`h-11 w-11 cursor-pointer items-center justify-center border-r-2 border-border ${
+										isUpvoted
+											? "bg-neo-green hover:opacity-90"
+											: "hover:bg-secondary active:bg-secondary"
+									}`}>
+									<ArrowUp
+										size={16}
+										color={
+											isUpvoted
+												? colors.inkOnAccent
+												: colors.foreground
+										}
+										strokeWidth={isUpvoted ? 3 : 2.3}
+									/>
+								</Pressable>
+
+								<View className="min-w-11 items-center justify-center border-r-2 border-border bg-card px-2.5">
+									<Text className="font-display text-sm text-foreground tabular-nums">
+										{score}
+									</Text>
+								</View>
+
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Downvote"
+									onPress={() => {
+										triggerHaptic();
+										onVote(post, -1);
+									}}
+									className={`h-11 w-11 cursor-pointer items-center justify-center border-r-2 border-border ${
+										isDownvoted
+											? "bg-primary hover:opacity-90"
+											: "hover:bg-secondary active:bg-secondary"
+									}`}>
+									<ArrowDown
+										size={16}
+										color={
+											isDownvoted
+												? colors.primaryForeground
+												: colors.foreground
+										}
+										strokeWidth={isDownvoted ? 3 : 2.3}
+									/>
+								</Pressable>
+							</View>
+
+							<View className="flex-row items-stretch">
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Comments"
+									onPress={() => {
+										triggerHaptic();
+										onOpenComments(post);
+									}}
+									className="h-11 cursor-pointer flex-row items-center gap-1.5 border-l-2 border-border px-3.5 hover:bg-secondary active:bg-secondary">
+									<MessageSquare
+										size={15}
+										color={colors.foreground}
+										strokeWidth={2.2}
+									/>
+									<Text className="font-bold text-xs text-foreground tabular-nums">
+										{post.comments_count}
+									</Text>
+									{isWideViewport && (
+										<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+											{post.comments_count === 1
+												? "COMMENT"
+												: "COMMENTS"}
+										</Text>
+									)}
+								</Pressable>
+
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel={
+										isBookmarked
+											? "Remove bookmark"
+											: "Save post"
+									}
+									onPress={() => {
+										if (!user?.id) return;
+										triggerHaptic();
+										void toggleBookmark(user.id, post).then(
+											(saved) => {
+												if (saved) {
+													toast.success(
+														"Saved to bookmarks",
+													);
+												} else {
+													toast.info(
+														"Removed from saved",
+													);
+												}
+											},
+										);
+									}}
+									className={`h-11 cursor-pointer flex-row items-center justify-center gap-1.5 border-l-2 border-border ${
+										isWideViewport ? "px-3.5" : "w-11"
+									} ${
+										isBookmarked
+											? "bg-neo-yellow hover:opacity-90"
+											: "hover:bg-secondary active:bg-secondary"
+									}`}>
+									<Bookmark
+										size={15}
+										color={
+											isBookmarked
+												? colors.inkOnAccent
+												: colors.foreground
+										}
+										fill={
+											isBookmarked
+												? colors.inkOnAccent
+												: "none"
+										}
+										strokeWidth={2.2}
+									/>
+									{isWideViewport && (
+										<Text
+											className={`font-bold text-2xs tracking-wider uppercase ${
+												isBookmarked
+													? "text-neo-ink"
+													: "text-foreground"
+											}`}>
+											{isBookmarked ? "SAVED" : "SAVE"}
+										</Text>
+									)}
+								</Pressable>
+
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Share post"
+									onPress={() => {
+										triggerHaptic();
+										setIsShareOpen(true);
+									}}
+									className={`h-11 cursor-pointer flex-row items-center justify-center gap-1.5 border-l-2 border-border hover:bg-secondary active:bg-secondary ${
+										isWideViewport ? "px-3.5" : "w-11"
+									}`}>
+									<Share2
+										size={15}
+										color={colors.foreground}
+										strokeWidth={2.2}
+									/>
+									{isWideViewport && (
+										<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+											SHARE
+										</Text>
+									)}
+								</Pressable>
+							</View>
+						</View>
+					)}
 				</View>
 			</View>
 
@@ -630,21 +870,38 @@ function PostCardComponent({
 					)}
 
 					{user && user.id !== post.author_id && (
-						<NeoButton
-							variant="outline"
-							startContent={
-								<Flag
-									size={16}
-									color="#ff2a00"
-									strokeWidth={2.2}
-								/>
-							}
-							onPress={() => {
-								setIsMenuOpen(false);
-								setIsReportOpen(true);
-							}}>
-							REPORT POST
-						</NeoButton>
+						<>
+							<NeoButton
+								variant="outline"
+								startContent={
+									<Flag
+										size={16}
+										color="#ff2a00"
+										strokeWidth={2.2}
+									/>
+								}
+								onPress={() => {
+									setIsMenuOpen(false);
+									setIsReportOpen(true);
+								}}>
+								REPORT POST
+							</NeoButton>
+							<NeoButton
+								variant="destructive"
+								startContent={
+									<Ban
+										size={16}
+										color="#FFFFFF"
+										strokeWidth={2.2}
+									/>
+								}
+								onPress={() => {
+									setIsMenuOpen(false);
+									setIsBlockOpen(true);
+								}}>
+								BLOCK @{post.author.username}
+							</NeoButton>
+						</>
 					)}
 				</View>
 			</MobileSheet>
@@ -701,12 +958,53 @@ function PostCardComponent({
 					},
 				]}
 			/>
+
+			<MobileAlertSheet
+				open={isBlockOpen}
+				onOpenChange={setIsBlockOpen}
+				type="warning"
+				title={`Block @${post.author.username}`}
+				description="Blocked users cannot send you direct messages, follow you, or appear in your feed and search results. Any mutual follow links will be removed."
+				actions={[
+					{
+						label: "Block User",
+						variant: "destructive",
+						loading: isBlocking,
+						onPress: async () => {
+							if (!user?.id || isBlocking) return;
+							setIsBlocking(true);
+							try {
+								await useSocialStore
+									.getState()
+									.block(user.id, post.author_id);
+								setIsBlockOpen(false);
+								toast.success(
+									`Blocked @${post.author.username}.`,
+									"USER BLOCKED",
+								);
+							} catch {
+								toast.error(
+									"Failed to block user. Please try again.",
+								);
+							} finally {
+								setIsBlocking(false);
+							}
+						},
+					},
+					{
+						label: "Cancel",
+						variant: "outline",
+						onPress: () => setIsBlockOpen(false),
+					},
+				]}
+			/>
 		</View>
 	);
 }
 
 // may god help the ones who will maintain this in the future
 function areEqual(prevProps: PostCardProps, nextProps: PostCardProps): boolean {
+	if (prevProps.fullBleed !== nextProps.fullBleed) return false;
 	if (prevProps.onVote !== nextProps.onVote) return false;
 	if (prevProps.onOpenComments !== nextProps.onOpenComments) return false;
 	if (prevProps.onPress !== nextProps.onPress) return false;
@@ -732,6 +1030,7 @@ function areEqual(prevProps: PostCardProps, nextProps: PostCardProps): boolean {
 		p.downvotes_count !== n.downvotes_count ||
 		p.comments_count !== n.comments_count ||
 		p.user_vote !== n.user_vote ||
+		p.poll !== n.poll ||
 		p.is_edited !== n.is_edited ||
 		p.created_at !== n.created_at ||
 		p.updated_at !== n.updated_at

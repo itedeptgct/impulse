@@ -17,12 +17,29 @@ export interface GitHubReleaseUpdateInfo {
 	title: string;
 	releaseUrl: string;
 	downloadUrl: string;
+	assetSizeBytes: number | null;
 	publishedAt: string | null;
 }
 
 interface GitHubReleaseAsset {
 	name?: string;
+	size?: number;
 	browser_download_url?: string;
+}
+
+export function formatReleaseAssetSize(
+	bytes: number | null | undefined,
+): string | null {
+	if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes <= 0) {
+		return null;
+	}
+	if (bytes < 1024 * 1024) {
+		return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+	}
+	if (bytes < 1024 * 1024 * 1024) {
+		return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+	}
+	return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 interface GitHubReleasePayload {
@@ -41,7 +58,14 @@ const NIGHTLY_VERSION_REGEX = /^v?(\d+\.\d+\.\d+)-preview\.([0-9a-f]{7,40})$/i;
 const DEV_VERSION_REGEX = /^v?(\d+\.\d+\.\d+)-dev\.([0-9a-f]{7,40})$/i;
 const STABLE_SEMVER_REGEX = /^v?(\d+)\.(\d+)\.(\d+)$/i;
 
-export function parseAppBuildInfo(version: string): AppBuildInfo {
+export interface ParseAppBuildOptions {
+	isDevelopment?: boolean;
+}
+
+export function parseAppBuildInfo(
+	version: string,
+	options?: ParseAppBuildOptions,
+): AppBuildInfo {
 	const trimmed = version.trim();
 
 	const nightlyMatch = trimmed.match(NIGHTLY_VERSION_REGEX);
@@ -64,10 +88,14 @@ export function parseAppBuildInfo(version: string): AppBuildInfo {
 		};
 	}
 
+	const fallbackChannel: AppReleaseChannel = options?.isDevelopment
+		? "development"
+		: "stable";
+
 	const stableMatch = trimmed.match(STABLE_SEMVER_REGEX);
 	if (stableMatch) {
 		return {
-			channel: "stable",
+			channel: fallbackChannel,
 			version: trimmed,
 			semver: `${stableMatch[1]}.${stableMatch[2]}.${stableMatch[3]}`,
 			commitSha: null,
@@ -75,7 +103,7 @@ export function parseAppBuildInfo(version: string): AppBuildInfo {
 	}
 
 	return {
-		channel: "stable",
+		channel: fallbackChannel,
 		version: trimmed,
 		semver: null,
 		commitSha: null,
@@ -164,8 +192,9 @@ async function fetchGitHubRelease(
 
 export async function checkGitHubReleaseUpdate(
 	currentVersion: string,
+	options?: ParseAppBuildOptions,
 ): Promise<GitHubReleaseUpdateInfo | null> {
-	const build = parseAppBuildInfo(currentVersion);
+	const build = parseAppBuildInfo(currentVersion, options);
 	if (build.channel === "development") {
 		return null;
 	}
@@ -200,6 +229,10 @@ export async function checkGitHubReleaseUpdate(
 			title: release.name?.trim() || "Nightly Build",
 			releaseUrl,
 			downloadUrl: apkAsset?.browser_download_url || releaseUrl,
+			assetSizeBytes:
+				typeof apkAsset?.size === "number" && apkAsset.size > 0
+					? apkAsset.size
+					: null,
 			publishedAt: release.published_at ?? null,
 		};
 	}
@@ -232,6 +265,10 @@ export async function checkGitHubReleaseUpdate(
 		title: release.name?.trim() || `Impulse ${remoteSemver}`,
 		releaseUrl,
 		downloadUrl: apkAsset?.browser_download_url || releaseUrl,
+		assetSizeBytes:
+			typeof apkAsset?.size === "number" && apkAsset.size > 0
+				? apkAsset.size
+				: null,
 		publishedAt: release.published_at ?? null,
 	};
 }

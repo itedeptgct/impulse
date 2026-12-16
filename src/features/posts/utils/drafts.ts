@@ -9,12 +9,20 @@ export interface PostComposerDraft {
 	selectedTags: string[];
 	mediaUrls: string[];
 	activeTray: "media" | null;
+	pollEnabled?: boolean;
+	pollOptions?: string[];
+	pollAllowCustomChoices?: boolean;
 	updatedAt: number;
 }
 
 export type PostDraftFields = Pick<
 	PostComposerDraft,
-	"title" | "content" | "selectedTags" | "mediaUrls"
+	| "title"
+	| "content"
+	| "selectedTags"
+	| "mediaUrls"
+	| "pollEnabled"
+	| "pollOptions"
 >;
 
 export type PostEditComparable = Pick<
@@ -23,11 +31,16 @@ export type PostEditComparable = Pick<
 >;
 
 export function hasPostDraftContent(draft: PostDraftFields): boolean {
+	const hasPollContent = Boolean(
+		draft.pollEnabled &&
+		(draft.pollOptions?.some((opt) => opt.trim().length > 0) ?? false),
+	);
 	return Boolean(
 		draft.title.trim() ||
 		draft.content.trim() ||
 		draft.selectedTags.length > 0 ||
-		draft.mediaUrls.length > 0,
+		draft.mediaUrls.length > 0 ||
+		hasPollContent,
 	);
 }
 
@@ -52,6 +65,13 @@ export function parsePostDraft(raw: string | null): PostComposerDraft | null {
 					)
 				: [],
 			activeTray: parsed.activeTray === "media" ? "media" : null,
+			pollEnabled: Boolean(parsed.pollEnabled),
+			pollOptions: Array.isArray(parsed.pollOptions)
+				? parsed.pollOptions.filter(
+						(o): o is string => typeof o === "string",
+					)
+				: ["", ""],
+			pollAllowCustomChoices: Boolean(parsed.pollAllowCustomChoices),
 			updatedAt:
 				typeof parsed.updatedAt === "number"
 					? parsed.updatedAt

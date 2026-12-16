@@ -1,8 +1,14 @@
-import { type InfiniteData, useInfiniteQuery } from "@tanstack/react-query";
+import {
+	type InfiniteData,
+	useInfiniteQuery,
+	useQuery,
+} from "@tanstack/react-query";
+import { useMemo } from "react";
 
+import { getExcludedUserIds, useSocialStore } from "@/features/social";
 import { queryClient } from "@/lib/queryClient";
 
-import { fetchFeedPosts } from "./api";
+import { fetchFeedPosts, fetchTrendingTags } from "./api";
 import type { FeedGuildFilter, FeedSort, PaginatedPosts, Post } from "./types";
 import {
 	flattenUniquePosts,
@@ -27,6 +33,7 @@ export const postKeys = {
 		userId?: string,
 		profileGuild?: string | null,
 		isAdmin?: boolean,
+		followingKey?: string,
 	) =>
 		[
 			"posts",
@@ -36,6 +43,7 @@ export const postKeys = {
 			userId ?? "anon",
 			profileGuild ?? "none",
 			Boolean(isAdmin),
+			followingKey ?? "",
 		] as const,
 };
 
@@ -46,6 +54,7 @@ export interface UseFeedPostsQueryParams {
 	profileGuild?: string | null;
 	isAdmin: boolean;
 	pageSize?: number;
+	followingIds?: string[];
 }
 
 export function useFeedPostsQuery({
@@ -55,7 +64,10 @@ export function useFeedPostsQuery({
 	profileGuild,
 	isAdmin,
 	pageSize = 20,
+	followingIds,
 }: UseFeedPostsQueryParams) {
+	const followingKey =
+		filter === "following" ? (followingIds?.join(",") ?? "") : "";
 	return useInfiniteQuery<
 		PaginatedPosts,
 		Error,
@@ -63,7 +75,14 @@ export function useFeedPostsQuery({
 		ReturnType<typeof postKeys.feed>,
 		number
 	>({
-		queryKey: postKeys.feed(filter, sort, userId, profileGuild, isAdmin),
+		queryKey: postKeys.feed(
+			filter,
+			sort,
+			userId,
+			profileGuild,
+			isAdmin,
+			followingKey,
+		),
 		enabled: Boolean(userId),
 		initialPageParam: 0,
 		queryFn: async ({ pageParam }) => {
@@ -76,6 +95,7 @@ export function useFeedPostsQuery({
 				pageSize,
 				pageParam,
 				"post",
+				followingIds,
 			);
 			const nonDispatchItems = feedResult.items.filter(
 				(post) => post.post_type !== "dispatch",
@@ -125,4 +145,20 @@ export function removePostFromFeedCaches(postId: string) {
 
 export function invalidateFeedCaches() {
 	return queryClient.invalidateQueries({ queryKey: postKeys.feeds() });
+}
+
+export function useTrendingTagsQuery(limit = 8) {
+	const blockedIds = useSocialStore((s) => s.blockedIds);
+	const blockedByIds = useSocialStore((s) => s.blockedByIds);
+	const excludedUserIds = useMemo(
+		() => Array.from(getExcludedUserIds(blockedIds, blockedByIds)).sort(),
+		[blockedIds, blockedByIds],
+	);
+	const excludedKey = excludedUserIds.join(",");
+
+	return useQuery({
+		queryKey: ["posts", "trending-tags", limit, excludedKey],
+		queryFn: () => fetchTrendingTags(limit, excludedUserIds),
+		staleTime: 2 * 60_000,
+	});
 }

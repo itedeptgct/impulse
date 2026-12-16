@@ -18,6 +18,7 @@ import {
 interface ConversationRowProps {
 	conversation: DirectConversationSummary;
 	currentUserId: string;
+	isSelected?: boolean;
 	onPress: (conversationId: string) => void;
 	onLongPress?: (conversation: DirectConversationSummary) => void;
 	onMenuPress?: (conversation: DirectConversationSummary) => void;
@@ -26,6 +27,7 @@ interface ConversationRowProps {
 export const ConversationRow = memo(function ConversationRow({
 	conversation,
 	currentUserId,
+	isSelected = false,
 	onPress,
 	onLongPress,
 	onMenuPress,
@@ -60,7 +62,11 @@ export const ConversationRow = memo(function ConversationRow({
 		<View
 			{...webHoverProps}
 			className={`flex-row items-center border-b border-border/20 ${
-				hasUnread ? "bg-surface" : "bg-background"
+				isSelected
+					? "border-l-4 border-l-border bg-secondary"
+					: hasUnread
+						? "bg-surface"
+						: "bg-background"
 			}`}>
 			<Pressable
 				accessibilityRole="button"

@@ -875,9 +875,35 @@ export async function assignReportTarget(
 		query = query.eq("guild", caller.guild);
 	}
 
-	const { error } = await query;
+	const { data: updatedRows, error } = await query.select("id, guild");
 
 	if (error) throw error;
+
+	const firstRow = updatedRows?.[0] as
+		| { id: string; guild?: GuildId | null }
+		| undefined;
+	if (updatedRows && updatedRows.length > 0) {
+		const targetGuild = firstRow?.guild ?? caller.guild ?? null;
+		const payload = {
+			actor_id: caller.id,
+			target_user_id: assigneeId,
+			target_type: targetType,
+			target_id: targetId,
+			guild: targetGuild,
+			action: "report_assign" as const,
+			moderator_note: assigneeId
+				? `Assigned ${updatedRows.length} open report(s).`
+				: `Unassigned ${updatedRows.length} open report(s).`,
+			public_explanation: null,
+			report_ids: updatedRows.map((r: { id: string }) => r.id),
+			metadata: { assigneeId },
+		};
+		const { error: auditErr } = await supabase
+			.from("moderation_actions")
+			.insert(payload);
+		// Ignore constraint errors on pre-migration databases
+		void auditErr;
+	}
 }
 
 export async function bulkDismissReports(
@@ -961,8 +987,10 @@ export async function bulkDismissReports(
 		target_type: bucket.target_type,
 		target_id: bucket.target_id,
 		guild: bucket.guild,
-		action: "dismiss" as const,
-		moderator_note: trimmedNote,
+		action: "report_bulk_dismiss" as const,
+		moderator_note:
+			trimmedNote ||
+			`Bulk dismissed ${bucket.report_ids.length} report(s).`,
 		public_explanation: null,
 		report_ids: bucket.report_ids,
 	}));
@@ -972,7 +1000,21 @@ export async function bulkDismissReports(
 		.from("moderation_actions")
 		.insert(auditRows);
 
-	if (auditError) throw auditError;
+	if (auditError) {
+		const err = auditError as { code?: string };
+		if (err.code === "23514") {
+			const fallbackRows = auditRows.map((row) => ({
+				...row,
+				action: "dismiss" as const,
+			}));
+			const { error: retryErr } = await supabase
+				.from("moderation_actions")
+				.insert(fallbackRows);
+			if (retryErr) throw retryErr;
+		} else {
+			throw auditError;
+		}
+	}
 
 	let updateQuery = supabase
 		.from("reports")

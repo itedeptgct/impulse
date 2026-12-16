@@ -21,6 +21,7 @@ import {
 	validateUploadFileSize,
 } from "@/lib/media-validation";
 import { toast } from "@/lib/toast";
+import { useWebImagePaste } from "@/lib/use-web-image-paste";
 import { useThemeColors } from "@/theme";
 
 import { useMessagesStore } from "../store";
@@ -197,6 +198,30 @@ export function ChatComposer({
 		);
 	};
 
+	useWebImagePaste({
+		enabled: !disabled && !isSubmitting,
+		onPasteImages: (images) => {
+			if (images.length === 0) return;
+			if (isGroup) {
+				const pasted: SelectedChatImage[] = images.map((img) => ({
+					uri: img.uri,
+					fileSize: img.fileSize,
+				}));
+				setLocalImages((prev) => [...prev, ...pasted]);
+				toast.success(
+					pasted.length === 1
+						? "Image pasted"
+						: `${pasted.length} images pasted`,
+				);
+			} else {
+				const first = images[0];
+				setLocalImageUri(first.uri);
+				setLocalImageFileSize(first.fileSize);
+				toast.success("Image pasted");
+			}
+		},
+	});
+
 	const handleSend = async () => {
 		if (!canSend) return;
 		const rawText = text;
@@ -367,6 +392,7 @@ export function ChatComposer({
 				text={text}
 				cursorIndex={textCursor}
 				candidates={mentionCandidates}
+				scope={isGroup ? "group_chat" : "direct_chat"}
 				onSelectText={(next) => {
 					setText(next);
 					setTextCursor(undefined);

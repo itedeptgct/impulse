@@ -1,5 +1,9 @@
 import type { Profile } from "@/features/auth/types";
 import {
+	getContentTypeFromExtension,
+	readUriAsBinary,
+} from "@/features/auth/utils/upload-utils";
+import {
 	validateBatchFileSizes,
 	validateUploadFileSize,
 } from "@/lib/media-validation";
@@ -144,44 +148,12 @@ export async function fetchConversations(
 
 	if (allPartError) throw allPartError;
 
-	// 3. Fetch latest message for each conversation
-	const { data: recentMessages, error: msgError } = await supabase
-		.from("messages")
-		.select(
-			`
-			id,
-			conversation_id,
-			sender_id,
-			content,
-			media_urls,
-			attachments,
-			shared_post_id,
-			message_type,
-			edited_at,
-			is_pinned,
-			pinned_by,
-			unsent_at,
-			created_at,
-			sender:sender_id (
-				id,
-				username,
-				display_name,
-				avatar_url,
-				role,
-				account_type,
-				guild
-			)
-		`,
-		)
-		.in("conversation_id", conversationIds)
-		.order("created_at", { ascending: false });
-
-	if (msgError) throw msgError;
-
 	// Group participants by conversation
 	const participantsByConv = new Map<string, ConversationParticipant[]>();
+	const senderProfileByConvAndUser = new Map<string, Profile>();
 	(allParticipants || []).forEach((row: any) => {
 		const list = participantsByConv.get(row.conversation_id) || [];
+		const profile = row.profiles as Profile;
 		list.push({
 			conversation_id: row.conversation_id,
 			user_id: row.user_id,
@@ -191,35 +163,159 @@ export async function fetchConversations(
 			is_muted: Boolean(row.is_muted),
 			nickname: row.nickname ?? null,
 			created_at: row.created_at,
-			profile: row.profiles as Profile,
+			profile,
 		});
 		participantsByConv.set(row.conversation_id, list);
+		if (profile) {
+			senderProfileByConvAndUser.set(
+				`${row.conversation_id}:${row.user_id}`,
+				profile,
+			);
+		}
 	});
 
-	// Group messages by conversation
-	const messagesByConv = new Map<string, Message[]>();
-	(recentMessages || []).forEach((row: any) => {
-		const list = messagesByConv.get(row.conversation_id) || [];
-		list.push({
-			id: row.id,
-			conversation_id: row.conversation_id,
-			sender_id: row.sender_id,
-			content: row.content,
-			media_urls: row.media_urls || [],
-			attachments: Array.isArray(row.attachments)
-				? row.attachments
-				: undefined,
-			shared_post_id: row.shared_post_id,
-			message_type: row.message_type ?? "text",
-			edited_at: row.edited_at ?? null,
-			is_pinned: Boolean(row.is_pinned),
-			pinned_by: row.pinned_by ?? null,
-			unsent_at: row.unsent_at ?? null,
-			created_at: row.created_at,
-			sender: row.sender as Profile,
+	// 3. Fetch latest message and unread count per conversation via summary RPC
+	const summaryByConv = new Map<
+		string,
+		{ lastMessage: Message | null; unreadCount: number }
+	>();
+
+	const { data: rpcSummaries, error: rpcError } = await supabase.rpc(
+		"get_conversation_message_summaries",
+		{
+			p_conversation_ids: conversationIds,
+		},
+	);
+
+	if (!rpcError && Array.isArray(rpcSummaries)) {
+		for (const row of rpcSummaries as Array<{
+			conversation_id: string;
+			unread_count: number | null;
+			last_message_id: string | null;
+			last_message_sender_id: string | null;
+			last_message_content: string | null;
+			last_message_media_urls: string[] | null;
+			last_message_attachments: MessageAttachment[] | null;
+			last_message_shared_post_id: string | null;
+			last_message_type: Message["message_type"] | null;
+			last_message_edited_at: string | null;
+			last_message_is_pinned: boolean | null;
+			last_message_pinned_by: string | null;
+			last_message_unsent_at: string | null;
+			last_message_created_at: string | null;
+		}>) {
+			const lastMessage: Message | null =
+				row.last_message_id &&
+				row.last_message_sender_id &&
+				row.last_message_created_at
+					? {
+							id: row.last_message_id,
+							conversation_id: row.conversation_id,
+							sender_id: row.last_message_sender_id,
+							content: row.last_message_content,
+							media_urls: row.last_message_media_urls || [],
+							attachments: Array.isArray(
+								row.last_message_attachments,
+							)
+								? row.last_message_attachments
+								: undefined,
+							shared_post_id: row.last_message_shared_post_id,
+							message_type: row.last_message_type ?? "text",
+							edited_at: row.last_message_edited_at ?? null,
+							is_pinned: Boolean(row.last_message_is_pinned),
+							pinned_by: row.last_message_pinned_by ?? null,
+							unsent_at: row.last_message_unsent_at ?? null,
+							created_at: row.last_message_created_at,
+							sender: senderProfileByConvAndUser.get(
+								`${row.conversation_id}:${row.last_message_sender_id}`,
+							),
+						}
+					: null;
+
+			summaryByConv.set(row.conversation_id, {
+				lastMessage,
+				unreadCount: row.unread_count ?? 0,
+			});
+		}
+	} else if (
+		rpcError &&
+		rpcError.code !== "42883" &&
+		rpcError.code !== "PGRST202" &&
+		!rpcError.message?.includes("get_conversation_message_summaries")
+	) {
+		throw rpcError;
+	} else {
+		// Bounded fallback before migration is applied
+		const { data: recentMessages, error: msgError } = await supabase
+			.from("messages")
+			.select(
+				`
+				id,
+				conversation_id,
+				sender_id,
+				content,
+				media_urls,
+				attachments,
+				shared_post_id,
+				message_type,
+				edited_at,
+				is_pinned,
+				pinned_by,
+				unsent_at,
+				created_at,
+				sender:sender_id (
+					id,
+					username,
+					display_name,
+					avatar_url,
+					role,
+					account_type,
+					guild
+				)
+			`,
+			)
+			.in("conversation_id", conversationIds)
+			.order("created_at", { ascending: false })
+			.limit(Math.max(200, conversationIds.length * 25));
+
+		if (msgError) throw msgError;
+
+		const messagesByConv = new Map<string, Message[]>();
+		(recentMessages || []).forEach((row: any) => {
+			const list = messagesByConv.get(row.conversation_id) || [];
+			list.push({
+				id: row.id,
+				conversation_id: row.conversation_id,
+				sender_id: row.sender_id,
+				content: row.content,
+				media_urls: row.media_urls || [],
+				attachments: Array.isArray(row.attachments)
+					? row.attachments
+					: undefined,
+				shared_post_id: row.shared_post_id,
+				message_type: row.message_type ?? "text",
+				edited_at: row.edited_at ?? null,
+				is_pinned: Boolean(row.is_pinned),
+				pinned_by: row.pinned_by ?? null,
+				unsent_at: row.unsent_at ?? null,
+				created_at: row.created_at,
+				sender: row.sender as Profile,
+			});
+			messagesByConv.set(row.conversation_id, list);
 		});
-		messagesByConv.set(row.conversation_id, list);
-	});
+
+		for (const part of myParticipations) {
+			const convMessages = messagesByConv.get(part.conversation_id) || [];
+			summaryByConv.set(part.conversation_id, {
+				lastMessage: convMessages[0] || null,
+				unreadCount: calculateUnreadCount(
+					convMessages,
+					part.last_read_at,
+					userId,
+				),
+			});
+		}
+	}
 
 	const summaries: DirectConversationSummary[] = [];
 
@@ -231,14 +327,7 @@ export async function fetchConversations(
 			participantsByConv.get(part.conversation_id) || [];
 		const otherParticipant =
 			convParticipants.find((p) => p.user_id !== userId)?.profile || null;
-		const convMessages = messagesByConv.get(part.conversation_id) || [];
-		const lastMessage = convMessages[0] || null;
-
-		const unreadCount = calculateUnreadCount(
-			convMessages,
-			part.last_read_at,
-			userId,
-		);
+		const msgSummary = summaryByConv.get(part.conversation_id);
 
 		summaries.push({
 			id: conv.id,
@@ -249,8 +338,8 @@ export async function fetchConversations(
 			updated_at: conv.updated_at,
 			is_pinned: Boolean(part.is_pinned),
 			is_muted: Boolean((part as { is_muted?: boolean }).is_muted),
-			last_message: lastMessage,
-			unread_count: unreadCount,
+			last_message: msgSummary?.lastMessage ?? null,
+			unread_count: msgSummary?.unreadCount ?? 0,
 			other_participant: otherParticipant,
 			participants: convParticipants,
 		});
@@ -582,21 +671,36 @@ export async function uploadChatMediaFromUri(
 	userId: string,
 	uri: string,
 ): Promise<string> {
+	const isOpaqueUri =
+		uri.startsWith("data:") ||
+		uri.startsWith("blob:") ||
+		uri.startsWith("content:") ||
+		uri.startsWith("ph:");
 	const cleanUri = uri.split("?")[0] ?? uri;
-	const extCandidate = cleanUri.includes(".")
-		? cleanUri.split(".").pop()?.toLowerCase()
-		: null;
-	const extension =
-		extCandidate && extCandidate.length <= 5 ? extCandidate : "jpg";
-	const contentType =
-		extension === "png"
-			? "image/png"
-			: extension === "webp"
-				? "image/webp"
-				: "image/jpeg";
+	const extCandidate =
+		!isOpaqueUri && cleanUri.includes(".")
+			? cleanUri.split(".").pop()?.toLowerCase()
+			: null;
+	const uriExtension =
+		extCandidate && extCandidate.length <= 5 ? extCandidate : null;
+	const fallbackMime = getContentTypeFromExtension(uriExtension || "jpg");
 
-	const response = await fetch(uri);
-	const binaryData = await response.arrayBuffer();
+	const { data: binaryData, contentType } = await readUriAsBinary(
+		uri,
+		fallbackMime,
+	);
+	const mime = (contentType || "").split(";")[0].trim().toLowerCase();
+	const extension =
+		mime === "image/png"
+			? "png"
+			: mime === "image/webp"
+				? "webp"
+				: mime === "image/gif"
+					? "gif"
+					: mime === "image/jpeg" || mime === "image/jpg"
+						? "jpg"
+						: uriExtension || "jpg";
+
 	return uploadChatMedia(userId, binaryData, extension, contentType);
 }
 

@@ -31,6 +31,7 @@ import {
 	ModalSurface,
 	NeoInput,
 } from "@/components/ui";
+import { isReservedUsername } from "@/features/posts/utils/mentions";
 import { useThemeColors } from "@/theme";
 
 import { PasswordRequirementsList } from "./PasswordRequirementsList";
@@ -131,6 +132,12 @@ export function AccountSettingsModal({
 		if (!/^[a-zA-Z0-9_]+$/.test(trimmed)) {
 			setUsernameError(
 				"Username can only contain letters, numbers, and underscores.",
+			);
+			return;
+		}
+		if (isReservedUsername(trimmed)) {
+			setUsernameError(
+				"This username is reserved for a special mention.",
 			);
 			return;
 		}

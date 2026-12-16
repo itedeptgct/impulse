@@ -21,7 +21,39 @@ export type ModerationActionType =
 
 export type ModerationAuditActionType =
 	| ModerationActionType
-	| "lift_restriction";
+	| "lift_restriction"
+	| "verify_approve"
+	| "verify_reject"
+	| "verify_bulk_approve"
+	| "verify_bulk_reject"
+	| "verify_reverify"
+	| "intake_mode_update"
+	| "user_role_update"
+	| "user_guild_update"
+	| "user_account_type_update"
+	| "user_account_update"
+	| "user_delete"
+	| "user_bulk_delete"
+	| "post_delete"
+	| "post_bulk_delete"
+	| "report_assign"
+	| "report_bulk_dismiss"
+	| "appeal_approve"
+	| "appeal_reject"
+	| "case_create"
+	| "case_assign"
+	| "case_priority_update"
+	| "case_status_update"
+	| "case_note_add"
+	| "safety_signals_view";
+
+export type ModerationAuditTargetType =
+	| ReportTargetType
+	| "user"
+	| "verification"
+	| "appeal"
+	| "case"
+	| "settings";
 
 export type ReportSortBy = "newest" | "oldest" | "most_reported";
 
@@ -124,13 +156,14 @@ export interface ModerationActionRecord {
 	id: string;
 	actor_id: string | null;
 	target_user_id: string | null;
-	target_type: ReportTargetType | "user";
+	target_type: ModerationAuditTargetType;
 	target_id: string;
 	guild?: GuildId | null;
 	action: ModerationAuditActionType;
 	moderator_note?: string | null;
 	public_explanation?: string | null;
 	report_ids: string[];
+	metadata?: Record<string, unknown> | null;
 	created_at: string;
 	actor?: ReportReporter | null;
 	target_user?: ReportReporter | null;
@@ -164,7 +197,7 @@ export interface AdminModerationAppeal extends ModerationAppeal {
 
 export interface ModerationAuditFilters {
 	action?: ModerationAuditActionType | "all";
-	targetType?: ReportTargetType | "user" | "all";
+	targetType?: ModerationAuditTargetType | "all";
 	search?: string;
 	limit?: number;
 	offset?: number;

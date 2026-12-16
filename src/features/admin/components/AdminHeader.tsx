@@ -2,7 +2,13 @@ import { signOut } from "@auth/api";
 import { useAuthStore } from "@auth/store";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { ArrowLeft, LayoutGrid, List, RefreshCw } from "lucide-react-native";
+import {
+	ArrowLeft,
+	LayoutGrid,
+	List,
+	RefreshCw,
+	Shield,
+} from "lucide-react-native";
 import { useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
@@ -11,6 +17,7 @@ import { useResponsiveLayout } from "@/lib/responsive";
 import { useThemeColors } from "@/theme";
 
 import { useAdminViewMode } from "../hooks/useAdminViewMode";
+import { StaffPermissionsModal } from "./StaffPermissionsModal";
 
 interface AdminHeaderProps {
 	onRefresh?: () => void;
@@ -30,6 +37,7 @@ export function AdminHeader({
 
 	const [isSignOutOpen, setIsSignOutOpen] = useState(false);
 	const [isSigningOut, setIsSigningOut] = useState(false);
+	const [isPermissionsOpen, setIsPermissionsOpen] = useState(false);
 
 	const handleSignOut = async () => {
 		setIsSigningOut(true);
@@ -185,8 +193,39 @@ export function AdminHeader({
 							)}
 						</NeoButton>
 					) : null}
+
+					<NeoButton
+						size="sm"
+						variant="outline"
+						className={showDesktopNav ? "px-3" : "size-9 px-0"}
+						onPress={() => setIsPermissionsOpen(true)}
+						accessibilityLabel="View Staff Permissions Matrix"
+						startContent={
+							showDesktopNav ? (
+								<Shield
+									size={14}
+									color={colors.foreground}
+									strokeWidth={2.4}
+								/>
+							) : undefined
+						}>
+						{showDesktopNav ? (
+							"PERMISSIONS"
+						) : (
+							<Shield
+								size={14}
+								color={colors.foreground}
+								strokeWidth={2.4}
+							/>
+						)}
+					</NeoButton>
 				</View>
 			</View>
+
+			<StaffPermissionsModal
+				open={isPermissionsOpen}
+				onOpenChange={setIsPermissionsOpen}
+			/>
 
 			<MobileAlertSheet
 				open={isSignOutOpen}

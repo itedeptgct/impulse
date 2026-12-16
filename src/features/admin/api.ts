@@ -14,8 +14,8 @@ import type {
 	ModerationActionRecord,
 	ModerationAppealStatus,
 	ModerationAuditActionType,
+	ModerationAuditTargetType,
 	ReportReporter,
-	ReportTargetType,
 } from "@/features/moderation/types";
 import {
 	buildAppealOutcomeNotification,
@@ -43,6 +43,7 @@ import type {
 	AdminUserVerificationFilter,
 	AdminVerificationItem,
 	BulkDeleteUsersResult,
+	ModerationAnalytics,
 	PlatformSettings,
 	VerificationAccountTypeFilter,
 	VerificationFilter,
@@ -269,6 +270,60 @@ export async function fetchPlatformSettings(): Promise<PlatformSettings> {
 	return data as PlatformSettings;
 }
 
+const PLATFORM_SETTINGS_AUDIT_TARGET_ID =
+	"00000000-0000-0000-0000-000000000001";
+
+export async function recordAdminAuditAction(params: {
+	actorId?: string | null;
+	targetUserId?: string | null;
+	targetType: ModerationAuditTargetType;
+	targetId: string;
+	guild?: GuildId | null;
+	action: ModerationAuditActionType;
+	moderatorNote?: string | null;
+	publicExplanation?: string | null;
+	reportIds?: string[];
+	metadata?: Record<string, unknown>;
+}): Promise<void> {
+	let actorId = params.actorId ?? null;
+	if (!actorId) {
+		const {
+			data: { user },
+		} = await supabase.auth.getUser();
+		actorId = user?.id ?? null;
+	}
+	if (!actorId) return;
+
+	const basePayload = {
+		actor_id: actorId,
+		target_user_id: params.targetUserId ?? null,
+		target_type: params.targetType,
+		target_id: params.targetId,
+		guild: params.guild ?? null,
+		action: params.action,
+		moderator_note: params.moderatorNote?.trim() || null,
+		public_explanation: params.publicExplanation?.trim() || null,
+		report_ids: params.reportIds ?? [],
+	};
+
+	const { error } = await supabase.from("moderation_actions").insert({
+		...basePayload,
+		metadata: params.metadata ?? {},
+	});
+
+	if (!error) return;
+
+	const err = error as { code?: string; message?: string };
+	// Fallback when remote DB has not applied metadata column yet
+	if (
+		err.code === "42703" ||
+		err.code === "PGRST204" ||
+		err.message?.includes("metadata")
+	) {
+		await supabase.from("moderation_actions").insert(basePayload);
+	}
+}
+
 export async function updateVerificationIntakeMode(
 	mode: VerificationIntakeMode,
 	autoRejectReason?: string,
@@ -284,7 +339,19 @@ export async function updateVerificationIntakeMode(
 		autoRejectReason,
 	);
 
-	return upsertPlatformSettings(supabase, updatePayload);
+	const saved = await upsertPlatformSettings(supabase, updatePayload);
+	await recordAdminAuditAction({
+		actorId: user?.id ?? null,
+		targetType: "settings",
+		targetId: PLATFORM_SETTINGS_AUDIT_TARGET_ID,
+		action: "intake_mode_update",
+		moderatorNote: `Intake mode set to ${mode}.`,
+		metadata: {
+			mode,
+			autoRejectReason: saved.auto_reject_reason,
+		},
+	});
+	return saved;
 }
 
 export async function fetchAdminStats(): Promise<AdminStats> {
@@ -798,7 +865,7 @@ export async function approveVerification(
 	adminId: string,
 ): Promise<void> {
 	const now = new Date().toISOString();
-	const { error } = await supabase
+	const { data: updatedRow, error } = await supabase
 		.from("id_verifications")
 		.update({
 			status: "approved",
@@ -807,10 +874,29 @@ export async function approveVerification(
 			rejection_reason: null,
 			updated_at: now,
 		})
-		.eq("id", verificationId);
+		.eq("id", verificationId)
+		.select("id, user_id, requested_account_type")
+		.maybeSingle();
 
 	if (error) throw error;
 	await notifyVerificationDecisionByEmail(verificationId, "approved");
+
+	const typedRow = updatedRow as {
+		id: string;
+		user_id?: string | null;
+		requested_account_type?: string | null;
+	} | null;
+	await recordAdminAuditAction({
+		actorId: adminId,
+		targetUserId: typedRow?.user_id ?? null,
+		targetType: "verification",
+		targetId: verificationId,
+		action: "verify_approve",
+		moderatorNote: "Verification approved.",
+		metadata: typedRow?.requested_account_type
+			? { requested_account_type: typedRow.requested_account_type }
+			: undefined,
+	});
 }
 
 export async function rejectVerification(
@@ -820,7 +906,7 @@ export async function rejectVerification(
 ): Promise<void> {
 	const now = new Date().toISOString();
 	const trimmedReason = reason.trim();
-	const { error } = await supabase
+	const { data: updatedRow, error } = await supabase
 		.from("id_verifications")
 		.update({
 			status: "rejected",
@@ -829,7 +915,9 @@ export async function rejectVerification(
 			rejection_reason: trimmedReason,
 			updated_at: now,
 		})
-		.eq("id", verificationId);
+		.eq("id", verificationId)
+		.select("id, user_id, requested_account_type")
+		.maybeSingle();
 
 	if (error) throw error;
 	await notifyVerificationDecisionByEmail(
@@ -837,6 +925,24 @@ export async function rejectVerification(
 		"rejected",
 		trimmedReason,
 	);
+
+	const typedRow = updatedRow as {
+		id: string;
+		user_id?: string | null;
+		requested_account_type?: string | null;
+	} | null;
+	await recordAdminAuditAction({
+		actorId: adminId,
+		targetUserId: typedRow?.user_id ?? null,
+		targetType: "verification",
+		targetId: verificationId,
+		action: "verify_reject",
+		moderatorNote: trimmedReason,
+		publicExplanation: trimmedReason,
+		metadata: typedRow?.requested_account_type
+			? { requested_account_type: typedRow.requested_account_type }
+			: undefined,
+	});
 }
 
 export async function bulkApproveVerifications(
@@ -859,12 +965,31 @@ export async function bulkApproveVerifications(
 			updated_at: now,
 		})
 		.in("id", uniqueIds)
-		.select("id");
+		.select("id, user_id");
 
 	if (error) throw error;
 
-	const approvedIds = (data || []).map((row: { id: string }) => row.id);
+	const approvedRows = (data || []) as Array<{
+		id: string;
+		user_id?: string | null;
+	}>;
+	const approvedIds = approvedRows.map((row) => row.id);
 	await notifyVerificationDecisionsByEmail(approvedIds, "approved");
+
+	if (approvedIds.length > 0) {
+		await recordAdminAuditAction({
+			actorId: adminId,
+			targetUserId: approvedRows[0]?.user_id ?? null,
+			targetType: "verification",
+			targetId: approvedIds[0],
+			action: "verify_bulk_approve",
+			moderatorNote: `Bulk approved ${approvedIds.length} verification(s).`,
+			metadata: {
+				count: approvedIds.length,
+				verificationIds: approvedIds,
+			},
+		});
+	}
 
 	return { approvedCount: approvedIds.length };
 }
@@ -896,11 +1021,15 @@ export async function bulkRejectVerifications(params: {
 			updated_at: now,
 		})
 		.in("id", uniqueVerificationIds)
-		.select("id");
+		.select("id, user_id");
 
 	if (error) throw error;
 
-	const rejectedIds = (data || []).map((row: { id: string }) => row.id);
+	const rejectedRows = (data || []) as Array<{
+		id: string;
+		user_id?: string | null;
+	}>;
+	const rejectedIds = rejectedRows.map((row) => row.id);
 
 	// Send batch rejection emails BEFORE any account deletion while email records still exist
 	await notifyVerificationDecisionsByEmail(
@@ -908,6 +1037,23 @@ export async function bulkRejectVerifications(params: {
 		"rejected",
 		trimmedReason,
 	);
+
+	if (rejectedIds.length > 0) {
+		await recordAdminAuditAction({
+			actorId: params.adminId,
+			targetUserId: rejectedRows[0]?.user_id ?? null,
+			targetType: "verification",
+			targetId: rejectedIds[0],
+			action: "verify_bulk_reject",
+			moderatorNote: `Bulk rejected ${rejectedIds.length} verification(s): ${trimmedReason}`,
+			publicExplanation: trimmedReason,
+			metadata: {
+				count: rejectedIds.length,
+				deleteAccounts: Boolean(params.deleteAccounts),
+				verificationIds: rejectedIds,
+			},
+		});
+	}
 
 	if (params.deleteAccounts) {
 		const uniqueUserIds = Array.from(
@@ -926,6 +1072,22 @@ export async function bulkRejectVerifications(params: {
 	}
 
 	return { rejectedCount: rejectedIds.length };
+}
+
+export async function requestUserReverification(
+	targetUserId: string,
+	reason?: string,
+): Promise<IdVerification> {
+	const trimmedUserId = targetUserId?.trim();
+	if (!trimmedUserId) {
+		throw new Error("Target user ID is required.");
+	}
+	const { data, error } = await supabase.rpc("admin_request_reverification", {
+		p_target_user_id: trimmedUserId,
+		p_reason: reason?.trim() || null,
+	});
+	if (error) throw error;
+	return data as IdVerification;
 }
 
 export interface FetchAdminUsersParams {
@@ -1278,6 +1440,18 @@ export async function updateUserGuild(
 		.eq("id", trimmedUserId);
 
 	if (error) throw error;
+
+	await recordAdminAuditAction({
+		targetUserId: trimmedUserId,
+		targetType: "user",
+		targetId: trimmedUserId,
+		guild,
+		action: "user_guild_update",
+		moderatorNote: guild
+			? `Assigned user house to ${guild}.`
+			: "Cleared user house assignment.",
+		metadata: { guild },
+	});
 }
 
 export async function updateUserAccountType(
@@ -1321,6 +1495,15 @@ export async function updateUserAccountType(
 		.eq("id", trimmedUserId);
 
 	if (error) throw error;
+
+	await recordAdminAuditAction({
+		targetUserId: trimmedUserId,
+		targetType: "user",
+		targetId: trimmedUserId,
+		action: "user_account_type_update",
+		moderatorNote: `Updated account type to ${accountType}.`,
+		metadata: { account_type: accountType },
+	});
 }
 
 export async function updateUserRole(
@@ -1351,6 +1534,15 @@ export async function updateUserRole(
 		.eq("id", userId);
 
 	if (error) throw error;
+
+	await recordAdminAuditAction({
+		targetUserId: userId,
+		targetType: "user",
+		targetId: userId,
+		action: "user_role_update",
+		moderatorNote: `Updated user role to ${newRole}.`,
+		metadata: { role: newRole },
+	});
 }
 
 export async function restrictUserAccount(params: {
@@ -1798,13 +1990,15 @@ export async function bulkDeleteAdminPosts(
 	}
 
 	const trimmedNote = moderatorNote?.trim() || null;
+	const auditAction =
+		uniquePosts.length > 1 ? "post_bulk_delete" : "post_delete";
 	const auditRows = uniquePosts.map((post) => ({
 		actor_id: user.id,
 		target_user_id: post.author_id || null,
 		target_type: "post" as const,
 		target_id: post.id,
 		guild: post.guild ?? null,
-		action: "remove_content" as const,
+		action: auditAction,
 		moderator_note: trimmedNote,
 		public_explanation: null,
 		report_ids: [] as string[],
@@ -1815,7 +2009,21 @@ export async function bulkDeleteAdminPosts(
 		.from("moderation_actions")
 		.insert(auditRows);
 
-	if (auditError) throw auditError;
+	if (auditError) {
+		const err = auditError as { code?: string };
+		if (err.code === "23514") {
+			const fallbackRows = auditRows.map((r) => ({
+				...r,
+				action: "remove_content" as const,
+			}));
+			const { error: retryErr } = await supabase
+				.from("moderation_actions")
+				.insert(fallbackRows);
+			if (retryErr) throw retryErr;
+		} else {
+			throw auditError;
+		}
+	}
 
 	const postIds = uniquePosts.map((p) => p.id);
 	const { data: deletedRows, error: deleteError } = await supabase
@@ -2089,6 +2297,21 @@ export async function reviewModerationAppeal(params: {
 		}
 	}
 
+	await recordAdminAuditAction({
+		actorId: user.id,
+		targetUserId: appealRow.appellant_id,
+		targetType: "appeal",
+		targetId: appealId,
+		guild: linkedAction?.guild ?? null,
+		action:
+			params.decision === "approved" ? "appeal_approve" : "appeal_reject",
+		moderatorNote: trimmedNote,
+		metadata: {
+			actionId: appealRow.action_id,
+			restrictionLifted,
+		},
+	});
+
 	const notif = buildAppealOutcomeNotification({
 		decision: params.decision,
 		reviewNote: trimmedNote,
@@ -2114,7 +2337,7 @@ export async function reviewModerationAppeal(params: {
 export async function fetchAdminAuditLog(
 	params: {
 		action?: ModerationAuditActionType | "all";
-		targetType?: ReportTargetType | "user" | "all";
+		targetType?: ModerationAuditTargetType | "all";
 		search?: string;
 		limit?: number;
 		offset?: number;
@@ -2244,6 +2467,20 @@ export async function adminDeleteUser(
 	if (!data?.success) {
 		throw new Error(data?.error || "Failed to delete user");
 	}
+
+	await recordAdminAuditAction({
+		targetUserId: null,
+		targetType: "user",
+		targetId: targetUserId,
+		action: "user_delete",
+		moderatorNote: options?.onlyUnverified
+			? "Deleted unverified user account."
+			: "Deleted user account.",
+		metadata: {
+			deletedUserId: targetUserId,
+			onlyUnverified: Boolean(options?.onlyUnverified),
+		},
+	});
 }
 
 export async function adminBulkDeleteUsers(
@@ -2309,6 +2546,21 @@ export async function adminBulkDeleteUsers(
 		if (Array.isArray(data.r2Warnings)) {
 			r2Warnings.push(...data.r2Warnings);
 		}
+	}
+
+	if (deletedIds.length > 0) {
+		await recordAdminAuditAction({
+			targetUserId: null,
+			targetType: "user",
+			targetId: deletedIds[0],
+			action: "user_bulk_delete",
+			moderatorNote: `Bulk deleted ${deletedIds.length} user account(s).`,
+			metadata: {
+				count: deletedIds.length,
+				deletedIds,
+				onlyUnverified,
+			},
+		});
 	}
 
 	return {
@@ -2398,6 +2650,14 @@ export async function adminUpdateUserAccount(
 			legalNameUpdates,
 		);
 		if (updated) {
+			await recordAdminAuditAction({
+				targetUserId: payload.targetUserId,
+				targetType: "user",
+				targetId: payload.targetUserId,
+				action: "user_account_update",
+				moderatorNote: "Updated user legal name.",
+				metadata: { fields: ["firstName", "lastName"] },
+			});
 			return;
 		}
 	}
@@ -2429,4 +2689,166 @@ export async function adminUpdateUserAccount(
 	if (hasLegalNameChanges) {
 		await syncLegalNamesDirectly(payload.targetUserId, legalNameUpdates);
 	}
+
+	const changedFields: string[] = [];
+	if (payload.username !== undefined) changedFields.push("username");
+	if (payload.email !== undefined) changedFields.push("email");
+	if (payload.password !== undefined) changedFields.push("password");
+	if (hasLegalNameChanges) changedFields.push("legalName");
+
+	await recordAdminAuditAction({
+		targetUserId: payload.targetUserId,
+		targetType: "user",
+		targetId: payload.targetUserId,
+		action: "user_account_update",
+		moderatorNote: `Updated user account (${changedFields.join(", ")}).`,
+		metadata: { fields: changedFields },
+	});
+}
+
+export async function fetchModerationAnalytics(): Promise<ModerationAnalytics> {
+	const now = Date.now();
+	const dayMs = 24 * 60 * 60 * 1000;
+	const sevenDaysAgoIso = new Date(now - 7 * dayMs).toISOString();
+	const fourteenDaysAgoIso = new Date(now - 14 * dayMs).toISOString();
+	const thirtyDaysAgoIso = new Date(now - 30 * dayMs).toISOString();
+
+	const [openRes, recentResolvedRes, appealsRes] = await Promise.all([
+		supabase
+			.from("reports")
+			.select("id, reason, created_at")
+			.eq("status", "open"),
+		supabase
+			.from("reports")
+			.select("id, reason, status, created_at, resolved_at")
+			.gte("created_at", thirtyDaysAgoIso),
+		supabase.from("moderation_appeals").select("id, status"),
+	]);
+
+	if (openRes.error) throw openRes.error;
+	if (recentResolvedRes.error) throw recentResolvedRes.error;
+	if (appealsRes.error) throw appealsRes.error;
+
+	const openRows = (openRes.data ?? []) as Array<{
+		id: string;
+		reason: string;
+		created_at: string;
+	}>;
+	const recentRows = (recentResolvedRes.data ?? []) as Array<{
+		id: string;
+		reason: string;
+		status: string;
+		created_at: string;
+		resolved_at: string | null;
+	}>;
+	const appealRows = (appealsRes.data ?? []) as Array<{
+		id: string;
+		status: string;
+	}>;
+
+	const openQueueAge = {
+		under24h: 0,
+		oneToThreeDays: 0,
+		overThreeDays: 0,
+	};
+
+	const reportCategories = {
+		spam: 0,
+		harassment: 0,
+		misinformation: 0,
+		inappropriate: 0,
+		other: 0,
+	};
+
+	for (const row of openRows) {
+		const ageMs = Math.max(0, now - new Date(row.created_at).getTime());
+		if (ageMs < dayMs) openQueueAge.under24h += 1;
+		else if (ageMs <= 3 * dayMs) openQueueAge.oneToThreeDays += 1;
+		else openQueueAge.overThreeDays += 1;
+	}
+
+	let reportsLast7d = 0;
+	let reportsPrev7d = 0;
+	const resolutionHours: number[] = [];
+
+	for (const row of recentRows) {
+		if (row.reason in reportCategories) {
+			reportCategories[row.reason as keyof typeof reportCategories] += 1;
+		} else {
+			reportCategories.other += 1;
+		}
+
+		if (row.created_at >= sevenDaysAgoIso) {
+			reportsLast7d += 1;
+		} else if (row.created_at >= fourteenDaysAgoIso) {
+			reportsPrev7d += 1;
+		}
+
+		if (
+			(row.status === "resolved" || row.status === "dismissed") &&
+			row.resolved_at
+		) {
+			const diffHours =
+				(new Date(row.resolved_at).getTime() -
+					new Date(row.created_at).getTime()) /
+				(60 * 60 * 1000);
+			if (Number.isFinite(diffHours) && diffHours >= 0) {
+				resolutionHours.push(diffHours);
+			}
+		}
+	}
+
+	resolutionHours.sort((a, b) => a - b);
+	const avgResolutionHours =
+		resolutionHours.length > 0
+			? Math.round(
+					(resolutionHours.reduce((a, b) => a + b, 0) /
+						resolutionHours.length) *
+						10,
+				) / 10
+			: null;
+	const medianResolutionHours =
+		resolutionHours.length > 0
+			? (() => {
+					const mid = Math.floor(resolutionHours.length / 2);
+					const val =
+						resolutionHours.length % 2 !== 0
+							? resolutionHours[mid]
+							: (resolutionHours[mid - 1] +
+									resolutionHours[mid]) /
+								2;
+					return Math.round(val * 10) / 10;
+				})()
+			: null;
+
+	const appealOutcomes = {
+		pending: 0,
+		approved: 0,
+		rejected: 0,
+		overturnRatePercent: null as number | null,
+	};
+
+	for (const a of appealRows) {
+		if (a.status === "pending") appealOutcomes.pending += 1;
+		else if (a.status === "approved") appealOutcomes.approved += 1;
+		else if (a.status === "rejected") appealOutcomes.rejected += 1;
+	}
+
+	const reviewedAppeals = appealOutcomes.approved + appealOutcomes.rejected;
+	if (reviewedAppeals > 0) {
+		appealOutcomes.overturnRatePercent = Math.round(
+			(appealOutcomes.approved / reviewedAppeals) * 100,
+		);
+	}
+
+	return {
+		avgResolutionHours,
+		medianResolutionHours,
+		resolved30dCount: resolutionHours.length,
+		reportsLast7d,
+		reportsPrev7d,
+		openQueueAge,
+		reportCategories,
+		appealOutcomes,
+	};
 }

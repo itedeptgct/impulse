@@ -1,0 +1,82 @@
+name: Bug Report
+description: Report a bug or regression in Impulse
+labels: ["Status: Unconfirmed"]
+body:
+    - type: markdown
+      attributes:
+          value: |
+              Please fill out the sections below so we can reproduce and fix the bug. For security vulnerabilities, use our private [Security Advisory form](https://github.com/itedeptgct/impulse/security/advisories/new) instead.
+    - type: textarea
+      id: description
+      attributes:
+          label: Describe the bug
+          placeholder: When I tap here, this happens instead...
+      validations:
+          required: true
+    - type: textarea
+      id: steps
+      attributes:
+          label: Steps to reproduce
+          placeholder: |
+              1. Open the Messages tab
+              2. Tap a conversation
+              3. Send a message with an attachment
+      validations:
+          required: true
+    - type: textarea
+      id: expected
+      attributes:
+          label: Expected behavior
+          placeholder: Describe what you expected to happen
+    - type: textarea
+      id: screenshots
+      attributes:
+          label: Screenshots, recordings, or logs (optional)
+          description: Redact any personal information or tokens before uploading.
+    - type: dropdown
+      id: app_version
+      attributes:
+          label: Application version
+          description: Pick the build or release where this occurred.
+          options:
+              # release-options:start
+              - "1.1.1 - latest"
+              - "nightly"
+              - "1.1.0"
+              - "1.0.1"
+              # release-options:end
+              - Web (impulse.rocks)
+              - Development / local build
+              - Other / not listed
+      validations:
+          required: true
+    - type: input
+      id: other_app_version
+      attributes:
+          label: Other application version (optional)
+          description: Fill this in only if you selected "Other / not listed" or a local commit.
+          placeholder: e.g. 1.2.0-dev.abc1234
+    - type: dropdown
+      id: platform
+      attributes:
+          label: Platform
+          description: Pick every platform this affects. (iOS is not yet supported.)
+          multiple: true
+          options:
+              - Android
+              - Web (Desktop)
+              - Web (Mobile)
+      validations:
+          required: true
+    - type: input
+      id: environment
+      attributes:
+          label: Device, OS, or browser version
+          description: Include Android version and device model, or browser and OS for web.
+          placeholder: e.g. Android 15 (Pixel 8), Chrome 131 on Windows 11
+      validations:
+          required: true
+    - type: markdown
+      attributes:
+          value: |
+              Thanks for reporting this issue! We will look into it as soon as possible.

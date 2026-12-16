@@ -30,12 +30,15 @@ import {
 	ModalSurface,
 	NeoButton,
 } from "@/components/ui";
+import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
+import { useWebImagePaste } from "@/lib/use-web-image-paste";
 import { useThemeColors } from "@/theme";
 
 import {
 	createPost,
 	isAllowedPostMediaAsset,
+	normalizePollOptionsInput,
 	normalizePostMedia,
 	normalizePostTags,
 	resolvePostGuild,
@@ -52,6 +55,7 @@ import {
 	savePostDraft,
 } from "../utils/drafts";
 import { formatHashtag } from "../utils/search-filter";
+import { PollComposerSection } from "./PollComposerSection";
 
 export interface PostComposerModalProps {
 	open?: boolean;
@@ -160,6 +164,8 @@ export function PostComposerModal({
 
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
+	const { isWideViewport } = useResponsiveLayout();
+	const fullBleed = !isWideViewport;
 	const themeColors = useThemeColors();
 
 	const [title, setTitle] = useState("");
@@ -170,6 +176,9 @@ export function PostComposerModal({
 	const [tagInput, setTagInput] = useState("");
 	const [isAddingTag, setIsAddingTag] = useState(false);
 	const [mediaUrls, setMediaUrls] = useState<string[]>([]);
+	const [pollEnabled, setPollEnabled] = useState(false);
+	const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
+	const [pollAllowCustomChoices, setPollAllowCustomChoices] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [draftRestored, setDraftRestored] = useState(false);
@@ -195,6 +204,9 @@ export function PostComposerModal({
 		setActiveTray(tray);
 		setSelectedTags([]);
 		setMediaUrls([]);
+		setPollEnabled(false);
+		setPollOptions(["", ""]);
+		setPollAllowCustomChoices(false);
 		setTagInput("");
 		setIsAddingTag(false);
 		setDraftRestored(false);
@@ -247,6 +259,15 @@ export function PostComposerModal({
 					setSelectedTags(saved.selectedTags);
 					setMediaUrls(saved.mediaUrls);
 					setActiveTray(saved.activeTray ?? initialTray);
+					setPollEnabled(Boolean(saved.pollEnabled));
+					setPollOptions(
+						saved.pollOptions && saved.pollOptions.length >= 2
+							? saved.pollOptions
+							: ["", ""],
+					);
+					setPollAllowCustomChoices(
+						Boolean(saved.pollAllowCustomChoices),
+					);
 					setDraftRestored(true);
 				} else {
 					resetComposerFields(initialTray);
@@ -274,6 +295,9 @@ export function PostComposerModal({
 				selectedTags,
 				mediaUrls,
 				activeTray,
+				pollEnabled,
+				pollOptions,
+				pollAllowCustomChoices,
 			});
 		}, 400);
 
@@ -292,6 +316,9 @@ export function PostComposerModal({
 		selectedTags,
 		mediaUrls,
 		activeTray,
+		pollEnabled,
+		pollOptions,
+		pollAllowCustomChoices,
 	]);
 
 	const handleRequestClose = () => {
@@ -320,6 +347,8 @@ export function PostComposerModal({
 			content,
 			selectedTags,
 			mediaUrls,
+			pollEnabled,
+			pollOptions,
 		});
 		if (hasContent) {
 			setCloseConfirmOpen(true);
@@ -345,6 +374,9 @@ export function PostComposerModal({
 			selectedTags,
 			mediaUrls,
 			activeTray,
+			pollEnabled,
+			pollOptions,
+			pollAllowCustomChoices,
 		});
 		setCloseConfirmOpen(false);
 		handleClose();
@@ -408,6 +440,26 @@ export function PostComposerModal({
 		}
 	};
 
+	useWebImagePaste({
+		enabled: isOpen && !isSubmitting,
+		onPasteImages: (images) => {
+			const validUris = images
+				.filter((asset) => isAllowedPostMediaAsset(asset))
+				.map((asset) => asset.uri)
+				.filter(Boolean);
+			if (validUris.length === 0) return;
+			setMediaUrls((prev) =>
+				Array.from(new Set([...prev, ...validUris])),
+			);
+			setActiveTray("media");
+			toast.success(
+				validUris.length === 1
+					? "Image pasted"
+					: `${validUris.length} images pasted`,
+			);
+		},
+	});
+
 	const takePhoto = async () => {
 		try {
 			const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -440,8 +492,8 @@ export function PostComposerModal({
 	const handleSubmit = async () => {
 		if (isSubmitting) return;
 
-		if (!title.trim() || !content.trim() || !user?.id) {
-			setError("Post title and content cannot be blank.");
+		if (!title.trim() || !user?.id) {
+			setError("Post title cannot be blank.");
 			return;
 		}
 
@@ -462,6 +514,14 @@ export function PostComposerModal({
 			return;
 		}
 
+		const normalizedPollOptions = pollEnabled
+			? normalizePollOptionsInput(pollOptions)
+			: [];
+		if (pollEnabled && normalizedPollOptions.length < 2) {
+			setError("Polls require at least 2 unique non-empty choices.");
+			return;
+		}
+
 		setIsSubmitting(true);
 		setError(null);
 
@@ -478,6 +538,14 @@ export function PostComposerModal({
 			image_url: serializePostMediaUrl(mediaUrls),
 			image_urls: mediaUrls,
 			tags: selectedTags,
+			...(!isEditing && pollEnabled
+				? {
+						poll: {
+							options: normalizedPollOptions,
+							allow_custom_choices: pollAllowCustomChoices,
+						},
+					}
+				: {}),
 		};
 
 		try {
@@ -551,12 +619,17 @@ export function PostComposerModal({
 		},
 	];
 
+	const hasInvalidPoll =
+		!isEditing &&
+		pollEnabled &&
+		normalizePollOptionsInput(pollOptions).length < 2;
+
 	const isSubmitDisabled =
 		isSubmitting ||
 		!title.trim() ||
-		!content.trim() ||
 		title.length > 120 ||
-		content.length > 5000;
+		content.length > 5000 ||
+		hasInvalidPoll;
 
 	return (
 		<Modal
@@ -653,12 +726,23 @@ export function PostComposerModal({
 					keyboardShouldPersistTaps="handled"
 					contentContainerStyle={{
 						flexGrow: 1,
-						padding: 16,
+						paddingTop: fullBleed ? 0 : 16,
+						paddingHorizontal: fullBleed ? 0 : 16,
 						paddingBottom: 40,
 					}}>
-					<View className="mx-auto w-full max-w-xl gap-5">
+					<View
+						className={
+							fullBleed
+								? "w-full"
+								: "mx-auto w-full max-w-xl gap-5"
+						}>
 						{error && (
-							<View className="flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3">
+							<View
+								className={
+									fullBleed
+										? "flex-row items-center gap-2.5 border-b-2 border-destructive bg-destructive/10 px-4 py-3"
+										: "flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3"
+								}>
 								<AlertCircle
 									size={16}
 									color={themeColors.destructive}
@@ -671,8 +755,18 @@ export function PostComposerModal({
 						)}
 
 						{/* Target Audience Segmented Bar */}
-						<View className="bg-surface shadow-neo-sm">
-							<View className="flex-row items-stretch overflow-hidden border-2 border-border bg-surface">
+						<View
+							className={
+								fullBleed
+									? "bg-surface"
+									: "bg-surface shadow-neo-sm"
+							}>
+							<View
+								className={`flex-row items-stretch overflow-hidden bg-surface ${
+									fullBleed
+										? "border-b-2 border-border"
+										: "border-2 border-border"
+								}`}>
 								<Pressable
 									accessibilityRole="radio"
 									accessibilityState={{
@@ -736,8 +830,16 @@ export function PostComposerModal({
 						</View>
 
 						{/* Unified Editor Card */}
-						<View className="bg-card shadow-neo">
-							<View className="overflow-hidden border-2 border-border bg-card">
+						<View
+							className={
+								fullBleed ? "bg-card" : "bg-card shadow-neo"
+							}>
+							<View
+								className={`overflow-hidden bg-card ${
+									fullBleed
+										? "border-b-2 border-border"
+										: "border-2 border-border"
+								}`}>
 								{/* Headline Strip */}
 								<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-4 py-2">
 									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
@@ -761,7 +863,7 @@ export function PostComposerModal({
 								{/* Content Strip */}
 								<View className="flex-row items-center justify-between border-y-2 border-border bg-surface px-4 py-2">
 									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
-										CONTENT *
+										CONTENT (OPTIONAL)
 									</Text>
 									<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
 										{content.length}/5000
@@ -773,6 +875,12 @@ export function PostComposerModal({
 									onChangeText={setContent}
 									maxLength={5000}
 									disabled={isSubmitting}
+									mentionScope="post"
+									mentionGuild={
+										visibility === "house"
+											? effectiveGuild
+											: null
+									}
 									placeholder="Drop your thoughts, markdown, $math$, or ```code```..."
 									emptyPreviewText="Nothing to preview yet."
 								/>
@@ -865,9 +973,37 @@ export function PostComposerModal({
 							</View>
 						</View>
 
+						{!isEditing && (
+							<PollComposerSection
+								enabled={pollEnabled}
+								onToggleEnabled={(next) => {
+									setPollEnabled(next);
+									if (next && pollOptions.length < 2) {
+										setPollOptions(["", ""]);
+									}
+								}}
+								options={pollOptions}
+								onChangeOptions={setPollOptions}
+								allowCustomChoices={pollAllowCustomChoices}
+								onToggleAllowCustomChoices={
+									setPollAllowCustomChoices
+								}
+								disabled={isSubmitting}
+								fullBleed={fullBleed}
+							/>
+						)}
+
 						{/* Tags Card */}
-						<View className="bg-card shadow-neo-sm">
-							<View className="overflow-hidden border-2 border-border bg-card">
+						<View
+							className={
+								fullBleed ? "bg-card" : "bg-card shadow-neo-sm"
+							}>
+							<View
+								className={`overflow-hidden bg-card ${
+									fullBleed
+										? "border-b-2 border-border"
+										: "border-2 border-border"
+								}`}>
 								<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-4 py-2">
 									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
 										TAGS
@@ -877,7 +1013,10 @@ export function PostComposerModal({
 									</Text>
 								</View>
 
-								<View className="flex-row flex-wrap items-center gap-2 bg-card p-3">
+								<View
+									className={`flex-row flex-wrap items-center gap-2 bg-card ${
+										fullBleed ? "px-4 py-3.5" : "p-3"
+									}`}>
 									{selectedTags.map((tag) => {
 										const displayTag = formatHashtag(tag);
 										return (

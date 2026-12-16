@@ -39,6 +39,7 @@ import {
 } from "@/features/posts/api";
 import { PostMediaCarousel } from "@/features/posts/components/PostMediaCarousel";
 import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLightboxModal";
+import { PostPollCard } from "@/features/posts/components/PostPollCard";
 import type { Post } from "@/features/posts/types";
 import { formatHashtag } from "@/features/posts/utils/search-filter";
 import { isLongPostContent } from "@/features/posts/utils/truncation";
@@ -53,6 +54,7 @@ export interface DispatchCardProps {
 	onPress?: (post: Post) => void;
 	onPostUpdated?: (post: Post) => void;
 	onPostDeleted?: (postId: string) => void;
+	fullBleed?: boolean;
 }
 
 const HOUSE_DISPATCH_META: Record<
@@ -80,6 +82,22 @@ const HOUSE_DISPATCH_META: Record<
 	},
 };
 
+const MAX_OVERFLOW_CACHE = 500;
+const measuredOverflowCache = new Set<string>();
+
+function rememberOverflowKey(key: string): void {
+	if (
+		!measuredOverflowCache.has(key) &&
+		measuredOverflowCache.size >= MAX_OVERFLOW_CACHE
+	) {
+		const oldest = measuredOverflowCache.values().next().value;
+		if (oldest !== undefined) {
+			measuredOverflowCache.delete(oldest);
+		}
+	}
+	measuredOverflowCache.add(key);
+}
+
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
 		Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -93,10 +111,11 @@ function DispatchCardComponent({
 	onPress,
 	onPostUpdated,
 	onPostDeleted,
+	fullBleed = false,
 }: DispatchCardProps) {
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
-	const { isWideViewport } = useResponsiveLayout();
+	const { isWideViewport, width: viewportWidth } = useResponsiveLayout();
 	const themeColors = useThemeColors();
 
 	const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -112,6 +131,13 @@ function DispatchCardComponent({
 
 	const tags = normalizePostTags(post.tags);
 	const mediaUrls = normalizePostMedia(post.image_url || post);
+	const hasContent = post.content.trim().length > 0;
+	const hasBodyAttachments = Boolean(
+		post.code_snippet ||
+		mediaUrls.length > 0 ||
+		post.poll ||
+		tags.length > 0,
+	);
 	const enableLinkPreviews = mediaUrls.length === 0;
 	const showLinkPreview = shouldShowLinkPreview(
 		post.content,
@@ -121,8 +147,10 @@ function DispatchCardComponent({
 		enableLinkPreviews && hasStandaloneMarkdownLink(post.content);
 
 	const isExpanded = expandedPostId === post.id;
+	const overflowCacheKey = `${post.id}:${post.content.length}:${Math.round(viewportWidth / 40)}`;
 	const isTruncatable =
 		measuredOverflowPostId === post.id ||
+		measuredOverflowCache.has(overflowCacheKey) ||
 		isLongPostContent(post.content, {
 			hideStandaloneUrls: showLinkPreview && !hasInlineLinkPreview,
 			compactInlineLinks: true,
@@ -170,9 +198,14 @@ function DispatchCardComponent({
 	};
 
 	return (
-		<View className="mb-6">
-			<View className="bg-card shadow-neo">
-				<View className="overflow-hidden border-2 border-border bg-card">
+		<View className={fullBleed ? "" : "mb-6"}>
+			<View className={fullBleed ? "bg-surface" : "bg-card shadow-neo"}>
+				<View
+					className={
+						fullBleed
+							? "overflow-hidden border-b-2 border-border bg-surface"
+							: "overflow-hidden border-2 border-border bg-card"
+					}>
 					{/* Official Broadcast Masthead */}
 					<DispatchBannerHeader
 						guild={post.guild}
@@ -183,8 +216,14 @@ function DispatchCardComponent({
 
 					{/* Author / Timestamp Strip */}
 					<View
-						className={`flex-row items-center justify-between border-b-2 border-border bg-surface ${
-							isWideViewport ? "px-5 py-2.5" : "px-3.5 py-2"
+						className={`flex-row items-center justify-between ${
+							fullBleed
+								? "bg-surface px-4 pt-3 pb-1.5"
+								: `border-b-2 border-border bg-surface ${
+										isWideViewport
+											? "px-5 py-2.5"
+											: "px-3.5 py-2"
+									}`
 						}`}>
 						<Pressable
 							accessibilityRole="button"
@@ -209,9 +248,9 @@ function DispatchCardComponent({
 							}}
 							className="min-w-0 flex-1 cursor-pointer flex-row items-center gap-2.5 pr-2 hover:opacity-80 active:opacity-75">
 							<View
-								className={`size-7 shrink-0 items-center justify-center overflow-hidden border-2 border-border ${
-									guildMeta?.bg ?? "bg-primary"
-								}`}>
+								className={`shrink-0 items-center justify-center overflow-hidden border-2 border-border ${
+									fullBleed ? "size-8" : "size-7"
+								} ${guildMeta?.bg ?? "bg-primary"}`}>
 								{post.author?.avatar_url?.startsWith("http") ? (
 									<ExpoImage
 										source={{ uri: post.author.avatar_url }}
@@ -261,7 +300,11 @@ function DispatchCardComponent({
 										triggerHaptic();
 										setIsMenuOpen(true);
 									}}
-									className="size-9 cursor-pointer items-center justify-center hover:bg-secondary active:bg-secondary">
+									className={`size-9 cursor-pointer items-center justify-center hover:bg-secondary active:bg-secondary ${
+										fullBleed
+											? "border border-border bg-card"
+											: ""
+									}`}>
 									<MoreHorizontal
 										size={16}
 										color={themeColors.foreground}
@@ -275,63 +318,90 @@ function DispatchCardComponent({
 					{/* Editorial Body */}
 					<Pressable
 						onPress={handleCardPress}
-						className={`cursor-pointer bg-card active:opacity-95 ${
-							isWideViewport ? "px-5 py-5" : "px-4 py-4"
+						className={`cursor-pointer active:opacity-95 ${
+							fullBleed
+								? "bg-surface px-4 pt-1 pb-3.5"
+								: `bg-card ${isWideViewport ? "px-5 py-5" : "px-4 py-4"}`
 						}`}>
-						<Text className="mb-2 font-display text-2xl leading-tight tracking-tight text-foreground uppercase">
+						<Text
+							className={`${
+								hasContent || hasBodyAttachments
+									? "mb-2"
+									: "mb-0"
+							} font-display tracking-tight text-foreground uppercase ${
+								fullBleed
+									? "text-[22px] leading-snug"
+									: "text-2xl leading-tight"
+							}`}>
 							{post.title}
 						</Text>
 
-						<MarkdownContent
-							content={post.content}
-							hideStandaloneUrls={
-								showLinkPreview && !hasInlineLinkPreview
-							}
-							enableLinkPreviews={enableLinkPreviews}
-							fontSize={isWideViewport ? 15 : 14}
-							selectable={false}
-							maxHeight={isExpanded ? undefined : 132}
-							onOverflowChange={(overflows) => {
-								if (
-									!isExpanded &&
-									overflows &&
-									measuredOverflowPostId !== post.id
-								) {
-									setMeasuredOverflowPostId(post.id);
-								}
-							}}
-							className={isTruncatable ? "mb-2" : "mb-3"}
-						/>
+						{hasContent && (
+							<>
+								<MarkdownContent
+									content={post.content}
+									hideStandaloneUrls={
+										showLinkPreview && !hasInlineLinkPreview
+									}
+									enableLinkPreviews={enableLinkPreviews}
+									fontSize={isWideViewport ? 15 : 14}
+									selectable={false}
+									maxHeight={isExpanded ? undefined : 132}
+									onOverflowChange={(overflows) => {
+										if (!isExpanded && overflows) {
+											rememberOverflowKey(
+												overflowCacheKey,
+											);
+											if (
+												measuredOverflowPostId !==
+												post.id
+											) {
+												setMeasuredOverflowPostId(
+													post.id,
+												);
+											}
+										}
+									}}
+									className="mb-3"
+								/>
 
-						{isTruncatable && (
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel={
-									isExpanded
-										? "Show less dispatch content"
-										: "See more dispatch content"
-								}
-								hitSlop={6}
-								onPress={(e) => {
-									e.stopPropagation();
-									triggerHaptic();
-									setExpandedPostId(
-										isExpanded ? null : post.id,
-									);
-								}}
-								className="mb-3 cursor-pointer self-start border border-border bg-surface px-2.5 py-1 hover:bg-secondary active:bg-neo-green">
-								<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
-									{isExpanded ? "SHOW LESS" : "READ MORE"}
-								</Text>
-							</Pressable>
-						)}
+								{isTruncatable && (
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel={
+											isExpanded
+												? "Show less dispatch content"
+												: "See more dispatch content"
+										}
+										hitSlop={6}
+										onPress={(e) => {
+											e.stopPropagation();
+											triggerHaptic();
+											setExpandedPostId(
+												isExpanded ? null : post.id,
+											);
+										}}
+										className={`mb-3 cursor-pointer self-start px-2.5 py-1 hover:bg-secondary active:bg-neo-green ${
+											fullBleed
+												? "border border-border bg-card"
+												: "border border-border bg-surface"
+										}`}>
+										<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+											{isExpanded
+												? "SHOW LESS"
+												: "READ MORE"}
+										</Text>
+									</Pressable>
+								)}
 
-						{!hasInlineLinkPreview && (
-							<LinkPreviewList
-								text={post.content}
-								hasMedia={mediaUrls.length > 0}
-								className="mb-3"
-							/>
+								{!hasInlineLinkPreview && (
+									<LinkPreviewList
+										text={post.content}
+										hasMedia={mediaUrls.length > 0}
+										className="mb-3"
+									/>
+								)}
+							</>
 						)}
 
 						{post.code_snippet && (
@@ -345,9 +415,24 @@ function DispatchCardComponent({
 						{mediaUrls.length > 0 && (
 							<PostMediaCarousel
 								mediaUrls={mediaUrls}
-								height={isWideViewport ? 320 : 220}
+								height={
+									fullBleed ? 240 : isWideViewport ? 320 : 220
+								}
 								onMediaPress={(index) =>
 									setLightboxIndex(index)
+								}
+								className="mb-3"
+							/>
+						)}
+
+						{post.poll && (
+							<PostPollCard
+								poll={post.poll}
+								onPollUpdated={(updatedPoll) =>
+									onPostUpdated?.({
+										...post,
+										poll: updatedPoll,
+									})
 								}
 								className="mb-3"
 							/>
@@ -371,7 +456,11 @@ function DispatchCardComponent({
 													params: { q: formattedTag },
 												} as any);
 											}}
-											className="cursor-pointer border border-border/60 bg-surface px-2 py-0.5 hover:bg-neo-green active:bg-neo-green">
+											className={`cursor-pointer px-2 py-0.5 hover:bg-neo-green active:bg-neo-green ${
+												fullBleed
+													? "border border-border bg-card"
+													: "border border-border/60 bg-surface"
+											}`}>
 											<Text className="font-mono text-2xs tracking-wider text-foreground uppercase">
 												{formattedTag}
 											</Text>
@@ -385,8 +474,12 @@ function DispatchCardComponent({
 					{/* Docked Event Logistics Strip */}
 					{(post.event_date || post.event_location) && (
 						<View
-							className={`flex-row flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-border bg-neo-surface-active py-2.5 ${
-								isWideViewport ? "px-5" : "px-4"
+							className={`flex-row flex-wrap items-center gap-x-4 gap-y-2 py-2.5 ${
+								fullBleed
+									? "border-t border-border bg-card px-4"
+									: `border-t-2 border-border bg-neo-surface-active ${
+											isWideViewport ? "px-5" : "px-4"
+										}`
 							}`}>
 							{post.event_date && (
 								<View className="flex-row items-center gap-1.5">
@@ -416,114 +509,211 @@ function DispatchCardComponent({
 					)}
 
 					{/* Docked Structural Action Rail */}
-					<View className="flex-row items-stretch justify-between border-t-2 border-border bg-surface">
-						<View className="flex-row items-stretch">
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Upvote"
-								onPress={() => {
-									triggerHaptic();
-									onVote?.(post, 1);
-								}}
-								className={`h-11 w-11 cursor-pointer items-center justify-center border-r-2 border-border ${
-									isUpvoted
-										? "bg-neo-green hover:opacity-90"
-										: "hover:bg-secondary active:bg-secondary"
-								}`}>
-								<ArrowUp
-									size={16}
-									color={
+					{fullBleed ? (
+						<View className="flex-row items-center justify-between border-t border-border bg-card px-4 py-2">
+							<View className="flex-row items-center border border-border bg-surface">
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Upvote"
+									onPress={() => {
+										triggerHaptic();
+										onVote?.(post, 1);
+									}}
+									className={`h-9 w-9 cursor-pointer items-center justify-center ${
 										isUpvoted
-											? themeColors.inkOnAccent
-											: themeColors.foreground
-									}
-									strokeWidth={isUpvoted ? 3 : 2.3}
-								/>
-							</Pressable>
+											? "bg-neo-green hover:opacity-90"
+											: "hover:bg-secondary active:bg-secondary"
+									}`}>
+									<ArrowUp
+										size={15}
+										color={
+											isUpvoted
+												? themeColors.inkOnAccent
+												: themeColors.foreground
+										}
+										strokeWidth={isUpvoted ? 3 : 2.2}
+									/>
+								</Pressable>
 
-							<View className="min-w-11 items-center justify-center border-r-2 border-border bg-card px-2.5">
-								<Text className="font-display text-sm text-foreground tabular-nums">
-									{score}
-								</Text>
+								<View className="h-9 min-w-10 items-center justify-center border-x border-border px-2">
+									<Text className="font-display text-sm text-foreground tabular-nums">
+										{score}
+									</Text>
+								</View>
+
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Downvote"
+									onPress={() => {
+										triggerHaptic();
+										onVote?.(post, -1);
+									}}
+									className={`h-9 w-9 cursor-pointer items-center justify-center ${
+										isDownvoted
+											? "bg-primary hover:opacity-90"
+											: "hover:bg-secondary active:bg-secondary"
+									}`}>
+									<ArrowDown
+										size={15}
+										color={
+											isDownvoted
+												? themeColors.primaryForeground
+												: themeColors.foreground
+										}
+										strokeWidth={isDownvoted ? 3 : 2.2}
+									/>
+								</Pressable>
 							</View>
 
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Downvote"
-								onPress={() => {
-									triggerHaptic();
-									onVote?.(post, -1);
-								}}
-								className={`h-11 w-11 cursor-pointer items-center justify-center border-r-2 border-border ${
-									isDownvoted
-										? "bg-primary hover:opacity-90"
-										: "hover:bg-secondary active:bg-secondary"
-								}`}>
-								<ArrowDown
-									size={16}
-									color={
+							<View className="flex-row items-center gap-2">
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Comments"
+									onPress={() => {
+										triggerHaptic();
+										if (onOpenComments) {
+											onOpenComments(post);
+										} else {
+											handleCardPress();
+										}
+									}}
+									className="h-9 cursor-pointer flex-row items-center gap-1.5 border border-border bg-surface px-2.5 hover:bg-secondary active:bg-secondary">
+									<MessageSquare
+										size={15}
+										color={themeColors.foreground}
+										strokeWidth={2.1}
+									/>
+									<Text className="font-bold text-xs text-foreground tabular-nums">
+										{post.comments_count}
+									</Text>
+								</Pressable>
+
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Share dispatch"
+									onPress={() => {
+										triggerHaptic();
+										setIsShareOpen(true);
+									}}
+									className="h-9 w-9 cursor-pointer items-center justify-center border border-border bg-surface hover:bg-secondary active:bg-secondary">
+									<Share2
+										size={15}
+										color={themeColors.foreground}
+										strokeWidth={2.1}
+									/>
+								</Pressable>
+							</View>
+						</View>
+					) : (
+						<View className="flex-row items-stretch justify-between border-t-2 border-border bg-surface">
+							<View className="flex-row items-stretch">
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Upvote"
+									onPress={() => {
+										triggerHaptic();
+										onVote?.(post, 1);
+									}}
+									className={`h-11 w-11 cursor-pointer items-center justify-center border-r-2 border-border ${
+										isUpvoted
+											? "bg-neo-green hover:opacity-90"
+											: "hover:bg-secondary active:bg-secondary"
+									}`}>
+									<ArrowUp
+										size={16}
+										color={
+											isUpvoted
+												? themeColors.inkOnAccent
+												: themeColors.foreground
+										}
+										strokeWidth={isUpvoted ? 3 : 2.3}
+									/>
+								</Pressable>
+
+								<View className="min-w-11 items-center justify-center border-r-2 border-border bg-card px-2.5">
+									<Text className="font-display text-sm text-foreground tabular-nums">
+										{score}
+									</Text>
+								</View>
+
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Downvote"
+									onPress={() => {
+										triggerHaptic();
+										onVote?.(post, -1);
+									}}
+									className={`h-11 w-11 cursor-pointer items-center justify-center border-r-2 border-border ${
 										isDownvoted
-											? themeColors.primaryForeground
-											: themeColors.foreground
-									}
-									strokeWidth={isDownvoted ? 3 : 2.3}
-								/>
-							</Pressable>
-						</View>
+											? "bg-primary hover:opacity-90"
+											: "hover:bg-secondary active:bg-secondary"
+									}`}>
+									<ArrowDown
+										size={16}
+										color={
+											isDownvoted
+												? themeColors.primaryForeground
+												: themeColors.foreground
+										}
+										strokeWidth={isDownvoted ? 3 : 2.3}
+									/>
+								</Pressable>
+							</View>
 
-						<View className="flex-row items-stretch">
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Comments"
-								onPress={() => {
-									triggerHaptic();
-									if (onOpenComments) {
-										onOpenComments(post);
-									} else {
-										handleCardPress();
-									}
-								}}
-								className="h-11 cursor-pointer flex-row items-center gap-1.5 border-l-2 border-border px-3.5 hover:bg-secondary active:bg-secondary">
-								<MessageSquare
-									size={15}
-									color={themeColors.foreground}
-									strokeWidth={2.2}
-								/>
-								<Text className="font-bold text-xs text-foreground tabular-nums">
-									{post.comments_count}
-								</Text>
-								{isWideViewport && (
-									<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
-										{post.comments_count === 1
-											? "COMMENT"
-											: "COMMENTS"}
+							<View className="flex-row items-stretch">
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Comments"
+									onPress={() => {
+										triggerHaptic();
+										if (onOpenComments) {
+											onOpenComments(post);
+										} else {
+											handleCardPress();
+										}
+									}}
+									className="h-11 cursor-pointer flex-row items-center gap-1.5 border-l-2 border-border px-3.5 hover:bg-secondary active:bg-secondary">
+									<MessageSquare
+										size={15}
+										color={themeColors.foreground}
+										strokeWidth={2.2}
+									/>
+									<Text className="font-bold text-xs text-foreground tabular-nums">
+										{post.comments_count}
 									</Text>
-								)}
-							</Pressable>
+									{isWideViewport && (
+										<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+											{post.comments_count === 1
+												? "COMMENT"
+												: "COMMENTS"}
+										</Text>
+									)}
+								</Pressable>
 
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Share dispatch"
-								onPress={() => {
-									triggerHaptic();
-									setIsShareOpen(true);
-								}}
-								className={`h-11 cursor-pointer flex-row items-center justify-center gap-1.5 border-l-2 border-border hover:bg-secondary active:bg-secondary ${
-									isWideViewport ? "px-3.5" : "w-11"
-								}`}>
-								<Share2
-									size={15}
-									color={themeColors.foreground}
-									strokeWidth={2.2}
-								/>
-								{isWideViewport && (
-									<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
-										SHARE
-									</Text>
-								)}
-							</Pressable>
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Share dispatch"
+									onPress={() => {
+										triggerHaptic();
+										setIsShareOpen(true);
+									}}
+									className={`h-11 cursor-pointer flex-row items-center justify-center gap-1.5 border-l-2 border-border hover:bg-secondary active:bg-secondary ${
+										isWideViewport ? "px-3.5" : "w-11"
+									}`}>
+									<Share2
+										size={15}
+										color={themeColors.foreground}
+										strokeWidth={2.2}
+									/>
+									{isWideViewport && (
+										<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+											SHARE
+										</Text>
+									)}
+								</Pressable>
+							</View>
 						</View>
-					</View>
+					)}
 				</View>
 			</View>
 
@@ -625,6 +815,7 @@ function areEqual(
 	prevProps: DispatchCardProps,
 	nextProps: DispatchCardProps,
 ): boolean {
+	if (prevProps.fullBleed !== nextProps.fullBleed) return false;
 	if (prevProps.onVote !== nextProps.onVote) return false;
 	if (prevProps.onOpenComments !== nextProps.onOpenComments) return false;
 	if (prevProps.onPress !== nextProps.onPress) return false;
@@ -651,6 +842,7 @@ function areEqual(
 		p.downvotes_count !== n.downvotes_count ||
 		p.comments_count !== n.comments_count ||
 		p.user_vote !== n.user_vote ||
+		p.poll !== n.poll ||
 		p.is_edited !== n.is_edited ||
 		p.event_date !== n.event_date ||
 		p.event_location !== n.event_location ||

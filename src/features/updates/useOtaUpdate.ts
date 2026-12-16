@@ -4,6 +4,8 @@ import { AppState, type AppStateStatus, Platform } from "react-native";
 
 import { toast } from "@/lib/toast";
 
+import { useUpdateDevStore } from "./dev-store";
+
 const CHECK_COOLDOWN_MS = 5 * 60 * 1000;
 
 export interface UseOtaUpdateResult {
@@ -16,6 +18,12 @@ export interface UseOtaUpdateResult {
 }
 
 export function useOtaUpdate(): UseOtaUpdateResult {
+	const simulatedNotice = useUpdateDevStore((state) => state.simulatedNotice);
+	const runSimulatedOtaApply = useUpdateDevStore(
+		(state) => state.runSimulatedOtaApply,
+	);
+	const resetSimulation = useUpdateDevStore((state) => state.resetSimulation);
+
 	const {
 		isUpdateAvailable,
 		isUpdatePending,
@@ -134,6 +142,26 @@ export function useOtaUpdate(): UseOtaUpdateResult {
 	const dismiss = useCallback(() => {
 		setDismissedKey(currentReadyKey);
 	}, [currentReadyKey]);
+
+	const isSimulatingOta =
+		simulatedNotice === "ota_ready" || simulatedNotice === "ota_applying";
+
+	const applySimulatedUpdate = useCallback(async () => {
+		runSimulatedOtaApply(() => {
+			toast.success("Simulated OTA reload triggered.", "Dev Preview");
+		});
+	}, [runSimulatedOtaApply]);
+
+	if (isSimulatingOta) {
+		return {
+			isUpdateReady: true,
+			isApplying: simulatedNotice === "ota_applying",
+			isDownloading: false,
+			downloadProgress: undefined,
+			applyUpdate: applySimulatedUpdate,
+			dismiss: resetSimulation,
+		};
+	}
 
 	return {
 		isUpdateReady,

@@ -1,7 +1,23 @@
-import { changeUsername, updateUserProfile, uploadAvatar } from "@auth/api";
+import {
+	changeUsername,
+	updateUserProfile,
+	uploadAvatar,
+	uploadBanner,
+} from "@auth/api";
 import { useAuthStore } from "@auth/store";
-import type { Course, Profile, YearLevel } from "@auth/types";
+import type {
+	Course,
+	Profile,
+	ProfileSocialLinks as ProfileSocialLinksType,
+	SocialPlatform,
+	YearLevel,
+} from "@auth/types";
 import { formatAcademicLabel, YEAR_LEVEL_OPTIONS } from "@auth/utils/academic";
+import {
+	areSocialLinksEqual,
+	normalizeSocialLinkInput,
+	SOCIAL_PLATFORMS,
+} from "@auth/utils/social-links";
 import * as Haptics from "expo-haptics";
 import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -13,6 +29,8 @@ import {
 	Check,
 	FileText,
 	GraduationCap,
+	Image as ImageIcon,
+	Link2,
 	Trash2,
 	User,
 	X,
@@ -33,9 +51,24 @@ import {
 	ModalSurface,
 	NeoInput,
 } from "@/components/ui";
+import { isReservedUsername } from "@/features/posts/utils/mentions";
 import { useThemeColors } from "@/theme";
 
-import { ProfileSurfaceEffect } from "./ProfileSurfaceEffect";
+import { ProfileBannerCover } from "./ProfileBannerCover";
+import { SocialBrandIcon } from "./SocialBrandIcon";
+
+function buildSocialInputs(
+	links?: ProfileSocialLinksType | null,
+): Record<SocialPlatform, string> {
+	return {
+		github: links?.github || "",
+		instagram: links?.instagram || "",
+		facebook: links?.facebook || "",
+		x: links?.x || "",
+		linkedin: links?.linkedin || "",
+		website: links?.website || "",
+	};
+}
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -71,8 +104,16 @@ export function EditProfileModal({
 	);
 	const [bio, setBio] = useState(profile?.bio || "");
 	const [avatarUrl, setAvatarUrl] = useState(profile?.avatar_url || "");
+	const [bannerUrl, setBannerUrl] = useState(profile?.banner_url || "");
+	const [socialInputs, setSocialInputs] = useState<
+		Record<SocialPlatform, string>
+	>(() => buildSocialInputs(profile?.social_links));
+	const [socialErrors, setSocialErrors] = useState<
+		Partial<Record<SocialPlatform, string>>
+	>({});
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+	const [isUploadingBanner, setIsUploadingBanner] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [initialValues, setInitialValues] = useState({
 		username: profile?.username || "",
@@ -81,18 +122,24 @@ export function EditProfileModal({
 		yearLevel: profile?.year_level || null,
 		bio: profile?.bio || "",
 		avatarUrl: profile?.avatar_url || "",
+		bannerUrl: profile?.banner_url || "",
+		socialLinks: buildSocialInputs(profile?.social_links),
 	});
 
 	const prevOpenRef = useRef(open);
 
 	useEffect(() => {
 		if (open && !prevOpenRef.current && profile) {
+			const nextSocials = buildSocialInputs(profile.social_links);
 			setUsername(profile.username || "");
 			setDisplayName(profile.display_name || profile.username || "");
 			setCourse(profile.course || null);
 			setYearLevel(profile.year_level || null);
 			setBio(profile.bio || "");
 			setAvatarUrl(profile.avatar_url || "");
+			setBannerUrl(profile.banner_url || "");
+			setSocialInputs(nextSocials);
+			setSocialErrors({});
 			setInitialValues({
 				username: profile.username || "",
 				displayName: profile.display_name || profile.username || "",
@@ -100,6 +147,8 @@ export function EditProfileModal({
 				yearLevel: profile.year_level || null,
 				bio: profile.bio || "",
 				avatarUrl: profile.avatar_url || "",
+				bannerUrl: profile.banner_url || "",
+				socialLinks: nextSocials,
 			});
 			setError(null);
 		}
@@ -113,7 +162,9 @@ export function EditProfileModal({
 		course !== initialValues.course ||
 		yearLevel !== initialValues.yearLevel ||
 		bio.trim() !== initialValues.bio.trim() ||
-		avatarUrl.trim() !== initialValues.avatarUrl.trim();
+		avatarUrl.trim() !== initialValues.avatarUrl.trim() ||
+		bannerUrl.trim() !== initialValues.bannerUrl.trim() ||
+		!areSocialLinksEqual(socialInputs, initialValues.socialLinks);
 
 	const handlePickAvatar = async () => {
 		try {
@@ -160,6 +211,51 @@ export function EditProfileModal({
 		setAvatarUrl("");
 	};
 
+	const handlePickBanner = async () => {
+		try {
+			const permission =
+				await ImagePicker.requestMediaLibraryPermissionsAsync();
+			if (!permission.granted) {
+				setError(
+					"Photo library permission is required to select a banner.",
+				);
+				return;
+			}
+
+			const result = await ImagePicker.launchImageLibraryAsync({
+				mediaTypes: ["images"],
+				allowsEditing: true,
+				aspect: [3, 1],
+				quality: 0.85,
+			});
+
+			if (!result.canceled && result.assets[0]?.uri && user?.id) {
+				setIsUploadingBanner(true);
+				setError(null);
+				try {
+					const publicUrl = await uploadBanner(
+						user.id,
+						result.assets[0].uri,
+						result.assets[0].fileName,
+					);
+					setBannerUrl(publicUrl);
+				} catch (err: unknown) {
+					const e = err as Error;
+					setError(e.message || "Failed to upload banner image.");
+				} finally {
+					setIsUploadingBanner(false);
+				}
+			}
+		} catch (err: unknown) {
+			const e = err as Error;
+			setError(e.message || "Unable to open photo picker.");
+		}
+	};
+
+	const handleRemoveBanner = () => {
+		setBannerUrl("");
+	};
+
 	const handleSave = async () => {
 		if (!user?.id) return;
 		const cleanUsername = username.trim().toLowerCase();
@@ -171,6 +267,10 @@ export function EditProfileModal({
 			setError(
 				"Username can only contain letters, numbers, and underscores.",
 			);
+			return;
+		}
+		if (isReservedUsername(cleanUsername)) {
+			setError("This username is reserved for a special mention.");
 			return;
 		}
 		if (displayName.trim().length > 50) {
@@ -186,6 +286,28 @@ export function EditProfileModal({
 			return;
 		}
 
+		const nextSocialErrors: Partial<Record<SocialPlatform, string>> = {};
+		const normalizedSocialLinks: ProfileSocialLinksType = {};
+
+		for (const platform of SOCIAL_PLATFORMS) {
+			const result = normalizeSocialLinkInput(
+				platform.key,
+				socialInputs[platform.key] || "",
+			);
+			if (!result.ok) {
+				nextSocialErrors[platform.key] = result.error;
+			} else if (result.value) {
+				normalizedSocialLinks[platform.key] = result.value;
+			}
+		}
+
+		if (Object.keys(nextSocialErrors).length > 0) {
+			setSocialErrors(nextSocialErrors);
+			setError("Please fix invalid social media links before saving.");
+			return;
+		}
+
+		setSocialErrors({});
 		setIsSubmitting(true);
 		setError(null);
 
@@ -201,6 +323,8 @@ export function EditProfileModal({
 				year_level: yearLevel,
 				bio: bio.trim(),
 				avatar_url: avatarUrl.trim() || null,
+				banner_url: bannerUrl.trim() || null,
+				social_links: normalizedSocialLinks,
 			});
 			setProfile(updated);
 			onProfileUpdated?.(updated);
@@ -221,7 +345,11 @@ export function EditProfileModal({
 		course,
 		year_level: yearLevel,
 	});
-	const isSaveDisabled = !hasChanges || isSubmitting || isUploadingAvatar;
+	const filledSocialCount = SOCIAL_PLATFORMS.filter(
+		(p) => (socialInputs[p.key] || "").trim().length > 0,
+	).length;
+	const isSaveDisabled =
+		!hasChanges || isSubmitting || isUploadingAvatar || isUploadingBanner;
 
 	return (
 		<Modal
@@ -295,14 +423,23 @@ export function EditProfileModal({
 						keyboardShouldPersistTaps="handled"
 						className="flex-1 px-4 pt-4">
 						<View className="mx-auto w-full max-w-xl gap-5">
-							{/* Section 1: Live Operator Identity Preview & Avatar */}
+							{/* Section 1: Live User Identity Preview, Banner & Avatar */}
 							<View className="bg-card shadow-neo">
 								<View className="overflow-hidden border-2 border-border bg-card">
-									<ProfileSurfaceEffect
+									<ProfileBannerCover
+										bannerUrl={bannerUrl || null}
 										guild={profile?.guild}
 										accountType={profile?.account_type}
-										height={72}
-									/>
+										height={104}>
+										{isUploadingBanner ? (
+											<View className="absolute inset-0 items-center justify-center bg-black/65">
+												<ActivityIndicator
+													color="#FFFFFF"
+													size="small"
+												/>
+											</View>
+										) : null}
+									</ProfileBannerCover>
 
 									<View className="border-t-2 border-border bg-card px-4 pb-4">
 										<View className="flex-row items-end gap-3.5">
@@ -357,53 +494,115 @@ export function EditProfileModal({
 										</View>
 									</View>
 
-									{/* Docked Photo Action Rail */}
+									{/* Docked Photo & Banner Action Rail */}
 									<View className="flex-row border-t-2 border-border bg-surface">
-										<Pressable
-											accessibilityRole="button"
-											accessibilityLabel="Choose new profile photo"
-											disabled={isUploadingAvatar}
-											onPress={() => {
-												triggerHaptic();
-												void handlePickAvatar();
-											}}
-											className={`h-11 flex-1 flex-row items-center justify-center gap-1.5 active:bg-secondary ${
-												avatarUrl
-													? "border-r-2 border-border"
-													: ""
-											}`}>
-											<Camera
-												size={14}
-												color={colors.foreground}
-												strokeWidth={2.3}
-											/>
-											<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
-												{isUploadingAvatar
-													? "UPLOADING..."
-													: "CHANGE PHOTO"}
-											</Text>
-										</Pressable>
-
-										{avatarUrl ? (
+										<View className="flex-1 flex-row border-r-2 border-border">
 											<Pressable
 												accessibilityRole="button"
-												accessibilityLabel="Remove profile photo"
-												disabled={isUploadingAvatar}
+												accessibilityLabel="Choose new profile photo"
+												disabled={
+													isUploadingAvatar ||
+													isUploadingBanner
+												}
 												onPress={() => {
 													triggerHaptic();
-													handleRemoveAvatar();
+													void handlePickAvatar();
 												}}
-												className="h-11 flex-1 flex-row items-center justify-center gap-1.5 active:bg-destructive/10">
-												<Trash2
+												className="min-h-11 flex-1 cursor-pointer flex-row items-center justify-center gap-1.5 px-2 active:bg-secondary">
+												<Camera
 													size={14}
-													color={colors.destructive}
+													color={colors.foreground}
 													strokeWidth={2.3}
 												/>
-												<Text className="font-bold text-2xs tracking-widest text-destructive uppercase">
-													REMOVE PHOTO
+												<Text
+													numberOfLines={1}
+													className="font-bold text-2xs tracking-widest text-foreground uppercase">
+													{isUploadingAvatar
+														? "UPLOADING..."
+														: "PHOTO"}
 												</Text>
 											</Pressable>
-										) : null}
+
+											{avatarUrl ? (
+												<Pressable
+													accessibilityRole="button"
+													accessibilityLabel="Remove profile photo"
+													disabled={
+														isUploadingAvatar ||
+														isUploadingBanner
+													}
+													onPress={() => {
+														triggerHaptic();
+														handleRemoveAvatar();
+													}}
+													className="min-h-11 w-11 cursor-pointer items-center justify-center border-l-2 border-border active:bg-destructive/10">
+													<Trash2
+														size={14}
+														color={
+															colors.destructive
+														}
+														strokeWidth={2.3}
+													/>
+												</Pressable>
+											) : null}
+										</View>
+
+										<View className="flex-1 flex-row">
+											<Pressable
+												accessibilityRole="button"
+												accessibilityLabel={
+													bannerUrl
+														? "Change profile banner"
+														: "Upload custom banner"
+												}
+												disabled={
+													isUploadingAvatar ||
+													isUploadingBanner
+												}
+												onPress={() => {
+													triggerHaptic();
+													void handlePickBanner();
+												}}
+												className="min-h-11 flex-1 cursor-pointer flex-row items-center justify-center gap-1.5 px-2 active:bg-secondary">
+												<ImageIcon
+													size={14}
+													color={colors.foreground}
+													strokeWidth={2.3}
+												/>
+												<Text
+													numberOfLines={1}
+													className="font-bold text-2xs tracking-widest text-foreground uppercase">
+													{isUploadingBanner
+														? "UPLOADING..."
+														: bannerUrl
+															? "BANNER"
+															: "SET BANNER"}
+												</Text>
+											</Pressable>
+
+											{bannerUrl ? (
+												<Pressable
+													accessibilityRole="button"
+													accessibilityLabel="Reset banner to default animation"
+													disabled={
+														isUploadingAvatar ||
+														isUploadingBanner
+													}
+													onPress={() => {
+														triggerHaptic();
+														handleRemoveBanner();
+													}}
+													className="min-h-11 w-11 cursor-pointer items-center justify-center border-l-2 border-border active:bg-destructive/10">
+													<Trash2
+														size={14}
+														color={
+															colors.destructive
+														}
+														strokeWidth={2.3}
+													/>
+												</Pressable>
+											) : null}
+										</View>
 									</View>
 								</View>
 							</View>
@@ -493,7 +692,144 @@ export function EditProfileModal({
 								</View>
 							</View>
 
-							{/* Section 3: Academic Classification */}
+							{/* Section 3: Social Links */}
+							<View className="bg-card shadow-neo">
+								<View className="overflow-hidden border-2 border-border bg-card">
+									<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-4 py-2.5">
+										<View className="flex-row items-center gap-2">
+											<Link2
+												size={14}
+												color={colors.foreground}
+												strokeWidth={2.4}
+											/>
+											<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+												SOCIAL LINKS
+											</Text>
+										</View>
+										{filledSocialCount > 0 ? (
+											<View className="border border-border bg-primary px-2 py-0.5">
+												<Text className="font-bold text-3xs tracking-widest text-primary-foreground uppercase tabular-nums">
+													{filledSocialCount} /{" "}
+													{SOCIAL_PLATFORMS.length}
+												</Text>
+											</View>
+										) : null}
+									</View>
+
+									<View className="gap-3.5 bg-card p-4">
+										<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
+											Add usernames or full URLs. Blank
+											fields stay hidden on your profile.
+										</Text>
+
+										{SOCIAL_PLATFORMS.map((platform) => {
+											const val =
+												socialInputs[platform.key] ||
+												"";
+											return (
+												<NeoInput
+													key={platform.key}
+													label={platform.label}
+													value={val}
+													onChangeText={(text) => {
+														setSocialInputs(
+															(prev) => ({
+																...prev,
+																[platform.key]:
+																	text,
+															}),
+														);
+														if (
+															socialErrors[
+																platform.key
+															]
+														) {
+															setSocialErrors(
+																(prev) => ({
+																	...prev,
+																	[platform.key]:
+																		undefined,
+																}),
+															);
+														}
+													}}
+													placeholder={
+														platform.placeholder
+													}
+													autoCapitalize="none"
+													autoCorrect={false}
+													keyboardType="url"
+													error={
+														socialErrors[
+															platform.key
+														]
+													}
+													startContent={
+														<SocialBrandIcon
+															platform={
+																platform.key
+															}
+															size={15}
+															color={
+																colors.foreground
+															}
+														/>
+													}
+													endContent={
+														val.trim().length >
+														0 ? (
+															<Pressable
+																accessibilityRole="button"
+																accessibilityLabel={`Clear ${platform.label} link`}
+																hitSlop={8}
+																onPress={() => {
+																	setSocialInputs(
+																		(
+																			prev,
+																		) => ({
+																			...prev,
+																			[platform.key]:
+																				"",
+																		}),
+																	);
+																	if (
+																		socialErrors[
+																			platform
+																				.key
+																		]
+																	) {
+																		setSocialErrors(
+																			(
+																				prev,
+																			) => ({
+																				...prev,
+																				[platform.key]:
+																					undefined,
+																			}),
+																		);
+																	}
+																}}
+																className="cursor-pointer p-1">
+																<X
+																	size={14}
+																	color={
+																		colors.mutedForeground
+																	}
+																	strokeWidth={
+																		2.3
+																	}
+																/>
+															</Pressable>
+														) : null
+													}
+												/>
+											);
+										})}
+									</View>
+								</View>
+							</View>
+
+							{/* Section 4: Academic Classification */}
 							<View className="bg-card shadow-neo">
 								<View className="overflow-hidden border-2 border-border bg-card">
 									<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-4 py-2.5">
@@ -668,7 +1004,9 @@ export function EditProfileModal({
 										? "bg-secondary"
 										: "bg-neo-green"
 								}`}>
-								{isSubmitting || isUploadingAvatar ? (
+								{isSubmitting ||
+								isUploadingAvatar ||
+								isUploadingBanner ? (
 									<ActivityIndicator
 										size="small"
 										color={

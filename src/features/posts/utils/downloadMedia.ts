@@ -1,7 +1,8 @@
 import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
-import * as Sharing from "expo-sharing";
-import { Platform } from "react-native";
+import * as MediaLibrary from "expo-media-library";
+
+const IMPULSE_ALBUM_NAME = "Impulse";
 
 function getFilename(url: string, fallback = "impulse-asset.jpg"): string {
 	try {
@@ -37,41 +38,17 @@ export async function downloadMedia(
 	const filename = customFilename || getFilename(url);
 
 	try {
-		if (Platform.OS === "web") {
-			try {
-				const response = await fetch(url);
-				if (!response.ok) {
-					throw new Error(`HTTP error ${response.status}`);
-				}
-				const blob = await response.blob();
-				const blobUrl = window.URL.createObjectURL(blob);
-				const link = document.createElement("a");
-				link.href = blobUrl;
-				link.download = filename;
-				document.body.appendChild(link);
-				link.click();
-				document.body.removeChild(link);
-				window.URL.revokeObjectURL(blobUrl);
-				return { success: true };
-			} catch {
-				if (typeof window !== "undefined") {
-					const link = document.createElement("a");
-					link.href = url;
-					link.target = "_blank";
-					link.download = filename;
-					document.body.appendChild(link);
-					link.click();
-					document.body.removeChild(link);
-					return { success: true };
-				}
-				return {
-					success: false,
-					error: "Failed to download asset on web",
-				};
-			}
+		// Native (iOS / Android): save directly into Pictures/Impulse (Android) or Impulse album (iOS)
+		const permission = await MediaLibrary.requestPermissionsAsync(false, [
+			"photo",
+		]);
+		if (!permission.granted) {
+			return {
+				success: false,
+				error: "Permission to save media was denied.",
+			};
 		}
 
-		// Native (iOS / Android)
 		const baseDir =
 			FileSystem.cacheDirectory || FileSystem.documentDirectory;
 		if (!baseDir) {
@@ -88,16 +65,25 @@ export async function downloadMedia(
 			};
 		}
 
-		const canShare = await Sharing.isAvailableAsync();
-		if (canShare) {
-			await Sharing.shareAsync(downloadResult.uri, {
-				dialogTitle: "Save or share media",
-				mimeType: filename.endsWith(".png")
-					? "image/png"
-					: filename.endsWith(".webp")
-						? "image/webp"
-						: "image/jpeg",
-			});
+		try {
+			const existingAlbum =
+				await MediaLibrary.Album.get(IMPULSE_ALBUM_NAME);
+			if (existingAlbum) {
+				await MediaLibrary.Asset.create(
+					downloadResult.uri,
+					existingAlbum,
+				);
+			} else {
+				await MediaLibrary.Album.create(
+					IMPULSE_ALBUM_NAME,
+					[downloadResult.uri],
+					true,
+				);
+			}
+		} finally {
+			await FileSystem.deleteAsync(downloadResult.uri, {
+				idempotent: true,
+			}).catch(() => {});
 		}
 
 		try {
@@ -107,10 +93,12 @@ export async function downloadMedia(
 		} catch {}
 
 		return { success: true };
-	} catch (err: any) {
+	} catch (err: unknown) {
+		const message =
+			err instanceof Error ? err.message : "Failed to download media";
 		return {
 			success: false,
-			error: err?.message || "Failed to download media",
+			error: message,
 		};
 	}
 }

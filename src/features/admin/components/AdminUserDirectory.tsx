@@ -42,6 +42,7 @@ import {
 	useAdminDeleteUser,
 	useInfiniteAdminUsers,
 	useLiftUserRestriction,
+	useRequestUserReverification,
 	useRestrictUser,
 	useUpdateUserAccountType,
 	useUpdateUserGuild,
@@ -69,6 +70,7 @@ import {
 	type AdminFilterOption,
 } from "./AdminFilterChipRow";
 import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
+import { UserSafetyTimelineModal } from "./UserSafetyTimelineModal";
 
 export interface AdminUserDirectoryProps {
 	initialStatusFilter?: AdminUserStatusFilter;
@@ -243,6 +245,16 @@ export const AdminUserDirectory = memo(function AdminUserDirectory({
 	const deleteUserMutation = useAdminDeleteUser();
 	const restrictUserMutation = useRestrictUser();
 	const liftRestrictionMutation = useLiftUserRestriction();
+	const reverifyMutation = useRequestUserReverification();
+
+	const [timelineUser, setTimelineUser] = useState<{
+		id: string;
+		username?: string | null;
+	} | null>(null);
+	const [reverifyTarget, setReverifyTarget] = useState<AdminUserItem | null>(
+		null,
+	);
+	const [reverifyReason, setReverifyReason] = useState("");
 
 	const [selectedUser, setSelectedUser] = useState<AdminUserItem | null>(
 		null,
@@ -829,6 +841,25 @@ export const AdminUserDirectory = memo(function AdminUserDirectory({
 
 							const actionButtons = (
 								<>
+									<NeoButton
+										size="sm"
+										variant="outline"
+										startContent={
+											<Shield
+												size={11}
+												color={colors.foreground}
+												strokeWidth={2.5}
+											/>
+										}
+										onPress={() =>
+											setTimelineUser({
+												id: u.id,
+												username: u.username,
+											})
+										}>
+										Timeline
+									</NeoButton>
+
 									{canRestrict &&
 										(restricted ? (
 											<NeoButton
@@ -881,6 +912,34 @@ export const AdminUserDirectory = memo(function AdminUserDirectory({
 													Access
 												</NeoButton>
 											)}
+
+											{!isHausmaster &&
+												u.role !== "admin" && (
+													<NeoButton
+														size="sm"
+														variant="outline"
+														startContent={
+															<RefreshCw
+																size={11}
+																color={
+																	colors.foreground
+																}
+																strokeWidth={
+																	2.5
+																}
+															/>
+														}
+														onPress={() => {
+															setReverifyReason(
+																"",
+															);
+															setReverifyTarget(
+																u,
+															);
+														}}>
+														Reverify
+													</NeoButton>
+												)}
 
 											<NeoButton
 												size="sm"
@@ -1967,8 +2026,93 @@ export const AdminUserDirectory = memo(function AdminUserDirectory({
 							handleRefresh();
 						}}
 					/>
+
+					<MobileSheet
+						open={Boolean(reverifyTarget)}
+						onOpenChange={(next) => {
+							if (!next && !reverifyMutation.isPending) {
+								setReverifyTarget(null);
+								setReverifyReason("");
+							}
+						}}
+						size="half"
+						title={`REVERIFY @${(reverifyTarget?.username || "user").toUpperCase()}`}>
+						<MobileSheet.Body
+							contentContainerStyle={{ paddingBottom: 20 }}>
+							<View className="gap-4">
+								<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
+									This places @
+									{reverifyTarget?.username || "user"} back
+									into verification-required status so they
+									must upload a fresh GCT ID before accessing
+									Impulse. This action is audited.
+								</Text>
+								<TextInput
+									value={reverifyReason}
+									onChangeText={setReverifyReason}
+									placeholder="Optional reason shown to user (e.g. Expired or blurry ID)..."
+									placeholderTextColor={
+										colors.mutedForeground
+									}
+									multiline
+									maxLength={300}
+									className="min-h-20 border-2 border-border bg-surface p-3 font-mono text-xs text-foreground"
+								/>
+								<View className="flex-row gap-2.5">
+									<NeoButton
+										variant="outline"
+										className="flex-1"
+										disabled={reverifyMutation.isPending}
+										onPress={() => {
+											setReverifyTarget(null);
+											setReverifyReason("");
+										}}>
+										CANCEL
+									</NeoButton>
+									<NeoButton
+										variant="destructive"
+										className="flex-1"
+										loading={reverifyMutation.isPending}
+										disabled={reverifyMutation.isPending}
+										onPress={async () => {
+											if (!reverifyTarget) return;
+											try {
+												await reverifyMutation.mutateAsync(
+													{
+														targetUserId:
+															reverifyTarget.id,
+														reason: reverifyReason,
+													},
+												);
+												toast.success(
+													`Reverification requested for @${reverifyTarget.username || "user"}.`,
+													"REVERIFY SENT",
+												);
+												setReverifyTarget(null);
+												setReverifyReason("");
+											} catch {
+												toast.error(
+													"Failed to request reverification.",
+												);
+											}
+										}}>
+										REQUIRE REVERIFY
+									</NeoButton>
+								</View>
+							</View>
+						</MobileSheet.Body>
+					</MobileSheet>
 				</>
 			)}
+
+			<UserSafetyTimelineModal
+				open={Boolean(timelineUser)}
+				onOpenChange={(next) => {
+					if (!next) setTimelineUser(null);
+				}}
+				userId={timelineUser?.id ?? null}
+				username={timelineUser?.username}
+			/>
 		</View>
 	);
 });

@@ -61,9 +61,11 @@ const APPEAL_STATUS_BADGE: Record<
 	rejected: { label: "REJECTED", variant: "destructive" },
 };
 
-const ACTION_BADGE_CONFIG: Record<
-	ModerationAuditActionType,
-	{ label: string; variant: NeoBadgeVariant }
+const ACTION_BADGE_CONFIG: Partial<
+	Record<
+		ModerationAuditActionType,
+		{ label: string; variant: NeoBadgeVariant }
+	>
 > = {
 	warn: { label: "WARNED", variant: "warning" },
 	restrict_24h: { label: "RESTRICTED 24H", variant: "destructive" },
@@ -121,7 +123,10 @@ export function AdminAppealDetailModal({
 	const isPending = appeal.status === "pending";
 	const statusBadge = APPEAL_STATUS_BADGE[appeal.status];
 	const actionBadge = appeal.action
-		? ACTION_BADGE_CONFIG[appeal.action.action]
+		? (ACTION_BADGE_CONFIG[appeal.action.action] ?? {
+				label: appeal.action.action.replace(/_/g, " ").toUpperCase(),
+				variant: "outline" as NeoBadgeVariant,
+			})
 		: null;
 	const guildId = appeal.appellant?.guild ?? appeal.action?.guild ?? null;
 	const appellantHandle = appeal.appellant?.username || "member";

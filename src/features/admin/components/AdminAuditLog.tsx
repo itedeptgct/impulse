@@ -32,7 +32,7 @@ import {
 import { GuildBadge } from "@/features/guilds/components/GuildBadge";
 import type {
 	ModerationAuditActionType,
-	ReportTargetType,
+	ModerationAuditTargetType,
 } from "@/features/moderation/types";
 import { formatRelativeTime } from "@/lib/date";
 import { useThemeColors } from "@/theme";
@@ -50,21 +50,48 @@ const ACTION_OPTIONS: readonly AdminFilterOption<
 	ModerationAuditActionType | "all"
 >[] = [
 	{ key: "all", label: "All" },
+	{ key: "verify_approve", label: "Verify Approve" },
+	{ key: "verify_reject", label: "Verify Reject" },
+	{ key: "verify_reverify", label: "Reverify" },
+	{ key: "verify_bulk_approve", label: "Bulk Approve" },
+	{ key: "verify_bulk_reject", label: "Bulk Reject" },
 	{ key: "dismiss", label: "Dismiss" },
 	{ key: "warn", label: "Warn" },
 	{ key: "restrict_24h", label: "Restrict 24h" },
 	{ key: "restrict_7d", label: "Restrict 7d" },
 	{ key: "lift_restriction", label: "Lift Restriction" },
 	{ key: "remove_content", label: "Remove Content" },
+	{ key: "report_assign", label: "Report Assign" },
+	{ key: "report_bulk_dismiss", label: "Bulk Dismiss" },
+	{ key: "appeal_approve", label: "Appeal Approve" },
+	{ key: "appeal_reject", label: "Appeal Reject" },
+	{ key: "case_create", label: "Case Open" },
+	{ key: "case_assign", label: "Case Assign" },
+	{ key: "case_status_update", label: "Case Status" },
+	{ key: "case_priority_update", label: "Case Priority" },
+	{ key: "case_note_add", label: "Case Note" },
+	{ key: "user_role_update", label: "Role Change" },
+	{ key: "user_guild_update", label: "House Change" },
+	{ key: "user_account_update", label: "Account Edit" },
+	{ key: "user_delete", label: "User Delete" },
+	{ key: "user_bulk_delete", label: "Bulk User Del" },
+	{ key: "post_delete", label: "Post Delete" },
+	{ key: "post_bulk_delete", label: "Bulk Post Del" },
+	{ key: "intake_mode_update", label: "Intake Mode" },
+	{ key: "safety_signals_view", label: "Safety Signals" },
 ];
 
 const TARGET_OPTIONS: readonly AdminFilterOption<
-	ReportTargetType | "user" | "all"
+	ModerationAuditTargetType | "all"
 >[] = [
 	{ key: "all", label: "All" },
+	{ key: "verification", label: "Verification" },
 	{ key: "post", label: "Post" },
 	{ key: "comment", label: "Comment" },
 	{ key: "user", label: "User" },
+	{ key: "appeal", label: "Appeal" },
+	{ key: "case", label: "Case" },
+	{ key: "settings", label: "Settings" },
 ];
 
 const ACTION_BADGE_CONFIG: Record<
@@ -80,12 +107,40 @@ const ACTION_BADGE_CONFIG: Record<
 	restrict_7d: { label: "RESTRICT 7D", variant: "destructive" },
 	lift_restriction: { label: "LIFT RESTRICTION", variant: "green" },
 	remove_content: { label: "REMOVE CONTENT", variant: "primary" },
+	verify_approve: { label: "VERIFY APPROVE", variant: "green" },
+	verify_reject: { label: "VERIFY REJECT", variant: "destructive" },
+	verify_bulk_approve: { label: "BULK APPROVE", variant: "green" },
+	verify_bulk_reject: { label: "BULK REJECT", variant: "destructive" },
+	verify_reverify: { label: "REVERIFY", variant: "warning" },
+	intake_mode_update: { label: "INTAKE MODE", variant: "primary" },
+	user_role_update: { label: "ROLE UPDATE", variant: "warning" },
+	user_guild_update: { label: "HOUSE UPDATE", variant: "outline" },
+	user_account_type_update: { label: "TYPE UPDATE", variant: "outline" },
+	user_account_update: { label: "ACCOUNT EDIT", variant: "outline" },
+	user_delete: { label: "USER DELETE", variant: "destructive" },
+	user_bulk_delete: { label: "BULK USER DELETE", variant: "destructive" },
+	post_delete: { label: "POST DELETE", variant: "destructive" },
+	post_bulk_delete: { label: "BULK POST DELETE", variant: "destructive" },
+	report_assign: { label: "REPORT ASSIGN", variant: "outline" },
+	report_bulk_dismiss: { label: "BULK DISMISS", variant: "outline" },
+	appeal_approve: { label: "APPEAL APPROVE", variant: "green" },
+	appeal_reject: { label: "APPEAL REJECT", variant: "destructive" },
+	case_create: { label: "CASE OPENED", variant: "primary" },
+	case_assign: { label: "CASE ASSIGN", variant: "outline" },
+	case_priority_update: { label: "CASE PRIORITY", variant: "warning" },
+	case_status_update: { label: "CASE STATUS", variant: "primary" },
+	case_note_add: { label: "CASE NOTE", variant: "outline" },
+	safety_signals_view: { label: "SIGNALS VIEWED", variant: "warning" },
 };
 
-const TARGET_LABELS: Record<ReportTargetType | "user", string> = {
+const TARGET_LABELS: Record<ModerationAuditTargetType, string> = {
 	post: "POST",
 	comment: "COMMENT",
 	user: "USER",
+	verification: "VERIFICATION",
+	appeal: "APPEAL",
+	case: "CASE",
+	settings: "SETTINGS",
 };
 
 const triggerHaptic = () => {
@@ -115,7 +170,7 @@ export const AdminAuditLog = memo(function AdminAuditLog() {
 		ModerationAuditActionType | "all"
 	>("all");
 	const [targetFilter, setTargetFilter] = useState<
-		ReportTargetType | "user" | "all"
+		ModerationAuditTargetType | "all"
 	>("all");
 
 	const auditQuery = useInfiniteAdminAuditLog({
@@ -314,8 +369,17 @@ export const AdminAuditLog = memo(function AdminAuditLog() {
 				<View className="gap-3">
 					<AdminResponsiveGrid>
 						{entries.map((entry, idx) => {
-							const actionBadge =
-								ACTION_BADGE_CONFIG[entry.action];
+							const actionBadge = ACTION_BADGE_CONFIG[
+								entry.action
+							] ?? {
+								label: entry.action
+									.replace(/_/g, " ")
+									.toUpperCase(),
+								variant: "outline" as NeoBadgeVariant,
+							};
+							const targetLabel =
+								TARGET_LABELS[entry.target_type] ??
+								String(entry.target_type).toUpperCase();
 							const reportCount = entry.report_ids?.length ?? 0;
 							const actorHandle =
 								entry.actor?.username || "staff";
@@ -346,11 +410,7 @@ export const AdminAuditLog = memo(function AdminAuditLog() {
 												<NeoBadge
 													size="sm"
 													variant="outline">
-													{
-														TARGET_LABELS[
-															entry.target_type
-														]
-													}
+													{targetLabel}
 												</NeoBadge>
 												{entry.guild ? (
 													<GuildBadge
@@ -400,11 +460,7 @@ export const AdminAuditLog = memo(function AdminAuditLog() {
 											<NeoBadge
 												size="sm"
 												variant="outline">
-												{
-													TARGET_LABELS[
-														entry.target_type
-													]
-												}
+												{targetLabel}
 											</NeoBadge>
 											{entry.guild ? (
 												<GuildBadge

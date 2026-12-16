@@ -38,13 +38,18 @@ import {
 import type { GuildId } from "@/features/guilds/types";
 import {
 	createPost,
+	normalizePollOptionsInput,
 	normalizePostMedia,
 	serializePostMediaUrl,
 	updatePost,
 } from "@/features/posts/api";
+import { PollComposerSection } from "@/features/posts/components/PollComposerSection";
 import type { Post } from "@/features/posts/types";
 import { formatEventDateTime } from "@/lib/date";
 import { validateUploadFileSize } from "@/lib/media-validation";
+import { useResponsiveLayout } from "@/lib/responsive";
+import { toast } from "@/lib/toast";
+import { useWebImagePaste } from "@/lib/use-web-image-paste";
 import { useThemeColors } from "@/theme";
 
 export interface DispatchComposerModalProps {
@@ -95,6 +100,8 @@ export function DispatchComposerModal({
 	const isEditing = Boolean(editingPost);
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
+	const { isWideViewport } = useResponsiveLayout();
+	const fullBleed = !isWideViewport;
 	const themeColors = useThemeColors();
 
 	const userRole = profile?.role;
@@ -113,6 +120,9 @@ export function DispatchComposerModal({
 	const [mediaUrls, setMediaUrls] = useState<string[]>([]);
 	const [eventLocation, setEventLocation] = useState("");
 	const [sendPush, setSendPush] = useState(true);
+	const [pollEnabled, setPollEnabled] = useState(false);
+	const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
+	const [pollAllowCustomChoices, setPollAllowCustomChoices] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -126,6 +136,9 @@ export function DispatchComposerModal({
 		setMediaUrls([]);
 		setEventLocation("");
 		setSendPush(true);
+		setPollEnabled(false);
+		setPollOptions(["", ""]);
+		setPollAllowCustomChoices(false);
 		setError(null);
 		setIsSubmitting(false);
 	};
@@ -160,6 +173,9 @@ export function DispatchComposerModal({
 				setMediaUrls(normalizePostMedia(editingPost));
 				setEventLocation(editingPost.event_location || "");
 				setSendPush(false);
+				setPollEnabled(false);
+				setPollOptions(["", ""]);
+				setPollAllowCustomChoices(false);
 				setError(null);
 				setIsSubmitting(false);
 				return;
@@ -173,6 +189,9 @@ export function DispatchComposerModal({
 			setMediaUrls([]);
 			setEventLocation("");
 			setSendPush(true);
+			setPollEnabled(false);
+			setPollOptions(["", ""]);
+			setPollAllowCustomChoices(false);
 			setError(null);
 			setIsSubmitting(false);
 		});
@@ -221,6 +240,24 @@ export function DispatchComposerModal({
 		triggerHaptic();
 		setMediaUrls((prev) => prev.filter((_, i) => i !== index));
 	};
+
+	useWebImagePaste({
+		enabled: isOpen && !isSubmitting,
+		onPasteImages: (images) => {
+			const validUris = images.map((asset) => asset.uri).filter(Boolean);
+			if (validUris.length === 0) return;
+			setMediaUrls((prev) =>
+				Array.from(new Set([...prev, ...validUris])),
+			);
+			setError(null);
+			triggerHaptic();
+			toast.success(
+				validUris.length === 1
+					? "Image pasted"
+					: `${validUris.length} images pasted`,
+			);
+		},
+	});
 
 	const openAndroidDatePicker = () => {
 		triggerHaptic();
@@ -279,13 +316,23 @@ export function DispatchComposerModal({
 		}
 	};
 
+	const normalizedPollOptions = pollEnabled
+		? normalizePollOptionsInput(pollOptions)
+		: [];
+	const hasInvalidPoll =
+		!isEditing && pollEnabled && normalizedPollOptions.length < 2;
+
 	const isValid =
 		title.trim().length > 0 &&
 		title.length <= 120 &&
-		content.trim().length > 0 &&
-		content.length <= 5000;
+		content.length <= 5000 &&
+		!hasInvalidPoll;
 
 	const handleSubmit = async () => {
+		if (hasInvalidPoll) {
+			setError("Polls require at least 2 unique non-empty choices.");
+			return;
+		}
 		if (!isValid || isSubmitting) return;
 		if (!user?.id) {
 			setError("Authentication required to broadcast dispatches");
@@ -300,9 +347,7 @@ export function DispatchComposerModal({
 			const authorObj = {
 				id: user.id,
 				username:
-					profile?.username ||
-					user.email?.split("@")[0] ||
-					"operator",
+					profile?.username || user.email?.split("@")[0] || "user",
 				display_name: profile?.display_name || null,
 				avatar_url: profile?.avatar_url || null,
 				email: profile?.email || user.email,
@@ -372,6 +417,15 @@ export function DispatchComposerModal({
 					image_url: serializePostMediaUrl(mediaUrls),
 					image_urls: mediaUrls,
 					send_push: sendPush,
+					...(pollEnabled
+						? {
+								poll: {
+									options: normalizedPollOptions,
+									allow_custom_choices:
+										pollAllowCustomChoices,
+								},
+							}
+						: {}),
 				},
 				authorObj,
 			);
@@ -483,15 +537,27 @@ export function DispatchComposerModal({
 
 				<KeyboardAwareScrollView
 					contentContainerStyle={{
-						padding: 16,
+						flexGrow: 1,
+						paddingTop: fullBleed ? 0 : 16,
+						paddingHorizontal: fullBleed ? 0 : 16,
 						paddingBottom: 40,
 					}}
 					showsVerticalScrollIndicator={false}
 					keyboardShouldPersistTaps="handled"
 					className="flex-1">
-					<View className="mx-auto w-full max-w-xl gap-5">
+					<View
+						className={
+							fullBleed
+								? "w-full"
+								: "mx-auto w-full max-w-xl gap-5"
+						}>
 						{error && (
-							<View className="flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3">
+							<View
+								className={
+									fullBleed
+										? "flex-row items-center gap-2.5 border-b-2 border-destructive bg-destructive/10 px-4 py-3"
+										: "flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3"
+								}>
 								<AlertCircle
 									size={16}
 									color={themeColors.destructive}
@@ -504,8 +570,16 @@ export function DispatchComposerModal({
 						)}
 
 						{/* Card 1: Broadcast Destination */}
-						<View className="bg-card shadow-neo-sm">
-							<View className="overflow-hidden border-2 border-border bg-card">
+						<View
+							className={
+								fullBleed ? "bg-card" : "bg-card shadow-neo-sm"
+							}>
+							<View
+								className={`overflow-hidden bg-card ${
+									fullBleed
+										? "border-b-2 border-border"
+										: "border-2 border-border"
+								}`}>
 								<View className="border-b-2 border-border bg-surface px-4 py-2">
 									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
 										BROADCAST WIRE
@@ -707,8 +781,16 @@ export function DispatchComposerModal({
 						</View>
 
 						{/* Card 2: Dispatch Editor & Media */}
-						<View className="bg-card shadow-neo">
-							<View className="overflow-hidden border-2 border-border bg-card">
+						<View
+							className={
+								fullBleed ? "bg-card" : "bg-card shadow-neo"
+							}>
+							<View
+								className={`overflow-hidden bg-card ${
+									fullBleed
+										? "border-b-2 border-border"
+										: "border-2 border-border"
+								}`}>
 								{/* Headline Strip */}
 								<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-4 py-2">
 									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
@@ -733,7 +815,7 @@ export function DispatchComposerModal({
 								{/* Content Strip */}
 								<View className="flex-row items-center justify-between border-y-2 border-border bg-surface px-4 py-2">
 									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
-										DISPATCH CONTENT *
+										DISPATCH CONTENT (OPTIONAL)
 									</Text>
 									<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
 										{content.length}/5000
@@ -744,6 +826,8 @@ export function DispatchComposerModal({
 									onChangeText={setContent}
 									maxLength={5000}
 									disabled={isSubmitting}
+									mentionScope="dispatch"
+									mentionGuild={targetGuild}
 									placeholder="Enter official statement, announcement details, or house wire updates..."
 									emptyPreviewText="Nothing to preview yet."
 								/>
@@ -812,9 +896,37 @@ export function DispatchComposerModal({
 							</View>
 						</View>
 
+						{!isEditing && (
+							<PollComposerSection
+								enabled={pollEnabled}
+								onToggleEnabled={(next) => {
+									setPollEnabled(next);
+									if (next && pollOptions.length < 2) {
+										setPollOptions(["", ""]);
+									}
+								}}
+								options={pollOptions}
+								onChangeOptions={setPollOptions}
+								allowCustomChoices={pollAllowCustomChoices}
+								onToggleAllowCustomChoices={
+									setPollAllowCustomChoices
+								}
+								disabled={isSubmitting}
+								fullBleed={fullBleed}
+							/>
+						)}
+
 						{/* Card 3: Event Schedule & Venue (Optional) */}
-						<View className="bg-card shadow-neo-sm">
-							<View className="overflow-hidden border-2 border-border bg-card">
+						<View
+							className={
+								fullBleed ? "bg-card" : "bg-card shadow-neo-sm"
+							}>
+							<View
+								className={`overflow-hidden bg-card ${
+									fullBleed
+										? "border-b-2 border-border"
+										: "border-2 border-border"
+								}`}>
 								<View className="border-b-2 border-border bg-surface px-4 py-2">
 									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
 										EVENT SCHEDULE &amp; VENUE (OPTIONAL)
