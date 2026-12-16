@@ -18,7 +18,7 @@ import {
 	PRIVACY_POLICY,
 	TERMS_OF_SERVICE,
 } from "@/features/legal/constants";
-import { ThemedStatusBar } from "@/theme";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 interface LegalDocumentViewProps {
 	document: LegalDocument;
@@ -61,6 +61,7 @@ export function LegalDocumentView({
 	activeTab,
 }: LegalDocumentViewProps) {
 	const insets = useSafeAreaInsets();
+	const themeColors = useThemeColors();
 	const scrollRef = useRef<ScrollView>(null);
 	const sectionsTopRef = useRef(0);
 	const sectionOffsetsRef = useRef<Record<string, number>>({});
@@ -268,14 +269,18 @@ export function LegalDocumentView({
 						}
 						className="min-h-12 flex-row items-center justify-between border-2 border-border bg-surface px-4 py-3 shadow-neo-xs active:bg-secondary">
 						<View className="flex-row items-center gap-2.5">
-							<Mail size={16} color="#000000" strokeWidth={2.3} />
+							<Mail
+								size={16}
+								color={themeColors.foreground}
+								strokeWidth={2.3}
+							/>
 							<Text className="font-mono text-sm text-foreground">
 								support@impulse.rocks
 							</Text>
 						</View>
 						<ArrowUpRight
 							size={16}
-							color="#000000"
+							color={themeColors.foreground}
 							strokeWidth={2.4}
 						/>
 					</Pressable>
@@ -293,7 +298,7 @@ export function LegalDocumentView({
 							</Text>
 							<ArrowUpRight
 								size={15}
-								color="#000000"
+								color={themeColors.mutedForeground}
 								strokeWidth={2.3}
 							/>
 						</Pressable>

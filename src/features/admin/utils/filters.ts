@@ -110,7 +110,7 @@ export function formatRestrictionRemaining(
 	return "<1m left";
 }
 
-export const PROTECTED_ADMIN_EMAIL = "janleigh@pm.me";
+export const PROTECTED_ADMIN_EMAIL = "support@impulse.rocks";
 
 export function isProtectedHausmaster(target: {
 	email?: string | null;

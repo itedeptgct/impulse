@@ -48,7 +48,7 @@ export function partitionBulkDeleteTargets(
 		const profile = profileById.get(id);
 		const isSelf = id === callerId;
 		const isHausmaster =
-			profile?.email?.trim().toLowerCase() === "janleigh@pm.me";
+			profile?.email?.trim().toLowerCase() === "support@impulse.rocks";
 		const isAdmin = profile?.role === "admin";
 		const isProtectedVerified = onlyUnverified && approvedUserIds.has(id);
 

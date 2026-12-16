@@ -485,8 +485,11 @@ export function MarkdownContent({
 				<View
 					collapsable={false}
 					onLayout={(e) => {
-						const overflows =
-							e.nativeEvent.layout.height > maxHeight + 4;
+						const { width, height } = e.nativeEvent.layout;
+						if (width < 80 || height <= 0) {
+							return;
+						}
+						const overflows = height > maxHeight + 4;
 						if (lastReportedOverflowRef.current === overflows) {
 							return;
 						}
