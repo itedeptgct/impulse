@@ -1,4 +1,5 @@
 import { useAuthStore } from "@auth/store";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
@@ -59,10 +60,24 @@ const SORT_TABS: { key: FeedSort; label: string; icon: typeof Flame }[] = [
 
 const ALL_HOUSES: GuildId[] = ["octagram", "chameleon", "blue_jays"];
 
+const FEED_CONTROLS_STORAGE_KEY = "impulse_feed_controls_v1";
+
 function isGuildId(value: string | undefined): value is GuildId {
 	return (
 		value === "octagram" || value === "chameleon" || value === "blue_jays"
 	);
+}
+
+function isFeedGuildFilter(value: unknown): value is FeedGuildFilter {
+	return (
+		value === "all" ||
+		value === "following" ||
+		(typeof value === "string" && isGuildId(value))
+	);
+}
+
+function isFeedSort(value: unknown): value is FeedSort {
+	return value === "hot" || value === "new" || value === "top";
 }
 
 const HOUSE_META: Record<GuildId, { label: string; dotClass: string }> = {
@@ -98,6 +113,8 @@ export default function FeedScreen() {
 	const themeColors = useThemeColors();
 	const listRef = useRef<FlashListRef<Post>>(null);
 	const isRefreshingRef = useRef(false);
+	const hasHydratedControlsRef = useRef(false);
+	const initialRouteGuildRef = useRef(params.guild);
 
 	const [isVerificationNoticeDismissed, setIsVerificationNoticeDismissed] =
 		useState(false);
@@ -137,6 +154,47 @@ export default function FeedScreen() {
 				: canBrowseAllHouses && isGuildId(selectedGuild)
 					? selectedGuild
 					: (currentHouse ?? "all");
+
+	useEffect(() => {
+		let cancelled = false;
+		void AsyncStorage.getItem(FEED_CONTROLS_STORAGE_KEY)
+			.then((raw) => {
+				if (cancelled || !raw) return;
+				const parsed = JSON.parse(raw) as {
+					guild?: unknown;
+					sort?: unknown;
+				};
+				if (
+					isFeedGuildFilter(parsed.guild) &&
+					!initialRouteGuildRef.current
+				) {
+					setSelectedGuild(parsed.guild);
+				}
+				if (isFeedSort(parsed.sort)) {
+					setSelectedSort(parsed.sort);
+				}
+			})
+			.catch(() => {})
+			.finally(() => {
+				if (!cancelled) {
+					hasHydratedControlsRef.current = true;
+				}
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
+
+	useEffect(() => {
+		if (!hasHydratedControlsRef.current) return;
+		void AsyncStorage.setItem(
+			FEED_CONTROLS_STORAGE_KEY,
+			JSON.stringify({
+				guild: selectedGuild,
+				sort: selectedSort,
+			}),
+		).catch(() => {});
+	}, [selectedGuild, selectedSort]);
 
 	useEffect(() => {
 		if (!params.guild) return;

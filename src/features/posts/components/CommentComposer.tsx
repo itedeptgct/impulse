@@ -188,10 +188,10 @@ export function CommentComposer({
 		if (Platform.OS !== "web") return;
 		const event = e.nativeEvent as {
 			key: string;
-			metaKey?: boolean;
-			ctrlKey?: boolean;
+			shiftKey?: boolean;
+			isComposing?: boolean;
 		};
-		if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
 			(e as { preventDefault?: () => void }).preventDefault?.();
 			if (canSubmit) {
 				onSubmit();
