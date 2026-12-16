@@ -12,7 +12,6 @@ import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import {
 	AlertCircle,
-	CheckCircle2,
 	LogOut,
 	RefreshCw,
 	ShieldX,
@@ -35,10 +34,9 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NeoButton } from "@/components/ui";
-import { formatEventDateTime } from "@/lib/date";
 import { LAYOUT_WIDTHS } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
-import { ThemedStatusBar } from "@/theme";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -52,6 +50,7 @@ export default function VerificationRejectedScreen() {
 	const insets = useSafeAreaInsets();
 	const queryClient = useQueryClient();
 	const reduceMotion = useReducedMotion();
+	const colors = useThemeColors();
 
 	const session = useAuthStore((state) => state.session);
 	const user = useAuthStore((state) => state.user);
@@ -88,14 +87,13 @@ export default function VerificationRejectedScreen() {
 		verification?.requested_account_type === "instructor" ||
 		profile?.account_type === "instructor";
 	const idLabel = isInstructor ? "GCT Faculty ID" : "GCT Student ID";
-	const accountEmail = profile?.email || user?.email || "Registered account";
+	const accountHandle = profile?.username
+		? `@${profile.username}`
+		: profile?.email || user?.email || "Registered account";
 	const legalName = formatFullLegalName(
 		profile?.first_name,
 		profile?.last_name,
 	);
-	const reviewedAt = verification?.reviewed_at
-		? formatEventDateTime(verification.reviewed_at)
-		: null;
 	const rejectionReason =
 		verification?.rejection_reason?.trim() ||
 		(isInstructor
@@ -199,132 +197,52 @@ export default function VerificationRejectedScreen() {
 							: FadeInDown.duration(220)
 					}
 					className="my-auto gap-5">
-					<View className="border-2 border-border bg-card shadow-neo">
-						<View className="flex-row items-center gap-2 border-b-2 border-border bg-destructive px-4 py-2.5">
-							<View className="size-2 bg-background" />
-							<Text className="font-bold text-2xs tracking-wider text-destructive-solid-foreground uppercase">
-								STATUS: VERIFICATION REJECTED
-							</Text>
+					<View className="border-2 border-border bg-card p-6 shadow-neo">
+						<View className="mb-4 size-14 items-center justify-center border-2 border-border bg-destructive shadow-neo-xs">
+							<ShieldX
+								size={26}
+								color={colors.destructiveForeground}
+								strokeWidth={2.4}
+							/>
 						</View>
 
-						<View className="p-5">
-							<View className="mb-4 size-14 items-center justify-center border-2 border-border bg-destructive shadow-neo-xs">
-								<ShieldX
-									size={26}
-									color="#faf9f5"
-									strokeWidth={2.4}
-								/>
-							</View>
-
-							<Text className="font-display text-4xl leading-none tracking-tight text-foreground uppercase">
-								VERIFICATION REJECTED
-							</Text>
-
-							<Text className="mt-3 font-mono text-xs leading-relaxed text-muted-foreground">
-								Access to Impulse requires an approved {idLabel}
-								. Review the note below and submit a new photo
-								to re-enter the review queue.
-							</Text>
-
-							<View className="mt-4 border-2 border-destructive bg-destructive-subtle p-3.5 shadow-neo-xs">
-								<View className="flex-row items-center gap-1.5">
-									<AlertCircle
-										size={14}
-										color="#ff2a00"
-										strokeWidth={2.5}
-									/>
-									<Text className="font-bold text-2xs tracking-wider text-destructive uppercase">
-										REVIEWER NOTE
-									</Text>
-								</View>
-								<Text className="mt-1.5 font-mono text-xs leading-relaxed text-foreground">
-									{rejectionReason}
-								</Text>
-							</View>
-						</View>
-
-						<View className="border-t-2 border-border bg-surface">
-							<View className="flex-row items-center justify-between border-b border-border/20 px-4 py-3">
-								<Text className="font-mono text-xs text-muted-foreground uppercase">
-									ACCOUNT
-								</Text>
-								<Text
-									numberOfLines={1}
-									className="ml-4 shrink font-bold text-xs text-foreground">
-									{accountEmail}
-								</Text>
-							</View>
-
-							{legalName ? (
-								<View className="flex-row items-center justify-between border-b border-border/20 px-4 py-3">
-									<Text className="font-mono text-xs text-muted-foreground uppercase">
-										LEGAL NAME
-									</Text>
-									<Text
-										numberOfLines={1}
-										className="ml-4 shrink font-bold text-xs text-foreground">
-										{legalName}
-									</Text>
-								</View>
-							) : null}
-
-							<View className="flex-row items-center justify-between border-b border-border/20 px-4 py-3">
-								<Text className="font-mono text-xs text-muted-foreground uppercase">
-									REQUESTED ROLE
-								</Text>
-								<Text className="font-bold text-xs text-foreground">
-									{isInstructor ? "Instructor" : "Student"}
-								</Text>
-							</View>
-
-							{reviewedAt ? (
-								<View className="flex-row items-center justify-between border-b border-border/20 px-4 py-3">
-									<Text className="font-mono text-xs text-muted-foreground uppercase">
-										REVIEWED
-									</Text>
-									<Text className="font-bold text-xs text-foreground">
-										{reviewedAt}
-									</Text>
-								</View>
-							) : null}
-
-							<View className="flex-row items-center justify-between px-4 py-3">
-								<Text className="font-mono text-xs text-muted-foreground uppercase">
-									STATUS
-								</Text>
-								<View className="border-2 border-border bg-destructive px-2 py-0.5">
-									<Text className="font-bold text-3xs tracking-wider text-destructive-solid-foreground uppercase">
-										REJECTED
-									</Text>
-								</View>
-							</View>
-						</View>
-					</View>
-
-					<View className="gap-2.5 border-2 border-border bg-surface p-4 shadow-neo-xs">
-						<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
-							RESUBMISSION CHECKLIST
+						<Text className="font-display text-4xl leading-none tracking-tight text-foreground uppercase">
+							VERIFICATION REQUIRED
 						</Text>
-						<View className="gap-2">
-							{[
-								`Capture the front of a valid ${idLabel}.`,
-								"Avoid glare, shadows, cropping, or motion blur.",
-								"Ensure your legal first and last name match the card.",
-							].map((item) => (
-								<View
-									key={item}
-									className="flex-row items-start gap-2">
-									<CheckCircle2
-										size={14}
-										color="#000000"
-										strokeWidth={2.3}
-										className="mt-0.5 shrink-0"
-									/>
-									<Text className="flex-1 font-mono text-xs leading-relaxed text-muted-foreground">
-										{item}
-									</Text>
-								</View>
-							))}
+
+						<Text className="mt-3 font-mono text-xs leading-relaxed text-muted-foreground">
+							Upload a clear photo of your {idLabel} to re-enter
+							review.
+						</Text>
+
+						<View className="mt-4 border-2 border-destructive bg-destructive-subtle p-3.5 shadow-neo-xs">
+							<View className="flex-row items-center gap-1.5">
+								<AlertCircle
+									size={14}
+									color={colors.destructive}
+									strokeWidth={2.5}
+								/>
+								<Text className="font-bold text-2xs tracking-wider text-destructive uppercase">
+									REVIEWER NOTE
+								</Text>
+							</View>
+							<Text className="mt-1.5 font-mono text-xs leading-relaxed text-foreground">
+								{rejectionReason}
+							</Text>
+						</View>
+
+						<View className="mt-4 flex-row flex-wrap items-center gap-2 border-t border-border/20 pt-3">
+							<Text className="font-bold text-xs text-foreground">
+								{accountHandle}
+							</Text>
+							{legalName ? (
+								<Text className="font-mono text-2xs text-muted-foreground">
+									· {legalName}
+								</Text>
+							) : null}
+							<Text className="font-mono text-2xs text-muted-foreground">
+								· {idLabel}
+							</Text>
 						</View>
 					</View>
 
@@ -341,7 +259,7 @@ export default function VerificationRejectedScreen() {
 							startContent={
 								<UploadCloud
 									size={18}
-									color="#faf9f5"
+									color={colors.destructiveForeground}
 									strokeWidth={2.4}
 								/>
 							}>
@@ -359,7 +277,7 @@ export default function VerificationRejectedScreen() {
 								startContent={
 									<RefreshCw
 										size={15}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.4}
 									/>
 								}>
@@ -376,7 +294,7 @@ export default function VerificationRejectedScreen() {
 								startContent={
 									<LogOut
 										size={15}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.4}
 									/>
 								}>

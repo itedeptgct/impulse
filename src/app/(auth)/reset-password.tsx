@@ -21,10 +21,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { KeyboardAwareScrollView, NeoButton, NeoInput } from "@/components/ui";
 import { toast } from "@/lib/toast";
-import { ThemedStatusBar } from "@/theme";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 export default function ResetPasswordScreen() {
 	const insets = useSafeAreaInsets();
+	const colors = useThemeColors();
 	const confirmPasswordRef = useRef<TextInput>(null);
 
 	const session = useAuthStore((state) => state.session);
@@ -127,7 +128,7 @@ export default function ResetPasswordScreen() {
 							className="size-12 items-center justify-center border-2 border-border bg-surface shadow-neo-sm active:translate-x-0.5 active:translate-y-0.5 active:shadow-none">
 							<ArrowLeft
 								size={20}
-								color="#000000"
+								color={colors.foreground}
 								strokeWidth={2.5}
 							/>
 						</Pressable>
@@ -147,7 +148,7 @@ export default function ResetPasswordScreen() {
 						<View className="mb-4 size-14 items-center justify-center border-2 border-border bg-neo-green shadow-neo-sm">
 							<CheckCircle2
 								size={28}
-								color="#000000"
+								color={colors.inkOnAccent}
 								strokeWidth={2.4}
 							/>
 						</View>
@@ -155,32 +156,10 @@ export default function ResetPasswordScreen() {
 							PASSWORD UPDATED
 						</Text>
 						<Text className="mt-3 font-mono text-xs leading-relaxed text-muted-foreground">
-							Your password has been reset successfully. You are
-							signed in and ready to continue.
+							{session?.user?.email
+								? `Password updated for ${session.user.email}. You are signed in.`
+								: "Your password has been updated and you are signed in."}
 						</Text>
-
-						<View className="mt-5 border-2 border-border bg-surface">
-							{session?.user?.email ? (
-								<View className="border-b-2 border-border px-3.5 py-2.5">
-									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
-										ACCOUNT
-									</Text>
-									<Text
-										numberOfLines={1}
-										className="mt-0.5 font-bold text-xs text-foreground">
-										{session.user.email}
-									</Text>
-								</View>
-							) : null}
-							<View className="flex-row items-center justify-between px-3.5 py-2.5">
-								<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
-									STATUS
-								</Text>
-								<Text className="font-bold text-2xs tracking-widest text-neo-green-dark uppercase">
-									SECURED · SIGNED IN
-								</Text>
-							</View>
-						</View>
 
 						<View className="mt-6">
 							<NeoButton
@@ -191,7 +170,7 @@ export default function ResetPasswordScreen() {
 								endContent={
 									<ArrowRight
 										size={18}
-										color="#faf9f5"
+										color={colors.primaryForeground}
 										strokeWidth={2.5}
 									/>
 								}>
@@ -204,7 +183,7 @@ export default function ResetPasswordScreen() {
 						<View className="mb-4 size-14 items-center justify-center border-2 border-destructive bg-destructive/10 shadow-neo-sm">
 							<AlertCircle
 								size={28}
-								color="#ff2a00"
+								color={colors.destructive}
 								strokeWidth={2.4}
 							/>
 						</View>
@@ -244,7 +223,7 @@ export default function ResetPasswordScreen() {
 							<View className="mb-5 flex-row items-start gap-3 border-2 border-destructive bg-destructive/10 p-3.5 shadow-neo-xs">
 								<AlertCircle
 									size={18}
-									color="#ff2a00"
+									color={colors.destructive}
 									strokeWidth={2.4}
 									className="mt-0.5 shrink-0"
 								/>
@@ -282,7 +261,7 @@ export default function ResetPasswordScreen() {
 									startContent={
 										<Lock
 											size={16}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.2}
 										/>
 									}
@@ -303,20 +282,26 @@ export default function ResetPasswordScreen() {
 												<EyeOff
 													size={17}
 													strokeWidth={2.2}
-													color="#000000"
+													color={colors.foreground}
 												/>
 											) : (
 												<Eye
 													size={17}
 													strokeWidth={2.2}
-													color="#4c4546"
+													color={
+														colors.mutedForeground
+													}
 												/>
 											)}
 										</Pressable>
 									}
 								/>
 
-								<PasswordRequirementsList password={password} />
+								{password.length > 0 ? (
+									<PasswordRequirementsList
+										password={password}
+									/>
+								) : null}
 
 								<NeoInput
 									ref={confirmPasswordRef}
@@ -343,7 +328,7 @@ export default function ResetPasswordScreen() {
 									startContent={
 										<Lock
 											size={16}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.2}
 										/>
 									}
@@ -366,13 +351,15 @@ export default function ResetPasswordScreen() {
 												<EyeOff
 													size={17}
 													strokeWidth={2.2}
-													color="#000000"
+													color={colors.foreground}
 												/>
 											) : (
 												<Eye
 													size={17}
 													strokeWidth={2.2}
-													color="#4c4546"
+													color={
+														colors.mutedForeground
+													}
 												/>
 											)}
 										</Pressable>
@@ -391,7 +378,7 @@ export default function ResetPasswordScreen() {
 										endContent={
 											<ArrowRight
 												size={18}
-												color="#faf9f5"
+												color={colors.primaryForeground}
 												strokeWidth={2.5}
 											/>
 										}>

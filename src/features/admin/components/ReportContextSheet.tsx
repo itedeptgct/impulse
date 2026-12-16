@@ -13,7 +13,7 @@ import {
 	ShieldAlert,
 	User,
 } from "lucide-react-native";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import {
 	ActivityIndicator,
 	Platform,
@@ -37,6 +37,8 @@ import type {
 } from "@/features/moderation/types";
 import { useThemeColors } from "@/theme";
 
+import { UserSafetyTimelineModal } from "./UserSafetyTimelineModal";
+
 export interface ReportContextSheetProps {
 	group: GroupedModerationReport | null;
 	open: boolean;
@@ -50,9 +52,11 @@ const triggerHaptic = () => {
 	}
 };
 
-const ACTION_META: Record<
-	ModerationAuditActionType,
-	{ label: string; containerClass: string; textClass: string }
+const ACTION_META: Partial<
+	Record<
+		ModerationAuditActionType,
+		{ label: string; containerClass: string; textClass: string }
+	>
 > = {
 	dismiss: {
 		label: "DISMISSED",
@@ -173,12 +177,14 @@ function AuthorSection({
 	isAuthorRestricted,
 	recentActions,
 	onNavigate,
+	onOpenTimeline,
 }: {
 	author: ReportContextAuthor | null;
 	fallbackAuthor: GroupedModerationReport["target_author"];
 	isAuthorRestricted: boolean;
 	recentActions: ModerationActionRecord[];
 	onNavigate: (href: string) => void;
+	onOpenTimeline?: (userId: string, username?: string | null) => void;
 }) {
 	const colors = useThemeColors();
 	const username = author?.username ?? fallbackAuthor?.username ?? null;
@@ -266,27 +272,48 @@ function AuthorSection({
 										) : null}
 									</View>
 
-									{canOpenProfile && username ? (
-										<Pressable
-											onPress={() => {
-												triggerHaptic();
-												onNavigate(
-													`/u/${encodeURIComponent(username)}`,
-												);
-											}}
-											accessibilityRole="button"
-											accessibilityLabel={`View profile for @${username}`}
-											className="shrink-0 flex-row items-center gap-1 border-2 border-border bg-surface px-2 py-1 shadow-neo-xs active:bg-secondary">
-											<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
-												PROFILE
-											</Text>
-											<ArrowUpRight
-												size={11}
-												color={colors.foreground}
-												strokeWidth={2.5}
-											/>
-										</Pressable>
-									) : null}
+									<View className="flex-row items-center gap-1.5">
+										{(author?.id || fallbackAuthor?.id) &&
+										onOpenTimeline ? (
+											<Pressable
+												onPress={() => {
+													triggerHaptic();
+													onOpenTimeline(
+														(author?.id ||
+															fallbackAuthor?.id)!,
+														username,
+													);
+												}}
+												accessibilityRole="button"
+												accessibilityLabel="Inspect user safety timeline"
+												className="shrink-0 flex-row items-center gap-1 border-2 border-border bg-neo-yellow/25 px-2 py-1 shadow-neo-xs active:bg-secondary">
+												<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+													TIMELINE
+												</Text>
+											</Pressable>
+										) : null}
+										{canOpenProfile && username ? (
+											<Pressable
+												onPress={() => {
+													triggerHaptic();
+													onNavigate(
+														`/u/${encodeURIComponent(username)}`,
+													);
+												}}
+												accessibilityRole="button"
+												accessibilityLabel={`View profile for @${username}`}
+												className="shrink-0 flex-row items-center gap-1 border-2 border-border bg-surface px-2 py-1 shadow-neo-xs active:bg-secondary">
+												<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+													PROFILE
+												</Text>
+												<ArrowUpRight
+													size={11}
+													color={colors.foreground}
+													strokeWidth={2.5}
+												/>
+											</Pressable>
+										) : null}
+									</View>
 								</View>
 
 								<View className="flex-row flex-wrap items-center gap-1.5">
@@ -359,8 +386,15 @@ function AuthorSection({
 						) : (
 							<View className="mt-2 gap-1.5">
 								{recentActions.slice(0, 5).map((record) => {
-									const actionMeta =
-										ACTION_META[record.action];
+									const actionMeta = ACTION_META[
+										record.action
+									] ?? {
+										label: record.action
+											.replace(/_/g, " ")
+											.toUpperCase(),
+										containerClass: "bg-secondary",
+										textClass: "text-foreground",
+									};
 									const actorName =
 										record.actor?.username || "staff";
 									return (
@@ -915,6 +949,10 @@ export function ReportContextSheet({
 	onTakeAction,
 }: ReportContextSheetProps) {
 	const colors = useThemeColors();
+	const [timelineUser, setTimelineUser] = useState<{
+		id: string;
+		username?: string | null;
+	} | null>(null);
 	const {
 		data: context,
 		isLoading,
@@ -995,6 +1033,12 @@ export function ReportContextSheet({
 							isAuthorRestricted={context.isAuthorRestricted}
 							recentActions={context.authorRecentActions}
 							onNavigate={handleNavigate}
+							onOpenTimeline={(userId, authorUsername) =>
+								setTimelineUser({
+									id: userId,
+									username: authorUsername,
+								})
+							}
 						/>
 
 						<DiscussionSection
@@ -1040,6 +1084,15 @@ export function ReportContextSheet({
 					</NeoButton>
 				</MobileSheet.Footer>
 			) : null}
+
+			<UserSafetyTimelineModal
+				open={Boolean(timelineUser)}
+				onOpenChange={(next) => {
+					if (!next) setTimelineUser(null);
+				}}
+				userId={timelineUser?.id ?? null}
+				username={timelineUser?.username}
+			/>
 		</MobileSheet>
 	);
 }

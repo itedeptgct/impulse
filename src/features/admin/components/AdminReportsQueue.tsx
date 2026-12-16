@@ -2,11 +2,13 @@ import { useAuthStore } from "@auth/store";
 import * as Haptics from "expo-haptics";
 import {
 	AlertTriangle,
+	Briefcase,
 	Check,
 	Lock,
 	RefreshCw,
 	Shield,
 	ShieldCheck,
+	UserCheck,
 	UserMinus,
 	Users,
 	XCircle,
@@ -47,6 +49,7 @@ import {
 import { toast } from "@/lib/toast";
 import { useThemeColors } from "@/theme";
 
+import { useCreateModerationCase } from "../hooks/useAdminCases";
 import { useAdminViewMode } from "../hooks/useAdminViewMode";
 import {
 	pruneSelectionIds,
@@ -55,6 +58,7 @@ import {
 } from "../utils/bulk-selection";
 import { AdminBulkBar } from "./AdminBulkBar";
 import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
+import { BulkActionPreviewSheet } from "./BulkActionPreviewSheet";
 import { GroupedReportCard } from "./GroupedReportCard";
 import {
 	type ModerationDecisionPayload,
@@ -171,6 +175,12 @@ export const AdminReportsQueue = memo(function AdminReportsQueue() {
 	const resolveMutation = useResolveReport();
 	const assignMutation = useAssignReportTarget();
 	const bulkDismissMutation = useBulkDismissReports();
+	const createCaseMutation = useCreateModerationCase();
+
+	const [bulkPreviewMode, setBulkPreviewMode] = useState<
+		"claim" | "open_cases" | null
+	>(null);
+	const [isBulkActionBusy, setIsBulkActionBusy] = useState(false);
 
 	const scopedReports = useMemo(
 		() => scopeReportsForRole(reportsQuery.data, userRole, userGuild),
@@ -413,6 +423,95 @@ export const AdminReportsQueue = memo(function AdminReportsQueue() {
 		}
 	};
 
+	const handleOpenCaseForGroup = async (group: GroupedModerationReport) => {
+		if (createCaseMutation.isPending) return;
+		triggerHaptic();
+		try {
+			const subjectHandle = group.target_author?.username
+				? `@${group.target_author.username}`
+				: group.target_type;
+			const priority =
+				group.count >= 3 || group.primary_reason === "harassment"
+					? "high"
+					: "medium";
+			await createCaseMutation.mutateAsync({
+				subjectUserId: group.target_author?.id ?? null,
+				targetType: group.target_type,
+				targetId: group.target_id,
+				guild: group.guild ?? null,
+				title: `${group.primary_reason.toUpperCase()}: ${subjectHandle}`,
+				priority,
+				assignedTo: currentUserId ?? null,
+				reportIds: group.reports.map((r) => r.id),
+			});
+			toast.success(
+				"Moderation case opened in the Cases desk.",
+				"CASE CREATED",
+			);
+		} catch (error) {
+			toast.error(
+				getErrorMessage(error, "Failed to open moderation case."),
+			);
+		}
+	};
+
+	const handleConfirmBulkAction = async () => {
+		if (!bulkPreviewMode || selectedGroups.length === 0) return;
+		setIsBulkActionBusy(true);
+		try {
+			if (bulkPreviewMode === "claim") {
+				if (!currentUserId) return;
+				await Promise.all(
+					selectedGroups.map((group) =>
+						assignMutation.mutateAsync({
+							targetType: group.target_type,
+							targetId: group.target_id,
+							assigneeId: currentUserId,
+						}),
+					),
+				);
+				toast.success(
+					`Claimed ${selectedGroups.length} report group(s).`,
+					"BULK ASSIGNED",
+				);
+			} else if (bulkPreviewMode === "open_cases") {
+				await Promise.all(
+					selectedGroups.map((group) =>
+						createCaseMutation.mutateAsync({
+							subjectUserId: group.target_author?.id ?? null,
+							targetType: group.target_type,
+							targetId: group.target_id,
+							guild: group.guild ?? null,
+							title: `${group.primary_reason.toUpperCase()}: ${
+								group.target_author?.username
+									? `@${group.target_author.username}`
+									: group.target_type
+							}`,
+							priority:
+								group.count >= 3 ||
+								group.primary_reason === "harassment"
+									? "high"
+									: "medium",
+							assignedTo: currentUserId ?? null,
+							reportIds: group.reports.map((r) => r.id),
+						}),
+					),
+				);
+				toast.success(
+					`Opened ${selectedGroups.length} case(s) in Cases desk.`,
+					"CASES CREATED",
+				);
+			}
+			setBulkPreviewMode(null);
+			setSelectedGroupKeys([]);
+			setBulkMode(false);
+		} catch (error) {
+			toast.error(getErrorMessage(error, "Bulk report triage failed."));
+		} finally {
+			setIsBulkActionBusy(false);
+		}
+	};
+
 	const isRefreshing =
 		reportsQuery.isFetching ||
 		(statusFilter !== "open" && openReportsQuery.isFetching);
@@ -463,31 +562,75 @@ export const AdminReportsQueue = memo(function AdminReportsQueue() {
 					}`}
 					selectedCount={selectedGroups.length}
 					selectableCount={openSelectableGroups.length}
-					isBusy={bulkDismissMutation.isPending}
+					isBusy={bulkDismissMutation.isPending || isBulkActionBusy}
 					onSelectAll={handleSelectAllOpen}
 					onClear={handleClearSelection}
 					actions={
-						<NeoButton
-							size="sm"
-							variant="primary"
-							className="flex-1"
-							disabled={
-								selectedReportIds.length === 0 ||
-								bulkDismissMutation.isPending
-							}
-							startContent={
-								<XCircle
-									size={14}
-									color={colors.primaryForeground}
-									strokeWidth={2.4}
-								/>
-							}
-							onPress={() => {
-								triggerHaptic();
-								setBulkConfirmOpen(true);
-							}}>
-							DISMISS SELECTED ({selectedReportIds.length})
-						</NeoButton>
+						<>
+							<NeoButton
+								size="sm"
+								variant="outline"
+								disabled={
+									selectedGroups.length === 0 ||
+									bulkDismissMutation.isPending ||
+									isBulkActionBusy
+								}
+								startContent={
+									<UserCheck
+										size={13}
+										color={colors.foreground}
+										strokeWidth={2.4}
+									/>
+								}
+								onPress={() => {
+									triggerHaptic();
+									setBulkPreviewMode("claim");
+								}}>
+								CLAIM ({selectedGroups.length})
+							</NeoButton>
+							<NeoButton
+								size="sm"
+								variant="outline"
+								disabled={
+									selectedGroups.length === 0 ||
+									bulkDismissMutation.isPending ||
+									isBulkActionBusy
+								}
+								startContent={
+									<Briefcase
+										size={13}
+										color={colors.foreground}
+										strokeWidth={2.4}
+									/>
+								}
+								onPress={() => {
+									triggerHaptic();
+									setBulkPreviewMode("open_cases");
+								}}>
+								OPEN CASES
+							</NeoButton>
+							<NeoButton
+								size="sm"
+								variant="primary"
+								disabled={
+									selectedReportIds.length === 0 ||
+									bulkDismissMutation.isPending ||
+									isBulkActionBusy
+								}
+								startContent={
+									<XCircle
+										size={14}
+										color={colors.primaryForeground}
+										strokeWidth={2.4}
+									/>
+								}
+								onPress={() => {
+									triggerHaptic();
+									setBulkConfirmOpen(true);
+								}}>
+								DISMISS ({selectedReportIds.length})
+							</NeoButton>
+						</>
 					}
 				/>
 			) : null}
@@ -603,6 +746,9 @@ export const AdminReportsQueue = memo(function AdminReportsQueue() {
 										? (target) => setAssignGroup(target)
 										: undefined
 								}
+								onOpenCase={(target) => {
+									void handleOpenCaseForGroup(target);
+								}}
 							/>
 						);
 					})}
@@ -964,6 +1110,43 @@ export const AdminReportsQueue = memo(function AdminReportsQueue() {
 					</View>
 				</MobileSheet.Footer>
 			</MobileSheet>
+
+			<BulkActionPreviewSheet
+				open={Boolean(bulkPreviewMode)}
+				onOpenChange={(next) => {
+					if (!next && !isBulkActionBusy) setBulkPreviewMode(null);
+				}}
+				title="PREVIEW BULK REPORT TRIAGE"
+				actionLabel={
+					bulkPreviewMode === "claim"
+						? "CLAIM REPORTS"
+						: "ESCALATE TO CASES"
+				}
+				description={
+					bulkPreviewMode === "claim"
+						? "Assign all selected open report groups to yourself and log each assignment in the audit trail."
+						: "Create unified moderation cases in the Cases desk for each selected report group."
+				}
+				items={selectedGroups.map((group) => ({
+					id: group.key,
+					title: `${group.target_type.toUpperCase()} · ${
+						group.target_author?.username
+							? `@${group.target_author.username}`
+							: "Unknown author"
+					}`,
+					subtitle:
+						group.target_snippet?.trim() ||
+						`${group.count} open report(s)`,
+					badge: group.primary_reason.toUpperCase(),
+				}))}
+				confirmLabel={
+					bulkPreviewMode === "claim"
+						? `CLAIM ${selectedGroups.length}`
+						: `OPEN ${selectedGroups.length} CASE${selectedGroups.length === 1 ? "" : "S"}`
+				}
+				isBusy={isBulkActionBusy}
+				onConfirm={() => void handleConfirmBulkAction()}
+			/>
 		</View>
 	);
 });

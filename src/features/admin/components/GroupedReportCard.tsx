@@ -3,6 +3,7 @@ import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import {
 	ArrowUpRight,
+	Briefcase,
 	CheckCircle,
 	CheckSquare,
 	ChevronDown,
@@ -44,6 +45,7 @@ export interface GroupedReportCardProps {
 	onOpenDecision: (group: GroupedModerationReport) => void;
 	onClaimToggle: (group: GroupedModerationReport) => void;
 	onAssignOther?: (group: GroupedModerationReport) => void;
+	onOpenCase?: (group: GroupedModerationReport) => void;
 }
 
 const triggerHaptic = () => {
@@ -153,6 +155,7 @@ export function GroupedReportCard({
 	onOpenDecision,
 	onClaimToggle,
 	onAssignOther,
+	onOpenCase,
 }: GroupedReportCardProps) {
 	const colors = useThemeColors();
 	const [showAllReports, setShowAllReports] = useState(false);
@@ -842,6 +845,31 @@ export function GroupedReportCard({
 								INSPECT
 							</Text>
 						</Pressable>
+
+						{onOpenCase ? (
+							<Pressable
+								onPress={() => {
+									triggerHaptic();
+									onOpenCase(group);
+								}}
+								disabled={isBusy}
+								accessibilityRole="button"
+								accessibilityLabel="Open moderation case"
+								className={`flex-row items-center justify-center gap-1.5 border-r-2 border-border px-3 py-3 ${
+									isBusy
+										? "opacity-50"
+										: "active:bg-secondary"
+								}`}>
+								<Briefcase
+									size={14}
+									color={colors.foreground}
+									strokeWidth={2.4}
+								/>
+								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+									CASE
+								</Text>
+							</Pressable>
+						) : null}
 
 						<Pressable
 							onPress={() => {

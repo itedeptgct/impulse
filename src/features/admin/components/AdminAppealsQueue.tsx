@@ -22,6 +22,7 @@ import {
 	Pressable,
 	ScrollView,
 	Text,
+	TextInput,
 	View,
 } from "react-native";
 
@@ -50,12 +51,19 @@ import {
 import { useAdminViewMode } from "../hooks/useAdminViewMode";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import type { AdminAppealsSortBy } from "../types";
+import {
+	pruneSelectionIds,
+	selectAllIds,
+	toggleSelectionId,
+} from "../utils/bulk-selection";
 import { AdminAppealDetailModal } from "./AdminAppealDetailModal";
+import { AdminBulkBar } from "./AdminBulkBar";
 import {
 	AdminFilterChipRow,
 	type AdminFilterOption,
 } from "./AdminFilterChipRow";
 import { AdminResponsiveGrid } from "./AdminResponsiveGrid";
+import { BulkActionPreviewSheet } from "./BulkActionPreviewSheet";
 
 const STATUS_TABS: readonly AdminFilterOption<
 	ModerationAppealStatus | "all"
@@ -81,9 +89,11 @@ const APPEAL_SORT_OPTIONS: readonly AdminFilterOption<AdminAppealsSortBy>[] = [
 	{ key: "oldest", label: "Oldest" },
 ];
 
-const ACTION_BADGE_CONFIG: Record<
-	ModerationAuditActionType,
-	{ label: string; variant: NeoBadgeVariant }
+const ACTION_BADGE_CONFIG: Partial<
+	Record<
+		ModerationAuditActionType,
+		{ label: string; variant: NeoBadgeVariant }
+	>
 > = {
 	warn: { label: "WARNED", variant: "warning" },
 	restrict_24h: { label: "RESTRICTED 24H", variant: "destructive" },
@@ -139,6 +149,13 @@ export const AdminAppealsQueue = memo(function AdminAppealsQueue() {
 	const [search, setSearch] = useState("");
 	const debouncedSearch = useDebouncedValue(search.trim(), 250);
 	const [reviewTarget, setReviewTarget] = useState<ReviewTarget | null>(null);
+	const [bulkMode, setBulkMode] = useState(false);
+	const [selectedAppealIds, setSelectedAppealIds] = useState<string[]>([]);
+	const [bulkPreviewDecision, setBulkPreviewDecision] = useState<
+		"approved" | "rejected" | null
+	>(null);
+	const [bulkReviewNote, setBulkReviewNote] = useState("");
+	const [isBulkReviewing, setIsBulkReviewing] = useState(false);
 
 	const appealsQuery = useInfiniteAdminAppeals({
 		status: statusFilter,
@@ -147,6 +164,57 @@ export const AdminAppealsQueue = memo(function AdminAppealsQueue() {
 		search: debouncedSearch,
 	});
 	const reviewMutation = useReviewModerationAppeal();
+
+	const pendingAppealsData = useMemo(
+		() => appealsQuery.data?.pages.flat() ?? [],
+		[appealsQuery.data],
+	);
+
+	const pendingAppealIds = useMemo(
+		() =>
+			pendingAppealsData
+				.filter((a) => a.status === "pending")
+				.map((a) => a.id),
+		[pendingAppealsData],
+	);
+	const validSelectedIds = useMemo(
+		() => pruneSelectionIds(selectedAppealIds, pendingAppealIds),
+		[selectedAppealIds, pendingAppealIds],
+	);
+	const selectedAppeals = useMemo(() => {
+		const idSet = new Set(validSelectedIds);
+		return pendingAppealsData.filter((a) => idSet.has(a.id));
+	}, [pendingAppealsData, validSelectedIds]);
+
+	const handleConfirmBulkDecision = async () => {
+		if (!bulkPreviewDecision || selectedAppeals.length === 0) return;
+		setIsBulkReviewing(true);
+		try {
+			await Promise.all(
+				selectedAppeals.map((appeal) =>
+					reviewMutation.mutateAsync({
+						appealId: appeal.id,
+						decision: bulkPreviewDecision,
+						reviewNote: bulkReviewNote.trim() || undefined,
+					}),
+				),
+			);
+			toast.success(
+				`${bulkPreviewDecision === "approved" ? "Approved" : "Rejected"} ${selectedAppeals.length} appeal(s).`,
+				"BULK REVIEW COMPLETE",
+			);
+			setBulkPreviewDecision(null);
+			setBulkReviewNote("");
+			setSelectedAppealIds([]);
+			setBulkMode(false);
+		} catch (error) {
+			toast.error(
+				getErrorMessage(error, "Failed to process selected appeals."),
+			);
+		} finally {
+			setIsBulkReviewing(false);
+		}
+	};
 
 	const appeals = useMemo(
 		() => appealsQuery.data?.pages.flat() ?? [],
@@ -263,7 +331,7 @@ export const AdminAppealsQueue = memo(function AdminAppealsQueue() {
 				}
 			/>
 
-			{/* Status Tabs + Refresh */}
+			{/* Status Tabs + Bulk Toggle + Refresh */}
 			<View className="flex-row items-center justify-between gap-2">
 				<ScrollView
 					horizontal
@@ -280,12 +348,29 @@ export const AdminAppealsQueue = memo(function AdminAppealsQueue() {
 								onPress={() => {
 									triggerHaptic();
 									setStatusFilter(tab.key);
+									if (tab.key !== "pending") {
+										setBulkMode(false);
+										setSelectedAppealIds([]);
+									}
 								}}>
 								{tab.label}
 							</NeoButton>
 						);
 					})}
 				</ScrollView>
+
+				{statusFilter === "pending" && pendingAppealIds.length > 0 ? (
+					<NeoButton
+						size="sm"
+						variant={bulkMode ? "primary" : "outline"}
+						onPress={() => {
+							triggerHaptic();
+							setBulkMode((prev) => !prev);
+							setSelectedAppealIds([]);
+						}}>
+						{bulkMode ? "DONE" : "BULK"}
+					</NeoButton>
+				) : null}
 
 				<NeoButton
 					size="sm"
@@ -306,6 +391,50 @@ export const AdminAppealsQueue = memo(function AdminAppealsQueue() {
 					}
 				/>
 			</View>
+
+			{bulkMode && statusFilter === "pending" ? (
+				<AdminBulkBar
+					title="APPEALS BULK TRIAGE"
+					summaryText={`${validSelectedIds.length} / ${pendingAppealIds.length} PENDING`}
+					selectedCount={validSelectedIds.length}
+					selectableCount={pendingAppealIds.length}
+					isBusy={isBulkReviewing}
+					onSelectAll={() =>
+						setSelectedAppealIds(selectAllIds(pendingAppealIds))
+					}
+					onClear={() => setSelectedAppealIds([])}
+					actions={
+						<>
+							<NeoButton
+								size="sm"
+								variant="primary"
+								disabled={
+									validSelectedIds.length === 0 ||
+									isBulkReviewing
+								}
+								onPress={() => {
+									setBulkReviewNote("");
+									setBulkPreviewDecision("approved");
+								}}>
+								APPROVE ({validSelectedIds.length})
+							</NeoButton>
+							<NeoButton
+								size="sm"
+								variant="destructive"
+								disabled={
+									validSelectedIds.length === 0 ||
+									isBulkReviewing
+								}
+								onPress={() => {
+									setBulkReviewNote("");
+									setBulkPreviewDecision("rejected");
+								}}>
+								REJECT ({validSelectedIds.length})
+							</NeoButton>
+						</>
+					}
+				/>
+			) : null}
 
 			{/* Action & Sort Filter Matrix */}
 			<View className="bg-card shadow-neo">
@@ -411,8 +540,20 @@ export const AdminAppealsQueue = memo(function AdminAppealsQueue() {
 							const statusBadge =
 								APPEAL_STATUS_BADGE[appeal.status];
 							const actionBadge = appeal.action
-								? ACTION_BADGE_CONFIG[appeal.action.action]
+								? (ACTION_BADGE_CONFIG[
+										appeal.action.action
+									] ?? {
+										label: appeal.action.action
+											.replace(/_/g, " ")
+											.toUpperCase(),
+										variant: "outline" as NeoBadgeVariant,
+									})
 								: null;
+							const isSelected = validSelectedIds.includes(
+								appeal.id,
+							);
+							const canSelectForBulk =
+								bulkMode && appeal.status === "pending";
 							const guildId =
 								appeal.appellant?.guild ??
 								appeal.action?.guild ??
@@ -546,6 +687,33 @@ export const AdminAppealsQueue = memo(function AdminAppealsQueue() {
 									<View className="flex-row items-start justify-between gap-2">
 										<View className="min-w-0 flex-1 gap-1.5">
 											<View className="flex-row flex-wrap items-center gap-1.5">
+												{canSelectForBulk ? (
+													<Pressable
+														accessibilityRole="checkbox"
+														accessibilityState={{
+															checked: isSelected,
+														}}
+														onPress={() =>
+															setSelectedAppealIds(
+																(prev) =>
+																	toggleSelectionId(
+																		prev,
+																		appeal.id,
+																	),
+															)
+														}
+														className={`mr-1 size-6 items-center justify-center border-2 border-border ${
+															isSelected
+																? "bg-neo-green"
+																: "bg-surface"
+														}`}>
+														{isSelected ? (
+															<Text className="font-bold text-2xs text-neo-ink">
+																✓
+															</Text>
+														) : null}
+													</Pressable>
+												) : null}
 												<Text
 													numberOfLines={1}
 													className="font-bold text-sm text-foreground">
@@ -796,6 +964,55 @@ export const AdminAppealsQueue = memo(function AdminAppealsQueue() {
 				onClose={closeReviewModal}
 				onSubmitDecision={handleSubmitReview}
 				isSubmitting={reviewMutation.isPending}
+			/>
+
+			<BulkActionPreviewSheet
+				open={Boolean(bulkPreviewDecision)}
+				onOpenChange={(next) => {
+					if (!next && !isBulkReviewing) {
+						setBulkPreviewDecision(null);
+					}
+				}}
+				title="PREVIEW BULK APPEAL REVIEW"
+				actionLabel={
+					bulkPreviewDecision === "approved"
+						? "APPROVE APPEALS"
+						: "REJECT APPEALS"
+				}
+				description={
+					bulkPreviewDecision === "approved"
+						? "Approved appeals on active 24h/7d restrictions automatically lift the restriction, notify appellants, and write audit entries."
+						: "Rejected appeals remain upheld, appellants are notified, and each decision is written to the audit trail."
+				}
+				items={selectedAppeals.map((a) => ({
+					id: a.id,
+					title: `@${a.appellant?.username || "member"}`,
+					subtitle: a.reason,
+					badge: a.action?.action?.replace(/_/g, " ").toUpperCase(),
+				}))}
+				confirmLabel={
+					bulkPreviewDecision === "approved"
+						? `APPROVE ${selectedAppeals.length}`
+						: `REJECT ${selectedAppeals.length}`
+				}
+				confirmVariant={
+					bulkPreviewDecision === "rejected"
+						? "destructive"
+						: "primary"
+				}
+				isBusy={isBulkReviewing}
+				extraContent={
+					<TextInput
+						value={bulkReviewNote}
+						onChangeText={setBulkReviewNote}
+						placeholder="Optional review note applied to selected appeals..."
+						placeholderTextColor={colors.placeholder}
+						multiline
+						maxLength={300}
+						className="min-h-18 border-2 border-border bg-surface p-3 font-mono text-xs text-foreground"
+					/>
+				}
+				onConfirm={() => void handleConfirmBulkDecision()}
 			/>
 		</View>
 	);

@@ -6,7 +6,13 @@ import {
 } from "@auth/utils/verification-gate";
 import * as Haptics from "expo-haptics";
 import { Redirect, Tabs, router, usePathname } from "expo-router";
-import { Bell, Building2, Radio, Rows2, Terminal } from "lucide-react-native";
+import {
+	Bell,
+	Building2,
+	MessageCircle,
+	Radio,
+	Rows2,
+} from "lucide-react-native";
 import React, { useCallback, useEffect, useMemo } from "react";
 import {
 	ActivityIndicator,
@@ -376,7 +382,7 @@ export default function TabsLayout() {
 			key: "messages",
 			label: "Messages",
 			a11yLabel: "Messages tab",
-			icon: Terminal,
+			icon: MessageCircle,
 			active: currentRoute === "messages" && !isComposerOpen,
 			badgeCount: totalUnreadCount,
 			onPress: () =>

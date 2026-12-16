@@ -99,3 +99,36 @@ export interface AdminUpdateUserPayload {
 	firstName?: string | null;
 	lastName?: string | null;
 }
+
+export interface ModerationAnalytics {
+	avgResolutionHours: number | null;
+	medianResolutionHours: number | null;
+	resolved30dCount: number;
+	reportsLast7d: number;
+	reportsPrev7d: number;
+	openQueueAge: {
+		under24h: number;
+		oneToThreeDays: number;
+		overThreeDays: number;
+	};
+	reportCategories: {
+		spam: number;
+		harassment: number;
+		misinformation: number;
+		inappropriate: number;
+		other: number;
+	};
+	appealOutcomes: {
+		pending: number;
+		approved: number;
+		rejected: number;
+		overturnRatePercent: number | null;
+	};
+}
+
+export interface BulkPreviewItem {
+	id: string;
+	title: string;
+	subtitle?: string;
+	badge?: string;
+}

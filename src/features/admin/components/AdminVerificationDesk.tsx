@@ -46,6 +46,7 @@ import {
 	useInfiniteAdminVerifications,
 	usePlatformSettings,
 	useRejectVerification,
+	useRequestUserReverification,
 	useUpdateVerificationIntakeMode,
 } from "../hooks/useAdmin";
 import { useAdminViewMode } from "../hooks/useAdminViewMode";
@@ -184,6 +185,9 @@ export const AdminVerificationDesk = memo(function AdminVerificationDesk({
 	// Single-item delete account confirmation state
 	const [deleteTargetItem, setDeleteTargetItem] =
 		useState<AdminVerificationItem | null>(null);
+	const [reverifyTargetItem, setReverifyTargetItem] =
+		useState<AdminVerificationItem | null>(null);
+	const [reverifyReason, setReverifyReason] = useState("");
 
 	const platformSettingsQuery = usePlatformSettings();
 	const updateIntakeMutation = useUpdateVerificationIntakeMode();
@@ -206,6 +210,7 @@ export const AdminVerificationDesk = memo(function AdminVerificationDesk({
 
 	const approveMutation = useApproveVerification();
 	const rejectMutation = useRejectVerification();
+	const reverifyMutation = useRequestUserReverification();
 	const bulkApproveMutation = useBulkApproveVerifications();
 	const bulkRejectMutation = useBulkRejectVerifications();
 	const deleteUserMutation = useAdminDeleteUser();
@@ -687,16 +692,19 @@ export const AdminVerificationDesk = memo(function AdminVerificationDesk({
 			{/* New Account Intake Mode Card */}
 			<View className="bg-card shadow-neo-sm">
 				<View
-					className={`overflow-hidden border-2 border-border p-3.5 ${
+					className={`overflow-hidden border-2 border-border ${
 						isDesktopWeb
-							? "flex-row items-center justify-between gap-4"
-							: "gap-2.5"
+							? "flex-row items-center justify-between gap-6 px-4 py-3.5"
+							: "gap-2.5 p-3.5"
 					} ${intakeTintClass}`}>
 					<View
 						className={
-							isDesktopWeb ? "min-w-0 flex-1 gap-1.5" : "gap-2"
+							isDesktopWeb ? "min-w-0 flex-1 gap-1" : "gap-2"
 						}>
-						<View className="flex-row items-center justify-between gap-2">
+						<View
+							className={`flex-row items-center gap-2 ${
+								isDesktopWeb ? "" : "justify-between"
+							}`}>
 							<View className="flex-row items-center gap-1.5">
 								<Shield
 									size={15}
@@ -711,25 +719,27 @@ export const AdminVerificationDesk = memo(function AdminVerificationDesk({
 									NEW ACCOUNT INTAKE MODE
 								</Text>
 							</View>
-							<NeoBadge
-								size="sm"
-								variant={
-									currentIntakeMode === "auto_reject"
-										? "outline"
-										: "primary"
-								}
-								textClassName={
-									currentIntakeMode === "auto_reject"
-										? "text-destructive"
-										: undefined
-								}>
-								{INTAKE_MODES.find(
-									(m) => m.mode === currentIntakeMode,
-								)?.label ?? "MANUAL"}
-							</NeoBadge>
+							{!isDesktopWeb ? (
+								<NeoBadge
+									size="sm"
+									variant={
+										currentIntakeMode === "auto_reject"
+											? "outline"
+											: "primary"
+									}
+									textClassName={
+										currentIntakeMode === "auto_reject"
+											? "text-destructive"
+											: undefined
+									}>
+									{INTAKE_MODES.find(
+										(m) => m.mode === currentIntakeMode,
+									)?.label ?? "MANUAL"}
+								</NeoBadge>
+							) : null}
 						</View>
 
-						<Text className="font-mono text-2xs text-muted-foreground">
+						<Text className="font-mono text-2xs leading-4 text-muted-foreground">
 							{currentIntakeMode === "auto_approve"
 								? "Student IDs are auto-approved on submission. Instructor IDs always wait in manual review."
 								: currentIntakeMode === "auto_reject"
@@ -743,9 +753,11 @@ export const AdminVerificationDesk = memo(function AdminVerificationDesk({
 					</View>
 
 					<View
-						className={`flex-row gap-1.5 ${
-							isDesktopWeb ? "w-80 shrink-0" : ""
-						}`}>
+						className={
+							isDesktopWeb
+								? "shrink-0 flex-row items-center gap-1 border-2 border-border bg-background p-1"
+								: "flex-row gap-1.5"
+						}>
 						{INTAKE_MODES.map((option) => {
 							const isActive = currentIntakeMode === option.mode;
 							const activeBgClass =
@@ -773,16 +785,27 @@ export const AdminVerificationDesk = memo(function AdminVerificationDesk({
 									}
 									accessibilityRole="button"
 									accessibilityState={{ selected: isActive }}
-									className={`flex-1 items-center justify-center border-2 border-border px-2 py-2 ${
-										isActive
-											? activeBgClass
-											: "bg-card active:bg-secondary"
-									}`}>
+									className={
+										isDesktopWeb
+											? `items-center justify-center px-3.5 py-1.5 ${
+													isActive
+														? activeBgClass
+														: "bg-transparent hover:bg-secondary/70 active:bg-secondary"
+												}`
+											: `flex-1 items-center justify-center border-2 border-border px-2 py-2 ${
+													isActive
+														? activeBgClass
+														: "bg-card active:bg-secondary"
+												}`
+									}>
 									<Text
+										numberOfLines={1}
 										className={`font-bold text-3xs tracking-wider uppercase ${
 											isActive
 												? activeTextClass
-												: "text-foreground"
+												: isDesktopWeb
+													? "text-muted-foreground hover:text-foreground"
+													: "text-foreground"
 										}`}>
 										{option.label}
 									</Text>
@@ -1258,6 +1281,24 @@ export const AdminVerificationDesk = memo(function AdminVerificationDesk({
 													</NeoButton>
 												</>
 											) : null}
+											{isApproved &&
+											item.profile?.role !== "admin" &&
+											!isProtectedHausmaster({
+												email: item.profile?.email,
+											}) ? (
+												<NeoButton
+													size="sm"
+													variant="outline"
+													onPress={() => {
+														triggerHaptic();
+														setReverifyReason("");
+														setReverifyTargetItem(
+															item,
+														);
+													}}>
+													Reverify
+												</NeoButton>
+											) : null}
 											{(isNone ||
 												(filter === "rejected" &&
 													isRejected)) &&
@@ -1639,6 +1680,32 @@ export const AdminVerificationDesk = memo(function AdminVerificationDesk({
 												</NeoButton>
 											</>
 										)}
+										{isApproved &&
+										item.profile?.role !== "admin" &&
+										!isProtectedHausmaster({
+											email: item.profile?.email,
+										}) ? (
+											<NeoButton
+												size="sm"
+												variant="outline"
+												className="flex-1"
+												startContent={
+													<RefreshCw
+														size={13}
+														color={
+															colors.foreground
+														}
+														strokeWidth={2.5}
+													/>
+												}
+												onPress={() => {
+													triggerHaptic();
+													setReverifyReason("");
+													setReverifyTargetItem(item);
+												}}>
+												Reverify
+											</NeoButton>
+										) : null}
 										{filter === "rejected" &&
 											isRejected && (
 												<NeoButton
@@ -2008,6 +2075,77 @@ export const AdminVerificationDesk = memo(function AdminVerificationDesk({
 					},
 				]}
 			/>
+
+			<MobileSheet
+				open={Boolean(reverifyTargetItem)}
+				onOpenChange={(next) => {
+					if (!next && !reverifyMutation.isPending) {
+						setReverifyTargetItem(null);
+						setReverifyReason("");
+					}
+				}}
+				size="half"
+				title={`REVERIFY @${(reverifyTargetItem?.profile?.username || "user").toUpperCase()}`}>
+				<MobileSheet.Body contentContainerStyle={{ paddingBottom: 20 }}>
+					<View className="gap-4">
+						<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
+							Require @
+							{reverifyTargetItem?.profile?.username ||
+								"this user"}{" "}
+							to submit a fresh GCT ID. They will be moved back to
+							verification-required until reviewed.
+						</Text>
+						<TextInput
+							value={reverifyReason}
+							onChangeText={setReverifyReason}
+							placeholder="Optional reason shown to user..."
+							placeholderTextColor={colors.placeholder}
+							multiline
+							maxLength={300}
+							className="min-h-20 border-2 border-border bg-surface p-3 font-mono text-xs text-foreground"
+						/>
+						<View className="flex-row gap-2.5">
+							<NeoButton
+								variant="outline"
+								className="flex-1"
+								disabled={reverifyMutation.isPending}
+								onPress={() => {
+									setReverifyTargetItem(null);
+									setReverifyReason("");
+								}}>
+								CANCEL
+							</NeoButton>
+							<NeoButton
+								variant="destructive"
+								className="flex-1"
+								loading={reverifyMutation.isPending}
+								disabled={reverifyMutation.isPending}
+								onPress={async () => {
+									if (!reverifyTargetItem) return;
+									try {
+										await reverifyMutation.mutateAsync({
+											targetUserId:
+												reverifyTargetItem.user_id,
+											reason: reverifyReason,
+										});
+										toast.success(
+											`Reverification requested for @${reverifyTargetItem.profile?.username || "user"}.`,
+											"REVERIFY SENT",
+										);
+										setReverifyTargetItem(null);
+										setReverifyReason("");
+									} catch {
+										toast.error(
+											"Failed to request reverification.",
+										);
+									}
+								}}>
+								REQUIRE REVERIFY
+							</NeoButton>
+						</View>
+					</View>
+				</MobileSheet.Body>
+			</MobileSheet>
 		</View>
 	);
 });

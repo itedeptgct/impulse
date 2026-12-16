@@ -1,6 +1,7 @@
 import { useAuthStore } from "@auth/store";
 import {
 	BarChart3,
+	Briefcase,
 	FileCheck,
 	FileText,
 	Flag,
@@ -21,6 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NeoButton } from "@/components/ui";
 import { AdminAppealsQueue } from "@/features/admin/components/AdminAppealsQueue";
 import { AdminAuditLog } from "@/features/admin/components/AdminAuditLog";
+import { AdminCasesDesk } from "@/features/admin/components/AdminCasesDesk";
 import { AdminHeader } from "@/features/admin/components/AdminHeader";
 import { AdminPostDirectory } from "@/features/admin/components/AdminPostDirectory";
 import { AdminReportsQueue } from "@/features/admin/components/AdminReportsQueue";
@@ -36,6 +38,7 @@ import {
 	useAdminStats,
 	usePendingAppealsCount,
 } from "@/features/admin/hooks/useAdmin";
+import { hasAdminCapability } from "@/features/admin/permissions";
 import type { AdminUserStatusFilter } from "@/features/admin/types";
 import { useModerationReports } from "@/features/moderation/hooks/useModeration";
 import { useResponsiveLayout } from "@/lib/responsive";
@@ -49,7 +52,10 @@ export default function AdminScreen() {
 	const profile = useAuthStore((state) => state.profile);
 	const role = profile?.role;
 	const isHouseMod = role === "house_mod";
-	const isAdmin = role === "admin";
+	const isAdmin = hasAdminCapability(role, "view_verifications");
+	const canViewAnalytics = hasAdminCapability(role, "view_analytics");
+	const canViewUsers = hasAdminCapability(role, "view_user_directory");
+	const canManageCases = hasAdminCapability(role, "manage_cases");
 
 	const [activeSection, setActiveSection] = useState<AdminSection>(
 		isAdmin ? "queue" : "reports",
@@ -134,11 +140,18 @@ export default function AdminScreen() {
 			onSelect: () => setActiveSection("queue"),
 		},
 		{
+			key: "cases",
+			label: "CASES",
+			icon: Briefcase,
+			visible: canManageCases,
+			onSelect: () => setActiveSection("cases"),
+		},
+		{
 			key: "reports",
 			label: "REPORTS",
 			icon: Flag,
 			badge: pendingReportsCount,
-			visible: true,
+			visible: hasAdminCapability(role, "review_reports"),
 			onSelect: () => setActiveSection("reports"),
 		},
 		{
@@ -146,35 +159,35 @@ export default function AdminScreen() {
 			label: "APPEALS",
 			icon: Scale,
 			badge: pendingAppealsCount,
-			visible: true,
+			visible: hasAdminCapability(role, "review_appeals"),
 			onSelect: () => setActiveSection("appeals"),
 		},
 		{
 			key: "posts",
 			label: "POSTS",
 			icon: FileText,
-			visible: true,
+			visible: hasAdminCapability(role, "delete_posts"),
 			onSelect: () => setActiveSection("posts"),
 		},
 		{
 			key: "audit",
 			label: "AUDIT LOG",
 			icon: ScrollText,
-			visible: true,
+			visible: hasAdminCapability(role, "view_audit_log"),
 			onSelect: () => setActiveSection("audit"),
 		},
 		{
 			key: "stats",
 			label: "STATS",
 			icon: BarChart3,
-			visible: !isHouseMod,
+			visible: canViewAnalytics,
 			onSelect: () => setActiveSection("stats"),
 		},
 		{
 			key: "directory",
 			label: "USERS",
 			icon: Users,
-			visible: !isHouseMod,
+			visible: canViewUsers,
 			onSelect: () => {
 				setUserDirectoryStatusFilter("all");
 				setActiveSection("directory");
@@ -328,6 +341,32 @@ export default function AdminScreen() {
 											) : undefined
 										}>
 										VERIFICATION QUEUE
+									</NeoButton>
+								)}
+
+								{canManageCases && (
+									<NeoButton
+										size="sm"
+										variant={
+											activeSection === "cases"
+												? "primary"
+												: "outline"
+										}
+										onPress={() =>
+											setActiveSection("cases")
+										}
+										startContent={
+											<Briefcase
+												size={14}
+												color={
+													activeSection === "cases"
+														? colors.primaryForeground
+														: colors.foreground
+												}
+												strokeWidth={2.5}
+											/>
+										}>
+										CASES
 									</NeoButton>
 								)}
 
@@ -514,6 +553,22 @@ export default function AdminScreen() {
 								)}
 							</ScrollView>
 						) : null}
+
+						{activeSection === "cases" && canManageCases && (
+							<View className="mt-2 gap-4">
+								<View>
+									<Text className="font-display text-lg tracking-tight text-foreground uppercase">
+										Unified Moderation Cases
+									</Text>
+									<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
+										{isHouseMod
+											? "Claim, prioritize, annotate, and resolve cases within your house."
+											: "Claim or assign cases, track age & priority, and inspect reports, posts, appeals, and notes together."}
+									</Text>
+								</View>
+								<AdminCasesDesk />
+							</View>
+						)}
 
 						{activeSection === "reports" && (
 							<View className="mt-2 gap-4">

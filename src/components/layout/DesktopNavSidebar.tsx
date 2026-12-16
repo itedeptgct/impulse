@@ -4,13 +4,13 @@ import { router, usePathname } from "expo-router";
 import {
 	Bell,
 	Building2,
+	MessageCircle,
 	Plus,
 	Radio,
 	Rows2,
 	Search,
 	Settings,
 	Shield,
-	Terminal,
 } from "lucide-react-native";
 import { Tour } from "panelui-native";
 import React from "react";
@@ -136,7 +136,7 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 			label: "MESSAGES",
 			a11yLabel: "Messages",
 			href: "/(tabs)/messages",
-			icon: Terminal,
+			icon: MessageCircle,
 			active: isMessagesActive,
 			barClass: "bg-neo-cyan",
 			badgeCount: totalUnreadMessages,

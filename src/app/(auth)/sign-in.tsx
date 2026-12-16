@@ -31,12 +31,13 @@ import {
 	NeoInput,
 } from "@/components/ui";
 import { LAYOUT_WIDTHS } from "@/lib/responsive";
-import { ThemedStatusBar } from "@/theme";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 const RESEND_COOLDOWN_SECONDS = 30;
 
 export default function SignInScreen() {
 	const insets = useSafeAreaInsets();
+	const colors = useThemeColors();
 	const passwordInputRef = useRef<TextInput>(null);
 
 	const [email, setEmail] = useState("");
@@ -196,7 +197,7 @@ export default function SignInScreen() {
 						className="size-12 items-center justify-center border-2 border-border bg-surface shadow-neo-sm active:translate-x-0.5 active:translate-y-0.5 active:shadow-none">
 						<ArrowLeft
 							size={20}
-							color="#000000"
+							color={colors.foreground}
 							strokeWidth={2.5}
 						/>
 					</Pressable>
@@ -211,7 +212,7 @@ export default function SignInScreen() {
 						SIGN IN
 					</Text>
 					<Text className="mt-2 font-mono text-xs leading-relaxed text-muted-foreground">
-						Sign in with your verified GCT account.
+						Verified GCT student or faculty account.
 					</Text>
 				</View>
 
@@ -219,7 +220,7 @@ export default function SignInScreen() {
 					<View className="mb-5 flex-row items-start gap-3 border-2 border-destructive bg-destructive/10 p-3.5 shadow-neo-xs">
 						<AlertCircle
 							size={18}
-							color="#ff2a00"
+							color={colors.destructive}
 							strokeWidth={2.4}
 							className="mt-0.5 shrink-0"
 						/>
@@ -257,7 +258,7 @@ export default function SignInScreen() {
 							startContent={
 								<Mail
 									size={16}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.2}
 								/>
 							}
@@ -312,7 +313,7 @@ export default function SignInScreen() {
 								startContent={
 									<Lock
 										size={16}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.2}
 									/>
 								}
@@ -333,13 +334,13 @@ export default function SignInScreen() {
 											<EyeOff
 												size={17}
 												strokeWidth={2.2}
-												color="#000000"
+												color={colors.foreground}
 											/>
 										) : (
 											<Eye
 												size={17}
 												strokeWidth={2.2}
-												color="#4c4546"
+												color={colors.mutedForeground}
 											/>
 										)}
 									</Pressable>
@@ -360,7 +361,7 @@ export default function SignInScreen() {
 								endContent={
 									<ArrowRight
 										size={18}
-										color="#faf9f5"
+										color={colors.primaryForeground}
 										strokeWidth={2.5}
 									/>
 								}>
@@ -410,7 +411,7 @@ export default function SignInScreen() {
 								<View className="size-12 shrink-0 items-center justify-center border-2 border-border bg-neo-green shadow-neo-xs">
 									<MailCheck
 										size={22}
-										color="#000000"
+										color={colors.inkOnAccent}
 										strokeWidth={2.4}
 									/>
 								</View>
@@ -421,34 +422,13 @@ export default function SignInScreen() {
 											: "RECOVERY LINK SENT"}
 									</Text>
 									<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
-										Open the email on this device and tap
-										the link to choose a new password.
+										Tap the link sent to{" "}
+										<Text className="font-bold text-foreground">
+											{forgotSentEmail}
+										</Text>{" "}
+										to choose a new password.
 									</Text>
 								</View>
-							</View>
-
-							<View className="border-2 border-border bg-surface px-3.5 py-2.5">
-								<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
-									SENT TO
-								</Text>
-								<Text
-									numberOfLines={1}
-									className="mt-0.5 font-bold text-xs text-foreground">
-									{forgotSentEmail}
-								</Text>
-							</View>
-
-							<View className="gap-2 border-l border-border/30 pl-3">
-								<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
-									1. Check your inbox or spam folder.
-								</Text>
-								<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
-									2. Tap the recovery link to return to
-									Impulse.
-								</Text>
-								<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
-									3. Set your new password to sign back in.
-								</Text>
 							</View>
 
 							<View className="mt-1 flex-row gap-3">
@@ -466,7 +446,7 @@ export default function SignInScreen() {
 									startContent={
 										<RefreshCw
 											size={14}
-											color="#000000"
+											color={colors.foreground}
 											strokeWidth={2.4}
 										/>
 									}>
@@ -507,7 +487,7 @@ export default function SignInScreen() {
 								<View className="mb-4 flex-row items-start gap-3 border-2 border-destructive bg-destructive/10 p-3.5 shadow-neo-xs">
 									<AlertCircle
 										size={18}
-										color="#ff2a00"
+										color={colors.destructive}
 										strokeWidth={2.4}
 										className="mt-0.5 shrink-0"
 									/>
@@ -540,7 +520,7 @@ export default function SignInScreen() {
 								startContent={
 									<Mail
 										size={16}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.2}
 									/>
 								}

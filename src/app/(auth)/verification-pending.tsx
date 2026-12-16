@@ -26,10 +26,9 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NeoButton } from "@/components/ui";
-import { formatEventDateTime } from "@/lib/date";
 import { LAYOUT_WIDTHS } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
-import { ThemedStatusBar } from "@/theme";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 const triggerHaptic = () => {
 	if (Platform.OS !== "web") {
@@ -43,6 +42,7 @@ export default function VerificationPendingScreen() {
 	const insets = useSafeAreaInsets();
 	const queryClient = useQueryClient();
 	const reduceMotion = useReducedMotion();
+	const colors = useThemeColors();
 
 	const session = useAuthStore((state) => state.session);
 	const user = useAuthStore((state) => state.user);
@@ -77,15 +77,14 @@ export default function VerificationPendingScreen() {
 	const isInstructor =
 		verification?.requested_account_type === "instructor" ||
 		profile?.account_type === "instructor";
-	const idLabel = isInstructor ? "GCT Faculty ID" : "GCT Student ID";
-	const accountEmail = profile?.email || user?.email || "Registered account";
+	const idLabel = isInstructor ? "Faculty ID" : "Student ID";
+	const accountHandle = profile?.username
+		? `@${profile.username}`
+		: profile?.email || user?.email || "Registered account";
 	const legalName = formatFullLegalName(
 		profile?.first_name,
 		profile?.last_name,
 	);
-	const submittedAt = verification?.created_at
-		? formatEventDateTime(verification.created_at)
-		: null;
 
 	const handleCheckStatus = async () => {
 		triggerHaptic();
@@ -174,117 +173,36 @@ export default function VerificationPendingScreen() {
 							: FadeInDown.duration(220)
 					}
 					className="my-auto gap-5">
-					<View className="border-2 border-border bg-card shadow-neo">
-						<View className="flex-row items-center gap-2 border-b-2 border-border bg-neo-yellow px-4 py-2.5">
-							<View className="size-2 bg-neo-ink" />
-							<Text className="font-bold text-2xs tracking-wider text-neo-ink uppercase">
-								STATUS: PENDING ADMIN APPROVAL
-							</Text>
+					<View className="border-2 border-border bg-card p-6 shadow-neo">
+						<View className="mb-4 size-14 items-center justify-center border-2 border-border bg-neo-yellow shadow-neo-xs">
+							<Clock
+								size={26}
+								color={colors.inkOnAccent}
+								strokeWidth={2.4}
+							/>
 						</View>
 
-						<View className="p-5">
-							<View className="mb-4 size-14 items-center justify-center border-2 border-border bg-neo-yellow shadow-neo-xs">
-								<Clock
-									size={26}
-									color="#000000"
-									strokeWidth={2.4}
-								/>
-							</View>
-
-							<Text className="font-display text-4xl leading-none tracking-tight text-foreground uppercase">
-								VERIFICATION PENDING
-							</Text>
-
-							<Text className="mt-3 font-mono text-xs leading-relaxed text-muted-foreground">
-								{isInstructor
-									? "Your GCT Faculty ID is in the queue. Administrators manually verify faculty credentials before unlocking workspace access."
-									: "Your GCT Student ID is in the queue. Administrators manually verify every student account before unlocking Impulse."}
-							</Text>
-						</View>
-
-						<View className="border-t-2 border-border bg-surface">
-							<View className="flex-row items-center justify-between border-b border-border/20 px-4 py-3">
-								<Text className="font-mono text-xs text-muted-foreground uppercase">
-									ACCOUNT
-								</Text>
-								<Text
-									numberOfLines={1}
-									className="ml-4 shrink font-bold text-xs text-foreground">
-									{accountEmail}
-								</Text>
-							</View>
-
-							{profile?.username ? (
-								<View className="flex-row items-center justify-between border-b border-border/20 px-4 py-3">
-									<Text className="font-mono text-xs text-muted-foreground uppercase">
-										HANDLE
-									</Text>
-									<Text className="font-bold text-xs text-foreground">
-										@{profile.username}
-									</Text>
-								</View>
-							) : null}
-
-							{legalName ? (
-								<View className="flex-row items-center justify-between border-b border-border/20 px-4 py-3">
-									<Text className="font-mono text-xs text-muted-foreground uppercase">
-										LEGAL NAME
-									</Text>
-									<Text
-										numberOfLines={1}
-										className="ml-4 shrink font-bold text-xs text-foreground">
-										{legalName}
-									</Text>
-								</View>
-							) : null}
-
-							<View className="flex-row items-center justify-between border-b border-border/20 px-4 py-3">
-								<Text className="font-mono text-xs text-muted-foreground uppercase">
-									DOCUMENT
-								</Text>
-								<Text className="font-bold text-xs text-foreground">
-									{idLabel}
-								</Text>
-							</View>
-
-							{submittedAt ? (
-								<View className="flex-row items-center justify-between border-b border-border/20 px-4 py-3">
-									<Text className="font-mono text-xs text-muted-foreground uppercase">
-										SUBMITTED
-									</Text>
-									<Text className="font-bold text-xs text-foreground">
-										{submittedAt}
-									</Text>
-								</View>
-							) : null}
-
-							<View className="flex-row items-center justify-between px-4 py-3">
-								<Text className="font-mono text-xs text-muted-foreground uppercase">
-									TYPICAL REVIEW
-								</Text>
-								<Text className="font-bold text-xs text-foreground">
-									Within 24 hours
-								</Text>
-							</View>
-						</View>
-					</View>
-
-					<View className="gap-2.5 border-2 border-border bg-surface p-4 shadow-neo-xs">
-						<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
-							WHAT HAPPENS NEXT
+						<Text className="font-display text-4xl leading-none tracking-tight text-foreground uppercase">
+							VERIFICATION PENDING
 						</Text>
-						<View className="gap-2">
-							<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
-								1. Admins verify your {idLabel} against your
-								legal name.
+
+						<Text className="mt-3 font-mono text-xs leading-relaxed text-muted-foreground">
+							Administrators are reviewing your {idLabel}.
+							We&apos;ll email you as soon as your account is
+							approved.
+						</Text>
+
+						<View className="mt-4 flex-row flex-wrap items-center gap-2 border-t border-border/20 pt-3">
+							<Text className="font-bold text-xs text-foreground">
+								{accountHandle}
 							</Text>
-							<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
-								2. We&apos;ll email you when your decision is
-								ready, or check live below.
-							</Text>
-							<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
-								3. Once approved, you&apos;ll unlock Impulse
-								with a quick setup and workspace tour.
+							{legalName ? (
+								<Text className="font-mono text-2xs text-muted-foreground">
+									· {legalName}
+								</Text>
+							) : null}
+							<Text className="font-mono text-2xs text-muted-foreground">
+								· {idLabel}
 							</Text>
 						</View>
 					</View>
@@ -300,11 +218,11 @@ export default function VerificationPendingScreen() {
 							startContent={
 								<RefreshCw
 									size={16}
-									color="#faf9f5"
+									color={colors.primaryForeground}
 									strokeWidth={2.4}
 								/>
 							}>
-							CHECK APPROVAL STATUS
+							CHECK STATUS
 						</NeoButton>
 
 						<NeoButton
@@ -317,7 +235,7 @@ export default function VerificationPendingScreen() {
 							startContent={
 								<LogOut
 									size={16}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.4}
 								/>
 							}>
