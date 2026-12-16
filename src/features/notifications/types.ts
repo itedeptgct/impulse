@@ -4,7 +4,8 @@ export type NotificationType =
 	| "mention"
 	| "message"
 	| "moderation"
-	| "dispatch";
+	| "dispatch"
+	| "follow";
 
 export interface NotificationActor {
 	id: string;
@@ -38,6 +39,7 @@ export interface NotificationPreferences {
 	mentions_enabled: boolean;
 	messages_enabled: boolean;
 	dispatches_enabled: boolean;
+	follows_enabled: boolean;
 	push_enabled: boolean;
 	updated_at: string;
 }

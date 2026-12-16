@@ -684,7 +684,7 @@ export default function DispatchScreen() {
 					className={
 						isWideViewport
 							? "mb-5 border-b border-border/25 pb-3.5"
-							: "border-b-2 border-border px-4 pb-3"
+							: "border-b-2 border-border bg-background px-4 py-2.5"
 					}>
 					{isWideViewport ? (
 						<View className="flex-row flex-wrap items-center justify-between gap-3">
@@ -803,7 +803,7 @@ export default function DispatchScreen() {
 				ListHeaderComponent={renderHeader}
 				ListEmptyComponent={renderEmpty}
 				contentContainerStyle={{
-					paddingTop: isWideViewport ? 16 : 8,
+					paddingTop: isWideViewport ? 16 : 0,
 					paddingBottom: showDesktopNav ? 40 : fabBottom + 82,
 					paddingHorizontal: isWideViewport ? 24 : 0,
 				}}

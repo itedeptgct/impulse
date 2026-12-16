@@ -3000,7 +3000,7 @@ CREATE TABLE IF NOT EXISTS public.notifications (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     recipient_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     actor_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
-    type TEXT NOT NULL CHECK (type IN ('comment', 'reply', 'mention', 'message', 'moderation')),
+    type TEXT NOT NULL CHECK (type IN ('comment', 'reply', 'mention', 'message', 'moderation', 'dispatch', 'follow')),
     title TEXT NOT NULL,
     body TEXT NOT NULL,
     post_id UUID REFERENCES public.posts(id) ON DELETE CASCADE,
@@ -3052,6 +3052,8 @@ CREATE TABLE IF NOT EXISTS public.notification_preferences (
     replies_enabled BOOLEAN NOT NULL DEFAULT true,
     mentions_enabled BOOLEAN NOT NULL DEFAULT true,
     messages_enabled BOOLEAN NOT NULL DEFAULT true,
+    dispatches_enabled BOOLEAN NOT NULL DEFAULT true,
+    follows_enabled BOOLEAN NOT NULL DEFAULT true,
     push_enabled BOOLEAN NOT NULL DEFAULT true,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -4051,3 +4053,92 @@ CREATE TRIGGER trg_user_block_cleanup
     AFTER INSERT ON public.user_blocks
     FOR EACH ROW
     EXECUTE FUNCTION public.handle_user_block_cleanup();
+
+CREATE OR REPLACE FUNCTION public.handle_follow_notifications()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_actor_name TEXT;
+    v_actor_username TEXT;
+    v_title TEXT;
+    v_body TEXT;
+    v_payload JSONB;
+BEGIN
+    IF NEW.follower_id = NEW.following_id THEN
+        RETURN NEW;
+    END IF;
+
+    IF public.is_user_blocked_between(NEW.follower_id, NEW.following_id) THEN
+        RETURN NEW;
+    END IF;
+
+    IF NOT COALESCE(
+        (SELECT np.follows_enabled FROM public.notification_preferences np WHERE np.user_id = NEW.following_id),
+        true
+    ) THEN
+        RETURN NEW;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.notifications n
+        WHERE n.recipient_id = NEW.following_id
+          AND n.actor_id = NEW.follower_id
+          AND n.type = 'follow'
+          AND n.created_at > NOW() - INTERVAL '1 hour'
+    ) THEN
+        RETURN NEW;
+    END IF;
+
+    SELECT
+        COALESCE(NULLIF(trim(display_name), ''), username, 'Someone'),
+        username
+    INTO v_actor_name, v_actor_username
+    FROM public.profiles
+    WHERE id = NEW.follower_id;
+
+    v_actor_name := COALESCE(v_actor_name, 'Someone');
+    v_title := v_actor_name || ' started following you';
+    v_body := CASE
+        WHEN v_actor_username IS NOT NULL AND length(trim(v_actor_username)) > 0
+            THEN '@' || v_actor_username || ' is now following your posts.'
+        ELSE 'Tap to view their profile.'
+    END;
+
+    v_payload := jsonb_build_object(
+        'actor_name', v_actor_name,
+        'actor_username', v_actor_username,
+        'follower_id', NEW.follower_id
+    );
+
+    INSERT INTO public.notifications (
+        recipient_id,
+        actor_id,
+        type,
+        title,
+        body,
+        profile_id,
+        data
+    )
+    VALUES (
+        NEW.following_id,
+        NEW.follower_id,
+        'follow',
+        v_title,
+        v_body,
+        NEW.follower_id,
+        v_payload
+    );
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS notify_on_user_follow_insert ON public.user_follows;
+CREATE TRIGGER notify_on_user_follow_insert
+    AFTER INSERT ON public.user_follows
+    FOR EACH ROW
+    EXECUTE FUNCTION public.handle_follow_notifications();

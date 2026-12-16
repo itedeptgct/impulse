@@ -18,6 +18,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: Omit<
 	mentions_enabled: true,
 	messages_enabled: true,
 	dispatches_enabled: true,
+	follows_enabled: true,
 	push_enabled: true,
 };
 
@@ -169,7 +170,7 @@ export async function fetchNotificationPreferences(
 	const { data, error } = await supabase
 		.from("notification_preferences")
 		.select(
-			"user_id, comments_enabled, replies_enabled, mentions_enabled, messages_enabled, dispatches_enabled, push_enabled, updated_at",
+			"user_id, comments_enabled, replies_enabled, mentions_enabled, messages_enabled, dispatches_enabled, follows_enabled, push_enabled, updated_at",
 		)
 		.eq("user_id", userId)
 		.maybeSingle();
@@ -187,9 +188,10 @@ export async function fetchNotificationPreferences(
 			return {
 				...(fallback.data as Omit<
 					NotificationPreferences,
-					"dispatches_enabled"
+					"dispatches_enabled" | "follows_enabled"
 				>),
 				dispatches_enabled: true,
+				follows_enabled: true,
 			};
 		}
 		return {
@@ -235,6 +237,7 @@ export async function updateNotificationPreferences(
 		messages_enabled: patch.messages_enabled ?? current.messages_enabled,
 		dispatches_enabled:
 			patch.dispatches_enabled ?? current.dispatches_enabled,
+		follows_enabled: patch.follows_enabled ?? current.follows_enabled,
 		push_enabled: patch.push_enabled ?? current.push_enabled,
 		updated_at: new Date().toISOString(),
 	};
@@ -243,12 +246,16 @@ export async function updateNotificationPreferences(
 		.from("notification_preferences")
 		.upsert(merged, { onConflict: "user_id" })
 		.select(
-			"user_id, comments_enabled, replies_enabled, mentions_enabled, messages_enabled, dispatches_enabled, push_enabled, updated_at",
+			"user_id, comments_enabled, replies_enabled, mentions_enabled, messages_enabled, dispatches_enabled, follows_enabled, push_enabled, updated_at",
 		)
 		.single();
 
 	if (error) {
-		const { dispatches_enabled: _omit, ...legacyMerged } = merged;
+		const {
+			dispatches_enabled: _omitDispatch,
+			follows_enabled: _omitFollow,
+			...legacyMerged
+		} = merged;
 		const fallback = await supabase
 			.from("notification_preferences")
 			.upsert(legacyMerged, { onConflict: "user_id" })
@@ -260,9 +267,10 @@ export async function updateNotificationPreferences(
 		return {
 			...(fallback.data as Omit<
 				NotificationPreferences,
-				"dispatches_enabled"
+				"dispatches_enabled" | "follows_enabled"
 			>),
 			dispatches_enabled: merged.dispatches_enabled,
+			follows_enabled: merged.follows_enabled,
 		};
 	}
 

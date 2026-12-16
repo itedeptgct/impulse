@@ -676,7 +676,7 @@ export function ChatThreadView({
 			const validation = validateBatchFileSizes(payload.localImages);
 			if (!validation.valid) {
 				toast.error(
-					validation.error || "File exceeds the 10 MB size limit.",
+					validation.error || "File exceeds the 20 MB size limit.",
 					"FILE TOO LARGE",
 				);
 				return;
@@ -742,7 +742,7 @@ export function ChatThreadView({
 			);
 			if (!validation.valid) {
 				toast.error(
-					validation.error || "File exceeds the 10 MB size limit.",
+					validation.error || "File exceeds the 20 MB size limit.",
 					"FILE TOO LARGE",
 				);
 				return;

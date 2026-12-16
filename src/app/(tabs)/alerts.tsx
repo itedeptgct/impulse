@@ -19,6 +19,7 @@ import {
 	ShieldAlert,
 	SlidersHorizontal,
 	Trash2,
+	UserPlus,
 	X,
 } from "lucide-react-native";
 import { Drawer } from "panelui-native";
@@ -133,6 +134,19 @@ function AlertTypeBadge({ type }: { type: NotificationType }) {
 					/>
 					<Text className="font-bold text-3xs text-neo-ink uppercase">
 						DISPATCH
+					</Text>
+				</View>
+			);
+		case "follow":
+			return (
+				<View className="flex-row items-center gap-1 border border-border bg-neo-cyan px-1.5 py-0.5">
+					<UserPlus
+						size={10}
+						color={colors.inkOnAccent}
+						strokeWidth={2.5}
+					/>
+					<Text className="font-bold text-3xs text-neo-ink uppercase">
+						FOLLOW
 					</Text>
 				</View>
 			);
@@ -391,9 +405,11 @@ export default function AlertsScreen() {
 			const route = getItemRoute(item);
 			const unreadAccentClass = isDispatch
 				? "bg-neo-yellow"
-				: item.type === "comment" || item.type === "reply"
-					? "bg-neo-green"
-					: "bg-destructive";
+				: item.type === "follow"
+					? "bg-neo-cyan"
+					: item.type === "comment" || item.type === "reply"
+						? "bg-neo-green"
+						: "bg-destructive";
 
 			return (
 				<FeedColumn>
