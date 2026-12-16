@@ -325,6 +325,34 @@ export async function uploadAvatar(
 	return publicUrl;
 }
 
+export async function uploadBanner(
+	userId: string,
+	uri: string,
+	originalName?: string | null,
+): Promise<string> {
+	const extFromName = originalName?.split(".").pop()?.toLowerCase();
+	const extFromUri = uri.split("?")[0].split(".").pop()?.toLowerCase();
+	const extension =
+		(extFromName && extFromName.length <= 5 ? extFromName : null) ||
+		(extFromUri && extFromUri.length <= 5 ? extFromUri : null) ||
+		"jpg";
+	const filePath = `${userId}/banner-${Date.now()}.${extension}`;
+	const contentType = getContentTypeFromExtension(extension);
+
+	const { data: binaryData } = await readUriAsBinary(uri, contentType);
+
+	const { publicUrl } = await uploadToR2(
+		"avatars",
+		filePath,
+		binaryData,
+		contentType,
+	);
+	if (!publicUrl) {
+		throw new Error("Banner upload did not return a public URL");
+	}
+	return publicUrl;
+}
+
 async function notifyAutoVerificationDecisionByEmail(
 	verification: IdVerification,
 ): Promise<void> {

@@ -6,7 +6,8 @@ import {
 } from "@auth/api";
 import { AccountSettingsModal } from "@auth/components/AccountSettingsModal";
 import { EditProfileModal } from "@auth/components/EditProfileModal";
-import { ProfileSurfaceEffect } from "@auth/components/ProfileSurfaceEffect";
+import { ProfileBannerCover } from "@auth/components/ProfileBannerCover";
+import { ProfileSocialLinks } from "@auth/components/ProfileSocialLinks";
 import { UserRoleBadge } from "@auth/components/UserRoleBadge";
 import { resubmitVerificationSchema } from "@auth/schemas";
 import { useAuthStore } from "@auth/store";
@@ -95,6 +96,7 @@ export default function ProfileScreen() {
 
 	const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
 	const [isAvatarLightboxOpen, setIsAvatarLightboxOpen] = useState(false);
+	const [isBannerLightboxOpen, setIsBannerLightboxOpen] = useState(false);
 	const [isAccountSettingsOpen, setIsAccountSettingsOpen] = useState(false);
 
 	const [myPosts, setMyPosts] = useState<Post[]>([]);
@@ -557,16 +559,23 @@ export default function ProfileScreen() {
 										? "overflow-hidden border-2 border-border bg-card"
 										: "overflow-hidden border-b-2 border-border bg-surface"
 								}>
-								{/* Animated Surface Effect Cover */}
-								<View className="relative h-28 w-full bg-[#0A0A0A]">
-									<ProfileSurfaceEffect
-										guild={profile.guild}
-										accountType={profile.account_type}
-										height={112}
-									/>
-
+								{/* Animated Surface Effect or Custom Cover Banner */}
+								<ProfileBannerCover
+									bannerUrl={profile.banner_url}
+									guild={profile.guild}
+									accountType={profile.account_type}
+									height={128}
+									onPressBanner={
+										profile.banner_url?.startsWith("http")
+											? () =>
+													setIsBannerLightboxOpen(
+														true,
+													)
+											: undefined
+									}>
 									{/* Top Banner Stamps */}
 									<View
+										pointerEvents="box-none"
 										className={`absolute top-3 flex-row items-center justify-between gap-2 ${
 											isWideViewport
 												? "inset-x-3"
@@ -662,7 +671,7 @@ export default function ProfileScreen() {
 											)}
 										</View>
 									</View>
-								</View>
+								</ProfileBannerCover>
 
 								{/* Avatar Seam & Identity */}
 								<View
@@ -818,6 +827,11 @@ export default function ProfileScreen() {
 											</Text>
 										</View>
 									</View>
+
+									<ProfileSocialLinks
+										socialLinks={profile.social_links}
+										isWideViewport={isWideViewport}
+									/>
 								</View>
 
 								{/* Docked 4-Column Telemetry Strip */}
@@ -1212,6 +1226,17 @@ export default function ProfileScreen() {
 				}
 				initialIndex={0}
 				onClose={() => setIsAvatarLightboxOpen(false)}
+			/>
+
+			<PostMediaLightboxModal
+				visible={isBannerLightboxOpen}
+				mediaUrls={
+					profile.banner_url?.startsWith("http")
+						? [profile.banner_url]
+						: []
+				}
+				initialIndex={0}
+				onClose={() => setIsBannerLightboxOpen(false)}
 			/>
 
 			<EditProfileModal

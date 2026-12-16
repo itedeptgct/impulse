@@ -12,13 +12,16 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     year_level INT CHECK (year_level BETWEEN 1 AND 5),
     bio TEXT,
     avatar_url TEXT,
+    banner_url TEXT,
+    social_links JSONB NOT NULL DEFAULT '{}'::jsonb,
     karma INTEGER NOT NULL DEFAULT 0,
     restricted_until TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
     CONSTRAINT username_min_length CHECK (char_length(TRIM(username)) >= 2),
     CONSTRAINT profiles_username_length_chk CHECK (char_length(username) <= 20),
-    CONSTRAINT display_name_min_length CHECK (char_length(TRIM(display_name)) >= 2)
+    CONSTRAINT display_name_min_length CHECK (char_length(TRIM(display_name)) >= 2),
+    CONSTRAINT profiles_social_links_object_chk CHECK (jsonb_typeof(social_links) = 'object')
 );
 
 CREATE TABLE IF NOT EXISTS public.private_profiles (
@@ -251,6 +254,8 @@ BEGIN
             NEW.account_type IS DISTINCT FROM OLD.account_type OR
             NEW.bio IS DISTINCT FROM OLD.bio OR
             NEW.avatar_url IS DISTINCT FROM OLD.avatar_url OR
+            NEW.banner_url IS DISTINCT FROM OLD.banner_url OR
+            NEW.social_links IS DISTINCT FROM OLD.social_links OR
             NEW.karma IS DISTINCT FROM OLD.karma OR
             NEW.show_active_status IS DISTINCT FROM OLD.show_active_status OR
             NEW.last_seen_at IS DISTINCT FROM OLD.last_seen_at OR
