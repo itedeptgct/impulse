@@ -39,6 +39,7 @@ import {
 	votePost,
 } from "@/features/posts/api";
 import { PostCard } from "@/features/posts/components/PostCard";
+import { useTrendingTagsQuery } from "@/features/posts/queries";
 import type { Post } from "@/features/posts/types";
 import { ActiveDot } from "@/features/presence";
 import { getExcludedUserIds, useSocialStore } from "@/features/social";
@@ -367,6 +368,15 @@ export default function SearchScreen() {
 	const handlePostDeleted = useCallback((deletedId: string) => {
 		setPostResults((prev) => prev.filter((it) => it.id !== deletedId));
 	}, []);
+
+	const { data: trendingTags = [] } = useTrendingTagsQuery(10);
+	const displayTrendingTags = useMemo(
+		() =>
+			trendingTags.length > 0
+				? trendingTags
+				: QUICK_TOPICS.map((tag) => ({ tag, count: 0 })),
+		[trendingTags],
+	);
 
 	const blockedIds = useSocialStore((s) => s.blockedIds);
 	const blockedByIds = useSocialStore((s) => s.blockedByIds);
@@ -938,23 +948,28 @@ export default function SearchScreen() {
 								strokeWidth={2.5}
 							/>
 							<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
-								POPULAR TAGS
+								TRENDING TAGS
 							</Text>
 						</View>
 						<Text className="mb-3.5 font-mono text-xs leading-relaxed text-muted-foreground">
-							Tap a tag or search by keyword, post title, or
-							@handle.
+							Tap a trending hashtag or search by keyword, post
+							title, or @handle.
 						</Text>
 						<View className="flex-row flex-wrap gap-2">
-							{QUICK_TOPICS.map((topic) => (
+							{displayTrendingTags.map((item) => (
 								<Pressable
-									key={topic}
+									key={item.tag}
 									accessibilityRole="button"
-									onPress={() => handleQueryChange(topic)}
-									className="min-h-9 justify-center border-2 border-border bg-card px-3 py-1.5 shadow-neo-xs active:translate-x-px active:translate-y-px active:shadow-none">
+									onPress={() => handleQueryChange(item.tag)}
+									className="min-h-9 flex-row items-center gap-2 border-2 border-border bg-card px-3 py-1.5 shadow-neo-xs hover:bg-surface active:translate-x-px active:translate-y-px active:shadow-none">
 									<Text className="font-bold text-xs text-foreground uppercase">
-										{topic}
+										{item.tag}
 									</Text>
+									{item.count > 0 ? (
+										<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
+											{item.count}
+										</Text>
+									) : null}
 								</Pressable>
 							))}
 						</View>

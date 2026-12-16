@@ -1,8 +1,14 @@
-import { type InfiniteData, useInfiniteQuery } from "@tanstack/react-query";
+import {
+	type InfiniteData,
+	useInfiniteQuery,
+	useQuery,
+} from "@tanstack/react-query";
+import { useMemo } from "react";
 
+import { getExcludedUserIds, useSocialStore } from "@/features/social";
 import { queryClient } from "@/lib/queryClient";
 
-import { fetchFeedPosts } from "./api";
+import { fetchFeedPosts, fetchTrendingTags } from "./api";
 import type { FeedGuildFilter, FeedSort, PaginatedPosts, Post } from "./types";
 import {
 	flattenUniquePosts,
@@ -139,4 +145,20 @@ export function removePostFromFeedCaches(postId: string) {
 
 export function invalidateFeedCaches() {
 	return queryClient.invalidateQueries({ queryKey: postKeys.feeds() });
+}
+
+export function useTrendingTagsQuery(limit = 8) {
+	const blockedIds = useSocialStore((s) => s.blockedIds);
+	const blockedByIds = useSocialStore((s) => s.blockedByIds);
+	const excludedUserIds = useMemo(
+		() => Array.from(getExcludedUserIds(blockedIds, blockedByIds)).sort(),
+		[blockedIds, blockedByIds],
+	);
+	const excludedKey = excludedUserIds.join(",");
+
+	return useQuery({
+		queryKey: ["posts", "trending-tags", limit, excludedKey],
+		queryFn: () => fetchTrendingTags(limit, excludedUserIds),
+		staleTime: 2 * 60_000,
+	});
 }

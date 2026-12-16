@@ -9,6 +9,7 @@ export {
 	getResponsiveLayoutState,
 	isStandaloneWebRoute,
 	isWideWebRoute,
+	isWorkspaceWebRoute,
 	LAYOUT_WIDTHS,
 	WEB_BREAKPOINTS,
 	type ResponsiveLayoutState,

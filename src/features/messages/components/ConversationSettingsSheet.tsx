@@ -73,6 +73,7 @@ interface ConversationSettingsSheetProps {
 	onUnpinMessage?: (messageId: string) => void;
 	onJumpToMessage?: (messageId: string) => void;
 	onBroadcastMessage?: (message: Message) => void;
+	onLeaveOrDelete?: () => void;
 }
 
 export function ConversationSettingsSheet({
@@ -83,6 +84,7 @@ export function ConversationSettingsSheet({
 	onUnpinMessage,
 	onJumpToMessage,
 	onBroadcastMessage,
+	onLeaveOrDelete,
 }: ConversationSettingsSheetProps) {
 	const colors = useThemeColors();
 	const queryClient = useQueryClient();
@@ -303,7 +305,11 @@ export function ConversationSettingsSheet({
 			setDeleteConfirmOpen(false);
 			handleOpenChange(false);
 			toast.success("Group deleted");
-			router.replace("/(tabs)/messages" as never);
+			if (onLeaveOrDelete) {
+				onLeaveOrDelete();
+			} else {
+				router.replace("/(tabs)/messages" as never);
+			}
 		} catch (err: unknown) {
 			const e = err as Error;
 			toast.error(e?.message || "Failed to delete group.");

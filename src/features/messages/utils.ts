@@ -235,27 +235,34 @@ export function buildSeenByMessageMap(
 	}
 
 	for (const participant of participants) {
-		if (
-			!participant.last_read_at ||
-			participant.user_id === currentUserId
-		) {
+		if (participant.user_id === currentUserId) {
 			continue;
 		}
-		const readTime = Date.parse(participant.last_read_at);
-		if (Number.isNaN(readTime)) continue;
+		const parsedReadTime = participant.last_read_at
+			? Date.parse(participant.last_read_at)
+			: Number.NaN;
+		const readTime = Number.isNaN(parsedReadTime) ? null : parsedReadTime;
 
 		let lastSeenMessageId: string | null = null;
 		for (let i = messages.length - 1; i >= 0; i--) {
 			const msg = messages[i];
 			if (msg.message_type === "system") continue;
 			if (msg.status === "sending" || msg.status === "failed") continue;
-			const msgTime = Date.parse(msg.created_at);
-			if (Number.isNaN(msgTime) || msgTime > readTime) continue;
 
-			// If this participant already replied at or before their read cursor,
-			// do not place a stale seen circle on an earlier message.
+			// If this participant sent the message, they have seen it — move their
+			// seen indicator down to their own newest message unless a newer message was read.
 			if (msg.sender_id === participant.user_id) {
+				lastSeenMessageId = msg.id;
 				break;
+			}
+
+			const msgTime = Date.parse(msg.created_at);
+			if (
+				readTime === null ||
+				Number.isNaN(msgTime) ||
+				msgTime > readTime
+			) {
+				continue;
 			}
 
 			lastSeenMessageId = msg.id;

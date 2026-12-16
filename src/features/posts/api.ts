@@ -3,7 +3,7 @@ import {
 	readUriAsBinary,
 } from "@auth/utils/upload-utils";
 import { uploadToR2 } from "@lib/r2-storage";
-import { supabase } from "@lib/supabase";
+import { isSupabaseConfigured, supabase } from "@lib/supabase";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { isUserRestricted } from "@/features/moderation/utils/queue";
@@ -2095,4 +2095,58 @@ export async function searchPosts(
 		user_vote: userVotes[p.id] ?? p.user_vote ?? 0,
 		poll: pollsByPostId[p.id] ?? p.poll ?? null,
 	}));
+}
+
+export interface TrendingTag {
+	tag: string;
+	count: number;
+}
+
+export async function fetchTrendingTags(
+	limit = 8,
+	excludedUserIds: string[] = [],
+): Promise<TrendingTag[]> {
+	if (!isSupabaseConfigured) return [];
+	const excludedSet = new Set(excludedUserIds);
+	const counts = new Map<string, number>();
+
+	try {
+		const { data, error } = await supabase
+			.from("posts")
+			.select("tags, author_id")
+			.eq("visibility", "public")
+			.neq("post_type", "dispatch")
+			.not("tags", "is", null)
+			.order("created_at", { ascending: false })
+			.limit(150);
+
+		if (error || !data) {
+			return [];
+		}
+
+		for (const row of data) {
+			if (row.author_id && excludedSet.has(row.author_id)) {
+				continue;
+			}
+			const tags = normalizePostTags(row.tags);
+			const seenInPost = new Set<string>();
+			for (const rawTag of tags) {
+				const trimmed = rawTag.trim();
+				if (!trimmed) continue;
+				const normalized = trimmed.startsWith("#")
+					? trimmed.toUpperCase()
+					: `#${trimmed.toUpperCase()}`;
+				if (seenInPost.has(normalized)) continue;
+				seenInPost.add(normalized);
+				counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
+			}
+		}
+	} catch {
+		return [];
+	}
+
+	return Array.from(counts.entries())
+		.map(([tag, count]) => ({ tag, count }))
+		.sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+		.slice(0, limit);
 }

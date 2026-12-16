@@ -5,6 +5,8 @@ import {
 	Bell,
 	Building2,
 	MessageCircle,
+	PanelLeftClose,
+	PanelLeftOpen,
 	Plus,
 	Radio,
 	Rows2,
@@ -27,6 +29,8 @@ import { useThemeColors } from "@/theme";
 
 interface DesktopNavSidebarProps {
 	compact?: boolean;
+	canToggleCollapse?: boolean;
+	onToggleCollapse?: () => void;
 }
 
 interface NavItem {
@@ -41,7 +45,11 @@ interface NavItem {
 	reselectKey?: TabReselectKey;
 }
 
-export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
+export function DesktopNavSidebar({
+	compact = false,
+	canToggleCollapse = false,
+	onToggleCollapse,
+}: DesktopNavSidebarProps) {
 	const pathname = usePathname();
 	const colors = useThemeColors();
 	const user = useAuthStore((state) => state.user);
@@ -113,36 +121,6 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 			reselectKey: "index",
 		},
 		{
-			key: "guilds",
-			label: "HOUSE",
-			a11yLabel: "House",
-			href: "/(tabs)/guilds",
-			icon: Building2,
-			active: isGuildsActive,
-			barClass: "bg-neo-green",
-		},
-		{
-			key: "dispatch",
-			label: "DISPATCH",
-			a11yLabel: "Dispatch announcements",
-			href: "/(tabs)/dispatch",
-			icon: Radio,
-			active: isDispatchActive,
-			barClass: "bg-neo-yellow",
-			reselectKey: "dispatch",
-		},
-		{
-			key: "messages",
-			label: "MESSAGES",
-			a11yLabel: "Messages",
-			href: "/(tabs)/messages",
-			icon: MessageCircle,
-			active: isMessagesActive,
-			barClass: "bg-neo-cyan",
-			badgeCount: totalUnreadMessages,
-			reselectKey: "messages",
-		},
-		{
 			key: "search",
 			label: "SEARCH",
 			a11yLabel: "Search network",
@@ -161,6 +139,36 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 			barClass: "bg-destructive",
 			badgeCount: unreadNotifications,
 			reselectKey: "alerts",
+		},
+		{
+			key: "guilds",
+			label: "HOUSE",
+			a11yLabel: "House",
+			href: "/(tabs)/guilds",
+			icon: Building2,
+			active: isGuildsActive,
+			barClass: "bg-neo-green",
+		},
+		{
+			key: "messages",
+			label: "MESSAGES",
+			a11yLabel: "Messages",
+			href: "/(tabs)/messages",
+			icon: MessageCircle,
+			active: isMessagesActive,
+			barClass: "bg-neo-cyan",
+			badgeCount: totalUnreadMessages,
+			reselectKey: "messages",
+		},
+		{
+			key: "dispatch",
+			label: "DISPATCH",
+			a11yLabel: "Dispatch announcements",
+			href: "/(tabs)/dispatch",
+			icon: Radio,
+			active: isDispatchActive,
+			barClass: "bg-neo-yellow",
+			reselectKey: "dispatch",
 		},
 	];
 
@@ -197,7 +205,9 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 			{/* Brand Header */}
 			<View
 				className={`border-b-2 border-border bg-background ${
-					compact ? "items-center px-2 py-3.5" : "px-5 py-4"
+					compact
+						? "items-center gap-2 px-2 py-3"
+						: "flex-row items-center justify-between px-4 py-3"
 				}`}>
 				<Pressable
 					accessibilityRole="link"
@@ -221,15 +231,40 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 						</View>
 					)}
 				</Pressable>
+
+				{canToggleCollapse && onToggleCollapse ? (
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel={
+							compact ? "Expand sidebar" : "Collapse sidebar"
+						}
+						onPress={onToggleCollapse}
+						hitSlop={6}
+						className="size-8 cursor-pointer items-center justify-center border-2 border-border bg-surface shadow-neo-xs hover:bg-secondary active:translate-x-px active:translate-y-px active:shadow-none">
+						{compact ? (
+							<PanelLeftOpen
+								size={15}
+								color={colors.foreground}
+								strokeWidth={2.4}
+							/>
+						) : (
+							<PanelLeftClose
+								size={15}
+								color={colors.foreground}
+								strokeWidth={2.4}
+							/>
+						)}
+					</Pressable>
+				) : null}
 			</View>
 
 			{/* Primary Nav + Compose CTA */}
 			<ScrollView
 				className="flex-1"
 				contentContainerStyle={{
-					paddingHorizontal: compact ? 10 : 14,
-					paddingVertical: 14,
-					gap: 6,
+					paddingHorizontal: compact ? 10 : 12,
+					paddingVertical: 10,
+					gap: 4,
 				}}
 				showsVerticalScrollIndicator={false}>
 				{navItems.map((item) => {
@@ -244,8 +279,8 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 							onPress={() => handleNavPress(item)}
 							className={`relative cursor-pointer flex-row items-center border-2 transition-colors ${
 								compact
-									? "h-12 justify-center px-0"
-									: "h-11 justify-between px-3.5"
+									? "h-11 justify-center px-0"
+									: "h-10 justify-between px-3"
 							} ${
 								item.active
 									? "border-border bg-primary shadow-neo-xs"
@@ -339,7 +374,7 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 				})}
 
 				{/* Compose Action */}
-				<View className="mt-3 gap-2.5 border-t-2 border-border/15 pt-4">
+				<View className="mt-2 gap-2 border-t-2 border-border/15 pt-3">
 					<Tour.Step
 						order={1}
 						title="CREATE A POST"
@@ -349,7 +384,7 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 							accessibilityLabel="Create new post"
 							onPress={() => openComposer()}
 							className={`cursor-pointer flex-row items-center justify-center gap-2 border-2 border-border bg-neo-green shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${
-								compact ? "h-12" : "h-11 px-4"
+								compact ? "h-11" : "h-10 px-3.5"
 							}`}>
 							<Plus
 								size={17}
@@ -370,7 +405,7 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 							accessibilityLabel="Create official dispatch"
 							onPress={() => openDispatchComposer()}
 							className={`cursor-pointer flex-row items-center justify-center gap-2 border-2 border-border bg-neo-yellow shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${
-								compact ? "h-12" : "h-11 px-4"
+								compact ? "h-11" : "h-10 px-3.5"
 							}`}>
 							{compact ? (
 								<Radio
@@ -403,7 +438,7 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 				placement="top">
 				<View
 					className={`border-t-2 border-border bg-background ${
-						compact ? "items-center gap-2 p-2.5" : "p-3.5"
+						compact ? "items-center gap-2 p-2.5" : "p-3"
 					}`}>
 					{compact ? (
 						<>
@@ -560,7 +595,7 @@ export function DesktopNavSidebar({ compact = false }: DesktopNavSidebarProps) {
 					)}
 
 					{!compact ? (
-						<View className="mt-2.5 flex-row flex-wrap items-center gap-x-3 gap-y-1 px-0.5">
+						<View className="mt-2 flex-row flex-wrap items-center gap-x-3 gap-y-1 px-0.5">
 							<Pressable
 								accessibilityRole="link"
 								onPress={() => router.push("/developers")}

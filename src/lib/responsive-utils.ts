@@ -5,11 +5,13 @@ export const WEB_BREAKPOINTS = {
 } as const;
 
 export const LAYOUT_WIDTHS = {
-	sidebarExpanded: 248,
+	sidebarExpanded: 275,
 	sidebarCompact: 72,
-	feedColumn: 660,
+	rightRail: 350,
+	shellMaxWidth: 1440,
+	feedColumn: 760,
 	contentStandard: 780,
-	contentWide: 1160,
+	contentWide: 1204,
 	authCard: 460,
 } as const;
 
@@ -41,7 +43,7 @@ const STANDALONE_ROUTE_PREFIXES = [
 	"/auth/callback",
 ] as const;
 
-const WIDE_ROUTE_PREFIXES = ["/admin"] as const;
+const WORKSPACE_ROUTE_PREFIXES = ["/admin", "/messages"] as const;
 
 export function isStandaloneWebRoute(pathname: string): boolean {
 	return STANDALONE_ROUTE_PREFIXES.some(
@@ -49,11 +51,13 @@ export function isStandaloneWebRoute(pathname: string): boolean {
 	);
 }
 
-export function isWideWebRoute(pathname: string): boolean {
-	return WIDE_ROUTE_PREFIXES.some(
+export function isWorkspaceWebRoute(pathname: string): boolean {
+	return WORKSPACE_ROUTE_PREFIXES.some(
 		(prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
 	);
 }
+
+export const isWideWebRoute = isWorkspaceWebRoute;
 
 export function getResponsiveLayoutState(
 	platformOS: string,
