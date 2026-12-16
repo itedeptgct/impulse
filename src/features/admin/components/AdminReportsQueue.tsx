@@ -90,13 +90,25 @@ const ACTION_TOAST_COPY: Record<
 		message:
 			"Author notified with an official warning and reports resolved.",
 	},
+	restrict_1h: {
+		title: "Author restricted (1h)",
+		message: "Posting and commenting locked for 1 hour; reports resolved.",
+	},
+	restrict_6h: {
+		title: "Author restricted (6h)",
+		message: "Posting and commenting locked for 6 hours; reports resolved.",
+	},
 	restrict_24h: {
-		title: "Author restricted (24h)",
+		title: "Author restricted (1d)",
 		message:
 			"Posting and commenting locked for 24 hours; reports resolved.",
 	},
+	restrict_3d: {
+		title: "Author restricted (3d)",
+		message: "Posting and commenting locked for 3 days; reports resolved.",
+	},
 	restrict_7d: {
-		title: "Author restricted (7d)",
+		title: "Author restricted (1w)",
 		message: "Posting and commenting locked for 7 days; reports resolved.",
 	},
 	remove_content: {
@@ -382,9 +394,17 @@ export const AdminReportsQueue = memo(function AdminReportsQueue() {
 				moderatorNote: payload.moderatorNote,
 				publicExplanation: payload.publicExplanation,
 				applyToGroup: true,
+				alsoRemoveContent: payload.alsoRemoveContent,
 			});
 			const copy = ACTION_TOAST_COPY[payload.action];
-			toast.success(copy.message, copy.title);
+			if (payload.alsoRemoveContent) {
+				toast.success(
+					`Reported content deleted and ${copy.message.charAt(0).toLowerCase()}${copy.message.slice(1)}`,
+					`${copy.title} + purged`,
+				);
+			} else {
+				toast.success(copy.message, copy.title);
+			}
 			setDecisionGroup(null);
 		} catch (error) {
 			toast.error(
@@ -434,7 +454,7 @@ export const AdminReportsQueue = memo(function AdminReportsQueue() {
 				group.count >= 3 || group.primary_reason === "harassment"
 					? "high"
 					: "medium";
-			await createCaseMutation.mutateAsync({
+			const created = await createCaseMutation.mutateAsync({
 				subjectUserId: group.target_author?.id ?? null,
 				targetType: group.target_type,
 				targetId: group.target_id,
@@ -445,8 +465,10 @@ export const AdminReportsQueue = memo(function AdminReportsQueue() {
 				reportIds: group.reports.map((r) => r.id),
 			});
 			toast.success(
-				"Moderation case opened in the Cases desk.",
-				"CASE CREATED",
+				created.alreadyExisted
+					? "Linked to existing active case in the Cases desk."
+					: "Moderation case opened in the Cases desk.",
+				created.alreadyExisted ? "CASE UPDATED" : "CASE CREATED",
 			);
 		} catch (error) {
 			toast.error(

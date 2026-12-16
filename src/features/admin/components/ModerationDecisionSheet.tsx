@@ -6,7 +6,6 @@ import {
 	Lock,
 	Megaphone,
 	RotateCcw,
-	ShieldAlert,
 	ShieldCheck,
 	Trash2,
 	XCircle,
@@ -21,10 +20,16 @@ import type {
 	ModerationActionType,
 	ReportReason,
 } from "@/features/moderation/types";
+import {
+	getRestrictionMeta,
+	RESTRICTION_DURATIONS,
+	type RestrictionDuration,
+} from "@/features/moderation/utils/restrictions";
 import { useThemeColors } from "@/theme";
 
 export interface ModerationDecisionPayload {
 	action: ModerationActionType;
+	alsoRemoveContent?: boolean;
 	moderatorNote?: string;
 	publicExplanation?: string;
 }
@@ -37,8 +42,10 @@ export interface ModerationDecisionSheetProps {
 	onSubmit: (payload: ModerationDecisionPayload) => Promise<void> | void;
 }
 
+type DecisionCategory = "dismiss" | "warn" | "restrict" | "remove_content";
+
 interface ActionOptionConfig {
-	value: ModerationActionType;
+	value: DecisionCategory;
 	title: string;
 	badgeLabel: string;
 	description: string;
@@ -93,11 +100,11 @@ const ACTION_OPTIONS: ActionOptionConfig[] = [
 		),
 	},
 	{
-		value: "restrict_24h",
-		title: "Restrict 24h",
-		badgeLabel: "24H LOCK",
+		value: "restrict",
+		title: "Restrict Author",
+		badgeLabel: "TIMED LOCK",
 		description:
-			"Temporarily restricts author from posting/commenting for 24 hours + notifies author.",
+			"Temporarily restricts author from posting/commenting (1hr to 1 week), with optional content removal.",
 		badgeClass: "bg-neo-magenta",
 		badgeTextClass: "text-white",
 		selectedBgClass: "bg-neo-magenta/10",
@@ -106,24 +113,11 @@ const ACTION_OPTIONS: ActionOptionConfig[] = [
 		),
 	},
 	{
-		value: "restrict_7d",
-		title: "Restrict 7d",
-		badgeLabel: "7D LOCK",
-		description:
-			"Temporarily restricts author from posting/commenting for 7 days + notifies author.",
-		badgeClass: "bg-destructive",
-		badgeTextClass: "text-destructive-solid-foreground",
-		selectedBgClass: "bg-destructive/10",
-		renderIcon: (color) => (
-			<ShieldAlert size={16} color={color} strokeWidth={2.4} />
-		),
-	},
-	{
 		value: "remove_content",
 		title: "Purge Content",
 		badgeLabel: "DESTRUCTIVE",
 		description:
-			"Permanently deletes the reported post/comment, resolves all matching open reports, notifies author with explanation & appeal option.",
+			"Permanently deletes the reported post/comment, with optional author restriction, and notifies author.",
 		badgeClass: "bg-destructive",
 		badgeTextClass: "text-destructive-solid-foreground",
 		selectedBgClass: "bg-destructive/10",
@@ -141,7 +135,7 @@ function getDefaultExplanation(reason?: ReportReason | null): string {
 	);
 }
 
-function getActionTitle(action: ModerationActionType): string {
+function getActionTitle(action: DecisionCategory): string {
 	return (
 		ACTION_OPTIONS.find((item) => item.value === action)?.title ??
 		"Moderation Action"
@@ -162,8 +156,13 @@ function ModerationDecisionForm({
 	const colors = useThemeColors();
 	const defaultExplanation = getDefaultExplanation(group.primary_reason);
 
-	const [selectedAction, setSelectedAction] =
-		useState<ModerationActionType>("dismiss");
+	const [selectedCategory, setSelectedCategory] =
+		useState<DecisionCategory>("dismiss");
+	const [restrictDuration, setRestrictDuration] =
+		useState<RestrictionDuration>("24h");
+	const [alsoRemoveContent, setAlsoRemoveContent] = useState(false);
+	const [alsoRestrictDuration, setAlsoRestrictDuration] =
+		useState<RestrictionDuration | null>(null);
 	const [moderatorNote, setModeratorNote] = useState(
 		group.moderator_note?.trim() ?? "",
 	);
@@ -172,23 +171,59 @@ function ModerationDecisionForm({
 	const [confirmingPurge, setConfirmingPurge] = useState(false);
 	const [submitError, setSubmitError] = useState<string | null>(null);
 
-	const requiresPublicExplanation = selectedAction !== "dismiss";
-	const isPurgeSelected = selectedAction === "remove_content";
 	const hasTargetAuthor = Boolean(group.target_author?.id);
-	const requiresTargetAuthor = (action: ModerationActionType) =>
-		action === "warn" ||
-		action === "restrict_24h" ||
-		action === "restrict_7d";
+	const requiresTargetAuthor = (category: DecisionCategory) =>
+		category === "warn" || category === "restrict";
+	const requiresPublicExplanation = selectedCategory !== "dismiss";
+	const selectedRestrictMeta = getRestrictionMeta(restrictDuration);
+	const effectiveRestrictMeta =
+		selectedCategory === "restrict"
+			? selectedRestrictMeta
+			: selectedCategory === "remove_content" &&
+				  alsoRestrictDuration &&
+				  hasTargetAuthor
+				? getRestrictionMeta(alsoRestrictDuration)
+				: null;
+	const willDeleteContent =
+		selectedCategory === "remove_content" ||
+		(selectedCategory === "restrict" && alsoRemoveContent);
+	const effectiveAction: ModerationActionType =
+		selectedCategory === "dismiss"
+			? "dismiss"
+			: selectedCategory === "warn"
+				? "warn"
+				: selectedCategory === "restrict"
+					? selectedRestrictMeta.action
+					: alsoRestrictDuration && hasTargetAuthor
+						? getRestrictionMeta(alsoRestrictDuration).action
+						: "remove_content";
+	const effectiveAlsoRemoveContent =
+		willDeleteContent && effectiveAction !== "remove_content";
+
 	const targetLabel = group.target_type === "post" ? "post" : "comment";
 	const authorHandle = group.target_author?.username
 		? `@${group.target_author.username}`
 		: "unknown author";
 
-	const handleSelectAction = (action: ModerationActionType) => {
+	const uniqueReporters = Array.from(
+		new Set(
+			group.reports
+				.map((r) => r.reporter?.username?.trim())
+				.filter((u): u is string => Boolean(u)),
+		),
+	);
+	const reporterSummary =
+		uniqueReporters.length > 0
+			? uniqueReporters.length === 1
+				? `@${uniqueReporters[0]}`
+				: `@${uniqueReporters[0]} +${uniqueReporters.length - 1} more`
+			: "@member";
+
+	const handleSelectAction = (category: DecisionCategory) => {
 		if (isSubmitting) return;
-		if (!hasTargetAuthor && requiresTargetAuthor(action)) return;
+		if (!hasTargetAuthor && requiresTargetAuthor(category)) return;
 		triggerHaptic();
-		setSelectedAction(action);
+		setSelectedCategory(category);
 		setConfirmingPurge(false);
 		setSubmitError(null);
 	};
@@ -202,7 +237,8 @@ function ModerationDecisionForm({
 		const trimmedExplanation = publicExplanation.trim();
 
 		const payload: ModerationDecisionPayload = {
-			action: selectedAction,
+			action: effectiveAction,
+			...(effectiveAlsoRemoveContent ? { alsoRemoveContent: true } : {}),
 			...(trimmedNote ? { moderatorNote: trimmedNote } : {}),
 			...(requiresPublicExplanation && trimmedExplanation
 				? { publicExplanation: trimmedExplanation }
@@ -222,7 +258,7 @@ function ModerationDecisionForm({
 
 	const handlePrimaryPress = () => {
 		if (isSubmitting) return;
-		if (isPurgeSelected && !confirmingPurge) {
+		if (willDeleteContent && !confirmingPurge) {
 			triggerHaptic();
 			setSubmitError(null);
 			setConfirmingPurge(true);
@@ -231,13 +267,19 @@ function ModerationDecisionForm({
 		void executeSubmit();
 	};
 
-	const submitButtonLabel = isPurgeSelected
+	const submitButtonLabel = willDeleteContent
 		? confirmingPurge
-			? "CONFIRM PERMANENT PURGE"
-			: "REVIEW PURGE"
-		: `APPLY: ${getActionTitle(selectedAction).toUpperCase()}`;
+			? effectiveRestrictMeta
+				? `CONFIRM PURGE + ${effectiveRestrictMeta.shortLabel}`
+				: "CONFIRM PERMANENT PURGE"
+			: effectiveRestrictMeta
+				? `REVIEW PURGE + ${effectiveRestrictMeta.shortLabel}`
+				: "REVIEW PURGE"
+		: selectedCategory === "restrict"
+			? `APPLY: RESTRICT ${selectedRestrictMeta.shortLabel}`
+			: `APPLY: ${getActionTitle(selectedCategory).toUpperCase()}`;
 
-	const submitButtonVariant = isPurgeSelected ? "destructive" : "primary";
+	const submitButtonVariant = willDeleteContent ? "destructive" : "primary";
 
 	return (
 		<>
@@ -274,12 +316,20 @@ function ModerationDecisionForm({
 							</View>
 
 							<View className="gap-1.5 p-3">
-								<Text className="font-mono text-2xs text-muted-foreground uppercase">
-									AUTHOR:{" "}
-									<Text className="font-bold text-foreground">
-										{authorHandle}
+								<View className="flex-row flex-wrap items-center gap-x-3 gap-y-0.5">
+									<Text className="font-mono text-2xs text-muted-foreground uppercase">
+										AUTHOR:{" "}
+										<Text className="font-bold text-foreground">
+											{authorHandle}
+										</Text>
 									</Text>
-								</Text>
+									<Text className="font-mono text-2xs text-muted-foreground uppercase">
+										REPORTED BY:{" "}
+										<Text className="font-bold text-foreground">
+											{reporterSummary}
+										</Text>
+									</Text>
+								</View>
 								<Text
 									numberOfLines={2}
 									className="font-mono text-xs leading-relaxed text-foreground">
@@ -301,15 +351,20 @@ function ModerationDecisionForm({
 										strokeWidth={2.5}
 									/>
 									<Text className="flex-1 font-bold text-xs tracking-wider text-destructive-solid-foreground uppercase">
-										CONFIRM PERMANENT CONTENT PURGE
+										{effectiveRestrictMeta
+											? "CONFIRM PURGE & RESTRICTION"
+											: "CONFIRM PERMANENT CONTENT PURGE"}
 									</Text>
 								</View>
 
 								<View className="gap-3 p-3.5">
 									<Text className="font-mono text-xs leading-relaxed text-foreground">
 										You are about to permanently delete this{" "}
-										{targetLabel}. This action cannot be
-										undone.
+										{targetLabel}
+										{effectiveRestrictMeta
+											? ` and restrict ${authorHandle} for ${effectiveRestrictMeta.durationText}`
+											: ""}
+										. This action cannot be undone.
 									</Text>
 
 									<View className="gap-1.5 border-2 border-border bg-card p-3">
@@ -320,6 +375,15 @@ function ModerationDecisionForm({
 											• Permanently deletes the reported{" "}
 											{targetLabel}
 										</Text>
+										{effectiveRestrictMeta ? (
+											<Text className="font-mono text-xs text-foreground">
+												• Restricts {authorHandle} from
+												posting/commenting for{" "}
+												{
+													effectiveRestrictMeta.durationText
+												}
+											</Text>
+										) : null}
 										<Text className="font-mono text-xs text-foreground">
 											• Resolves {group.count} matching
 											open report
@@ -372,7 +436,7 @@ function ModerationDecisionForm({
 
 								{ACTION_OPTIONS.map((option) => {
 									const isSelected =
-										selectedAction === option.value;
+										selectedCategory === option.value;
 									const isDestructive = Boolean(
 										option.destructive,
 									);
@@ -388,6 +452,23 @@ function ModerationDecisionForm({
 										: isSelected
 											? colors.primaryForeground
 											: colors.foreground;
+									const badgeLabel =
+										option.value === "restrict" &&
+										isSelected
+											? selectedRestrictMeta.badgeLabel
+											: option.badgeLabel;
+									const badgeClass =
+										option.value === "restrict" &&
+										isSelected &&
+										selectedRestrictMeta.isSevere
+											? "bg-destructive"
+											: option.badgeClass;
+									const badgeTextClass =
+										option.value === "restrict" &&
+										isSelected &&
+										selectedRestrictMeta.isSevere
+											? "text-destructive-solid-foreground"
+											: option.badgeTextClass;
 
 									return (
 										<View
@@ -452,11 +533,11 @@ function ModerationDecisionForm({
 
 															<View className="flex-row items-center gap-1.5">
 																<View
-																	className={`border border-border px-1.5 py-0.5 ${option.badgeClass}`}>
+																	className={`border border-border px-1.5 py-0.5 ${badgeClass}`}>
 																	<Text
-																		className={`font-bold text-3xs tracking-wider uppercase ${option.badgeTextClass}`}>
+																		className={`font-bold text-3xs tracking-wider uppercase ${badgeTextClass}`}>
 																		{
-																			option.badgeLabel
+																			badgeLabel
 																		}
 																	</Text>
 																</View>
@@ -491,7 +572,11 @@ function ModerationDecisionForm({
 														</View>
 
 														<Text className="font-mono text-xs leading-relaxed text-muted-foreground">
-															{option.description}
+															{option.value ===
+																"restrict" &&
+															isSelected
+																? `Temporarily restricts ${authorHandle} from posting/commenting for ${selectedRestrictMeta.durationText} + notifies author.`
+																: option.description}
 														</Text>
 
 														{isAuthorUnavailable ? (
@@ -499,6 +584,213 @@ function ModerationDecisionForm({
 																Author
 																unavailable
 															</Text>
+														) : null}
+
+														{option.value ===
+															"restrict" &&
+														isSelected &&
+														hasTargetAuthor ? (
+															<View className="mt-2 gap-2.5 border-t border-border/25 pt-2.5">
+																<View className="flex-row flex-wrap gap-1.5">
+																	{RESTRICTION_DURATIONS.map(
+																		(
+																			opt,
+																		) => {
+																			const durSelected =
+																				restrictDuration ===
+																				opt.value;
+																			return (
+																				<Pressable
+																					key={
+																						opt.value
+																					}
+																					disabled={
+																						isSubmitting
+																					}
+																					onPress={(
+																						e,
+																					) => {
+																						e.stopPropagation();
+																						triggerHaptic();
+																						setRestrictDuration(
+																							opt.value,
+																						);
+																					}}
+																					accessibilityRole="button"
+																					accessibilityLabel={`Restrict for ${opt.label}`}
+																					className={`border-2 px-2.5 py-1 ${
+																						durSelected
+																							? opt.isSevere
+																								? "border-destructive bg-destructive"
+																								: "border-border bg-primary"
+																							: "border-border bg-card"
+																					}`}>
+																					<Text
+																						className={`font-bold text-2xs tracking-wider uppercase ${
+																							durSelected
+																								? opt.isSevere
+																									? "text-destructive-solid-foreground"
+																									: "text-primary-foreground"
+																								: "text-foreground"
+																						}`}>
+																						{
+																							opt.shortLabel
+																						}
+																					</Text>
+																				</Pressable>
+																			);
+																		},
+																	)}
+																</View>
+
+																<Pressable
+																	disabled={
+																		isSubmitting
+																	}
+																	onPress={(
+																		e,
+																	) => {
+																		e.stopPropagation();
+																		triggerHaptic();
+																		setAlsoRemoveContent(
+																			(
+																				prev,
+																			) =>
+																				!prev,
+																		);
+																	}}
+																	accessibilityRole="checkbox"
+																	accessibilityState={{
+																		checked:
+																			alsoRemoveContent,
+																	}}
+																	className={`flex-row items-center gap-2 border-2 px-2.5 py-2 ${
+																		alsoRemoveContent
+																			? "border-destructive bg-destructive/10"
+																			: "border-border bg-card"
+																	}`}>
+																	<View
+																		className={`size-4 items-center justify-center border-2 ${
+																			alsoRemoveContent
+																				? "border-destructive bg-destructive"
+																				: "border-border bg-surface"
+																		}`}>
+																		{alsoRemoveContent ? (
+																			<Check
+																				size={
+																					10
+																				}
+																				color={
+																					colors.destructiveForeground
+																				}
+																				strokeWidth={
+																					3
+																				}
+																			/>
+																		) : null}
+																	</View>
+																	<Text className="flex-1 font-bold text-2xs tracking-wider text-foreground uppercase">
+																		Also
+																		delete
+																		reported{" "}
+																		{
+																			targetLabel
+																		}
+																	</Text>
+																</Pressable>
+															</View>
+														) : null}
+
+														{option.value ===
+															"remove_content" &&
+														isSelected &&
+														hasTargetAuthor ? (
+															<View className="mt-2 gap-1.5 border-t border-border/25 pt-2.5">
+																<Text className="font-bold text-3xs tracking-wider text-muted-foreground uppercase">
+																	ALSO
+																	RESTRICT{" "}
+																	{authorHandle.toUpperCase()}{" "}
+																	(OPTIONAL)
+																</Text>
+																<View className="flex-row flex-wrap gap-1.5">
+																	<Pressable
+																		disabled={
+																			isSubmitting
+																		}
+																		onPress={(
+																			e,
+																		) => {
+																			e.stopPropagation();
+																			triggerHaptic();
+																			setAlsoRestrictDuration(
+																				null,
+																			);
+																		}}
+																		accessibilityRole="button"
+																		accessibilityLabel="No additional restriction"
+																		className={`border-2 px-2.5 py-1 ${
+																			alsoRestrictDuration ===
+																			null
+																				? "border-border bg-primary"
+																				: "border-border bg-card"
+																		}`}>
+																		<Text
+																			className={`font-bold text-2xs tracking-wider uppercase ${
+																				alsoRestrictDuration ===
+																				null
+																					? "text-primary-foreground"
+																					: "text-foreground"
+																			}`}>
+																			NONE
+																		</Text>
+																	</Pressable>
+																	{RESTRICTION_DURATIONS.map(
+																		(
+																			opt,
+																		) => {
+																			const durSelected =
+																				alsoRestrictDuration ===
+																				opt.value;
+																			return (
+																				<Pressable
+																					key={
+																						opt.value
+																					}
+																					disabled={
+																						isSubmitting
+																					}
+																					onPress={(
+																						e,
+																					) => {
+																						e.stopPropagation();
+																						triggerHaptic();
+																						setAlsoRestrictDuration(
+																							opt.value,
+																						);
+																					}}
+																					accessibilityRole="button"
+																					accessibilityLabel={`Also restrict for ${opt.label}`}
+																					className={`border-2 px-2.5 py-1 ${
+																						durSelected
+																							? "border-destructive bg-destructive"
+																							: "border-border bg-card"
+																					}`}>
+																					<Text
+																						className={`font-bold text-2xs tracking-wider uppercase ${
+																							durSelected
+																								? "text-destructive-solid-foreground"
+																								: "text-foreground"
+																						}`}>
+																						{
+																							opt.shortLabel
+																						}
+																					</Text>
+																				</Pressable>
+																			);
+																		},
+																	)}
+																</View>
+															</View>
 														) : null}
 													</View>
 												</View>
@@ -508,7 +800,7 @@ function ModerationDecisionForm({
 								})}
 							</View>
 
-							{/* User-Facing Explanation (for warn, restrict_24h, restrict_7d, remove_content) */}
+							{/* User-Facing Explanation (for warn, restrict, remove_content) */}
 							{requiresPublicExplanation ? (
 								<View className="bg-surface shadow-neo-sm">
 									<View className="overflow-hidden border-2 border-border bg-surface p-3">
@@ -667,7 +959,7 @@ function ModerationDecisionForm({
 						loading={isSubmitting}
 						disabled={isSubmitting}
 						startContent={
-							isPurgeSelected ? (
+							willDeleteContent ? (
 								<Trash2
 									size={15}
 									color={colors.destructiveForeground}
@@ -692,8 +984,8 @@ function ModerationDecisionForm({
 
 /**
  * Graduated moderation decision sheet supporting dismissal, warnings,
- * timed account restrictions (24h / 7d), and two-step confirmed content purge
- * with staff-only internal notes and pre-filled user-facing explanations.
+ * timed account restrictions (1h / 6h / 1d / 3d / 1w), and two-step confirmed content purge
+ * with optional combined delete + restrict, staff-only notes, and user-facing explanations.
  */
 export function ModerationDecisionSheet({
 	group,

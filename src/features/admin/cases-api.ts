@@ -60,7 +60,12 @@ export interface ModerationCaseDetail {
 	actions: ModerationActionRecord[];
 	appeals: ModerationAppeal[];
 	subjectRecentPosts: ReportContextPost[];
+	targetPostId: string | null;
 }
+
+export type CreateModerationCaseResult = ModerationCase & {
+	alreadyExisted?: boolean;
+};
 
 export interface UserSafetySignals {
 	blocked_by_count: number;
@@ -90,23 +95,19 @@ function unwrapSingle<T>(value: T | T[] | null | undefined): T | null {
 
 export function isMissingCasesSchemaError(error: unknown): boolean {
 	if (!error || typeof error !== "object") return false;
-	const err = error as { code?: string; message?: string };
+	const err = error as { code?: string };
 	const code = err.code ?? "";
-	const msg = (err.message ?? "").toLowerCase();
 	return (
 		code === "42P01" ||
 		code === "PGRST205" ||
 		code === "42883" ||
-		code === "PGRST202" ||
-		msg.includes("moderation_cases") ||
-		msg.includes("moderation_case_notes") ||
-		msg.includes("get_user_safety_signals")
+		code === "PGRST202"
 	);
 }
 
 export async function fetchModerationCases(
 	params: {
-		status?: ModerationCaseStatus | "all";
+		status?: ModerationCaseStatus | "active" | "all";
 		priority?: ModerationCasePriority | "all";
 		assignee?: "all" | "unassigned" | "mine";
 		currentUserId?: string;
@@ -115,7 +116,7 @@ export async function fetchModerationCases(
 	} = {},
 ): Promise<ModerationCase[]> {
 	const {
-		status = "open",
+		status = "active",
 		priority = "all",
 		assignee = "all",
 		currentUserId,
@@ -136,7 +137,9 @@ export async function fetchModerationCases(
 		.order("created_at", { ascending: false })
 		.limit(limit);
 
-	if (status !== "all") {
+	if (status === "active") {
+		query = query.in("status", ["open", "in_review"]);
+	} else if (status !== "all") {
 		query = query.eq("status", status);
 	}
 	if (priority !== "all") {
@@ -197,7 +200,7 @@ export async function createModerationCase(input: {
 	reportIds?: string[];
 	actionIds?: string[];
 	appealIds?: string[];
-}): Promise<ModerationCase> {
+}): Promise<CreateModerationCaseResult> {
 	const {
 		data: { user },
 	} = await supabase.auth.getUser();
@@ -211,6 +214,59 @@ export async function createModerationCase(input: {
 	}
 
 	const nowIso = new Date().toISOString();
+
+	const { data: existingActive, error: existingErr } = await supabase
+		.from("moderation_cases")
+		.select("*")
+		.eq("target_type", input.targetType)
+		.eq("target_id", input.targetId)
+		.in("status", ["open", "in_review"])
+		.order("created_at", { ascending: false })
+		.limit(1)
+		.maybeSingle();
+
+	if (existingErr) throw existingErr;
+
+	if (existingActive) {
+		const existing = existingActive as ModerationCase;
+		const mergedReportIds = Array.from(
+			new Set([
+				...(existing.report_ids ?? []),
+				...(input.reportIds ?? []),
+			]),
+		);
+		const mergedActionIds = Array.from(
+			new Set([
+				...(existing.action_ids ?? []),
+				...(input.actionIds ?? []),
+			]),
+		);
+		const mergedAppealIds = Array.from(
+			new Set([
+				...(existing.appeal_ids ?? []),
+				...(input.appealIds ?? []),
+			]),
+		);
+
+		const { data: updatedRow, error: mergeErr } = await supabase
+			.from("moderation_cases")
+			.update({
+				report_ids: mergedReportIds,
+				action_ids: mergedActionIds,
+				appeal_ids: mergedAppealIds,
+				updated_at: nowIso,
+			})
+			.eq("id", existing.id)
+			.select("*")
+			.single();
+
+		if (mergeErr) throw mergeErr;
+		return {
+			...(updatedRow as ModerationCase),
+			alreadyExisted: true,
+		};
+	}
+
 	const { data, error } = await supabase
 		.from("moderation_cases")
 		.insert({
@@ -458,58 +514,73 @@ export async function fetchModerationCaseDetail(
 
 	const subjectUserId = moderationCase.subject_user_id;
 
-	const [notesRes, reportsRes, actionsRes, appealsRes, postsRes] =
-		await Promise.all([
-			supabase
-				.from("moderation_case_notes")
-				.select(
-					"*, author:profiles!author_id(id, username, display_name, avatar_url)",
-				)
-				.eq("case_id", caseId)
-				.order("created_at", { ascending: true }),
-			moderationCase.report_ids.length > 0
-				? supabase
-						.from("reports")
-						.select("*")
-						.in("id", moderationCase.report_ids)
-						.order("created_at", { ascending: false })
-				: Promise.resolve({ data: [], error: null }),
-			subjectUserId
+	const [
+		notesRes,
+		reportsRes,
+		actionsRes,
+		appealsRes,
+		postsRes,
+		commentTargetRes,
+	] = await Promise.all([
+		supabase
+			.from("moderation_case_notes")
+			.select(
+				"*, author:profiles!author_id(id, username, display_name, avatar_url)",
+			)
+			.eq("case_id", caseId)
+			.order("created_at", { ascending: true }),
+		moderationCase.report_ids.length > 0
+			? supabase
+					.from("reports")
+					.select(
+						"*, reporter:profiles!reporter_id(id, username, display_name, avatar_url)",
+					)
+					.in("id", moderationCase.report_ids)
+					.order("created_at", { ascending: false })
+			: Promise.resolve({ data: [], error: null }),
+		subjectUserId
+			? supabase
+					.from("moderation_actions")
+					.select(
+						"*, actor:profiles!actor_id(id, username, display_name, avatar_url)",
+					)
+					.eq("target_user_id", subjectUserId)
+					.order("created_at", { ascending: false })
+					.limit(20)
+			: moderationCase.action_ids.length > 0
 				? supabase
 						.from("moderation_actions")
 						.select(
 							"*, actor:profiles!actor_id(id, username, display_name, avatar_url)",
 						)
-						.eq("target_user_id", subjectUserId)
-						.order("created_at", { ascending: false })
-						.limit(20)
-				: moderationCase.action_ids.length > 0
-					? supabase
-							.from("moderation_actions")
-							.select(
-								"*, actor:profiles!actor_id(id, username, display_name, avatar_url)",
-							)
-							.in("id", moderationCase.action_ids)
-					: Promise.resolve({ data: [], error: null }),
-			subjectUserId
-				? supabase
-						.from("moderation_appeals")
-						.select("*")
-						.eq("appellant_id", subjectUserId)
-						.order("created_at", { ascending: false })
-						.limit(15)
+						.in("id", moderationCase.action_ids)
 				: Promise.resolve({ data: [], error: null }),
-			subjectUserId
-				? supabase
-						.from("posts")
-						.select(
-							"id, author_id, title, content, guild, upvotes_count, downvotes_count, comments_count, created_at",
-						)
-						.eq("author_id", subjectUserId)
-						.order("created_at", { ascending: false })
-						.limit(5)
-				: Promise.resolve({ data: [], error: null }),
-		]);
+		subjectUserId
+			? supabase
+					.from("moderation_appeals")
+					.select("*")
+					.eq("appellant_id", subjectUserId)
+					.order("created_at", { ascending: false })
+					.limit(15)
+			: Promise.resolve({ data: [], error: null }),
+		subjectUserId
+			? supabase
+					.from("posts")
+					.select(
+						"id, author_id, title, content, guild, upvotes_count, downvotes_count, comments_count, created_at",
+					)
+					.eq("author_id", subjectUserId)
+					.order("created_at", { ascending: false })
+					.limit(5)
+			: Promise.resolve({ data: [], error: null }),
+		moderationCase.target_type === "comment"
+			? supabase
+					.from("comments")
+					.select("post_id")
+					.eq("id", moderationCase.target_id)
+					.maybeSingle()
+			: Promise.resolve({ data: null, error: null }),
+	]);
 
 	if (notesRes.error) throw notesRes.error;
 
@@ -520,6 +591,15 @@ export async function fetchModerationCaseDetail(
 		),
 	}));
 
+	const reports = (reportsRes.data ?? []).map(
+		(row: Record<string, unknown>) => ({
+			...(row as unknown as ModerationReport),
+			reporter: unwrapSingle(
+				row.reporter as ReportReporter | ReportReporter[] | null,
+			),
+		}),
+	);
+
 	const actions = (actionsRes.data ?? []).map(
 		(row: Record<string, unknown>) => ({
 			...(row as unknown as ModerationActionRecord),
@@ -529,13 +609,22 @@ export async function fetchModerationCaseDetail(
 		}),
 	);
 
+	const targetPostId =
+		moderationCase.target_type === "post"
+			? moderationCase.target_id
+			: moderationCase.target_type === "comment"
+				? ((commentTargetRes.data as { post_id?: string | null } | null)
+						?.post_id ?? null)
+				: null;
+
 	return {
 		moderationCase,
 		notes,
-		reports: (reportsRes.data ?? []) as ModerationReport[],
+		reports,
 		actions,
 		appeals: (appealsRes.data ?? []) as ModerationAppeal[],
 		subjectRecentPosts: (postsRes.data ?? []) as ReportContextPost[],
+		targetPostId,
 	};
 }
 

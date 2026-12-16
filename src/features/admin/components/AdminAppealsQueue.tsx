@@ -79,8 +79,11 @@ const APPEAL_ACTION_OPTIONS: readonly AdminFilterOption<
 >[] = [
 	{ key: "all", label: "All" },
 	{ key: "warn", label: "Warn" },
-	{ key: "restrict_24h", label: "Restrict 24h" },
-	{ key: "restrict_7d", label: "Restrict 7d" },
+	{ key: "restrict_1h", label: "Restrict 1h" },
+	{ key: "restrict_6h", label: "Restrict 6h" },
+	{ key: "restrict_24h", label: "Restrict 1d" },
+	{ key: "restrict_3d", label: "Restrict 3d" },
+	{ key: "restrict_7d", label: "Restrict 1w" },
 	{ key: "remove_content", label: "Remove" },
 ];
 
@@ -96,8 +99,11 @@ const ACTION_BADGE_CONFIG: Partial<
 	>
 > = {
 	warn: { label: "WARNED", variant: "warning" },
-	restrict_24h: { label: "RESTRICTED 24H", variant: "destructive" },
-	restrict_7d: { label: "RESTRICTED 7D", variant: "destructive" },
+	restrict_1h: { label: "RESTRICTED 1H", variant: "destructive" },
+	restrict_6h: { label: "RESTRICTED 6H", variant: "destructive" },
+	restrict_24h: { label: "RESTRICTED 1D", variant: "destructive" },
+	restrict_3d: { label: "RESTRICTED 3D", variant: "destructive" },
+	restrict_7d: { label: "RESTRICTED 1W", variant: "destructive" },
 	remove_content: { label: "PURGED", variant: "primary" },
 	dismiss: { label: "DISMISSED", variant: "outline" },
 	lift_restriction: { label: "RESTRICTION LIFTED", variant: "green" },

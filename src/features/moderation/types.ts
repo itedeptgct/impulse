@@ -15,7 +15,10 @@ export type ReportStatus = "open" | "resolved" | "dismissed";
 export type ModerationActionType =
 	| "dismiss"
 	| "warn"
+	| "restrict_1h"
+	| "restrict_6h"
 	| "restrict_24h"
+	| "restrict_3d"
 	| "restrict_7d"
 	| "remove_content";
 
@@ -274,6 +277,7 @@ export interface ResolveReportInput {
 	moderatorNote?: string;
 	publicExplanation?: string;
 	applyToGroup?: boolean;
+	alsoRemoveContent?: boolean;
 }
 
 export interface OutcomeNotificationPayload {

@@ -36,6 +36,7 @@ import type {
 	ModerationAppealStatus,
 	ModerationAuditActionType,
 } from "@/features/moderation/types";
+import { isRestrictAction } from "@/features/moderation/utils/restrictions";
 import { formatRelativeTime } from "@/lib/date";
 import { useThemeColors } from "@/theme";
 
@@ -68,8 +69,11 @@ const ACTION_BADGE_CONFIG: Partial<
 	>
 > = {
 	warn: { label: "WARNED", variant: "warning" },
-	restrict_24h: { label: "RESTRICTED 24H", variant: "destructive" },
-	restrict_7d: { label: "RESTRICTED 7D", variant: "destructive" },
+	restrict_1h: { label: "RESTRICTED 1H", variant: "destructive" },
+	restrict_6h: { label: "RESTRICTED 6H", variant: "destructive" },
+	restrict_24h: { label: "RESTRICTED 1D", variant: "destructive" },
+	restrict_3d: { label: "RESTRICTED 3D", variant: "destructive" },
+	restrict_7d: { label: "RESTRICTED 1W", variant: "destructive" },
 	remove_content: { label: "PURGED", variant: "primary" },
 	dismiss: { label: "DISMISSED", variant: "outline" },
 	lift_restriction: { label: "RESTRICTION LIFTED", variant: "green" },
@@ -136,9 +140,7 @@ export function AdminAppealDetailModal({
 	const isRestricted = hasActiveRestriction(
 		appeal.appellant?.restricted_until,
 	);
-	const actionIsRestriction =
-		appeal.action?.action === "restrict_24h" ||
-		appeal.action?.action === "restrict_7d";
+	const actionIsRestriction = isRestrictAction(appeal.action?.action);
 
 	const handleDismiss = () => {
 		if (isSubmitting) return;

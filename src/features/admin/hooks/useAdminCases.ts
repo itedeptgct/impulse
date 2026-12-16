@@ -18,7 +18,7 @@ import {
 
 export function useModerationCases(
 	params: {
-		status?: ModerationCaseStatus | "all";
+		status?: ModerationCaseStatus | "active" | "all";
 		priority?: ModerationCasePriority | "all";
 		assignee?: "all" | "unassigned" | "mine";
 		currentUserId?: string;

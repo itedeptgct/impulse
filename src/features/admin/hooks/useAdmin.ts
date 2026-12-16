@@ -13,6 +13,7 @@ import type {
 	ModerationAuditActionType,
 	ModerationAuditTargetType,
 } from "@/features/moderation/types";
+import type { RestrictionDuration } from "@/features/moderation/utils/restrictions";
 import { deletePost } from "@/features/posts/api";
 
 import {
@@ -465,7 +466,7 @@ export function useRestrictUser() {
 	return useMutation({
 		mutationFn: (params: {
 			targetUserId: string;
-			duration: "24h" | "7d";
+			duration: RestrictionDuration;
 			reason: string;
 			guild?: GuildId | null;
 		}) => restrictUserAccount(params),

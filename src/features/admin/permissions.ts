@@ -176,7 +176,7 @@ export const STAFF_PERMISSION_MATRIX: readonly CapabilityMeta[] = [
 	},
 	{
 		key: "restrict_users",
-		label: "Restrict (24h/7d) or lift restrictions",
+		label: "Restrict (1h/6h/1d/3d/1w) or lift restrictions",
 		category: "USERS & SYSTEM",
 		destructive: true,
 		roles: {

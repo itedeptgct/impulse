@@ -21,6 +21,12 @@ import {
 	buildAppealOutcomeNotification,
 	buildRestrictionLiftedNotification,
 } from "@/features/moderation/utils/outcomes";
+import {
+	getLegacyFallbackRestrictAction,
+	getRestrictionMeta,
+	isRestrictAction,
+	type RestrictionDuration,
+} from "@/features/moderation/utils/restrictions";
 import { fetchFeedPosts, normalizePostTags } from "@/features/posts/api";
 import type { Post, PostAuthor } from "@/features/posts/types";
 import { buildPostSearchOrFilter } from "@/features/posts/utils/search-filter";
@@ -1547,7 +1553,7 @@ export async function updateUserRole(
 
 export async function restrictUserAccount(params: {
 	targetUserId: string;
-	duration: "24h" | "7d";
+	duration: RestrictionDuration;
 	reason: string;
 	guild?: GuildId | null;
 }): Promise<void> {
@@ -1600,12 +1606,10 @@ export async function restrictUserAccount(params: {
 	}
 
 	const now = new Date();
-	const durationMs = params.duration === "24h" ? DAY_MS : 7 * DAY_MS;
-	const restrictedUntil = new Date(now.getTime() + durationMs).toISOString();
-	const actionType =
-		params.duration === "24h"
-			? ("restrict_24h" as const)
-			: ("restrict_7d" as const);
+	const meta = getRestrictionMeta(params.duration);
+	const restrictedUntil = new Date(now.getTime() + meta.ms).toISOString();
+	const actionType = meta.action;
+	const fallbackAction = getLegacyFallbackRestrictAction(meta.value);
 
 	const { error: updateErr } = await supabase
 		.from("profiles")
@@ -1617,7 +1621,7 @@ export async function restrictUserAccount(params: {
 
 	if (updateErr) throw updateErr;
 
-	const { data: actionRow, error: auditErr } = await supabase
+	let { data: actionRow, error: auditErr } = await supabase
 		.from("moderation_actions")
 		.insert({
 			actor_id: caller.id,
@@ -1629,22 +1633,44 @@ export async function restrictUserAccount(params: {
 			moderator_note: trimmedReason,
 			public_explanation: trimmedReason,
 			report_ids: [],
+			metadata: { restriction_duration: params.duration },
 		})
 		.select("id")
 		.single();
 
+	if (
+		auditErr &&
+		fallbackAction !== actionType &&
+		(auditErr as { code?: string } | null)?.code === "23514"
+	) {
+		const retry = await supabase
+			.from("moderation_actions")
+			.insert({
+				actor_id: caller.id,
+				target_user_id: targetUserId,
+				target_type: "user",
+				target_id: targetUserId,
+				guild: params.guild ?? target.guild ?? null,
+				action: fallbackAction,
+				moderator_note: trimmedReason,
+				public_explanation: trimmedReason,
+				report_ids: [],
+				metadata: { restriction_duration: params.duration },
+			})
+			.select("id")
+			.single();
+		actionRow = retry.data;
+		auditErr = retry.error;
+	}
+
 	if (auditErr) throw auditErr;
 
 	const actionId = (actionRow as { id: string }).id;
-	const durationLabel = params.duration === "24h" ? "24 hours" : "7 days";
 	try {
 		await supabase.rpc("notify_moderation_outcome", {
 			p_recipient_id: targetUserId,
-			p_title:
-				params.duration === "24h"
-					? "Posting Restricted (24 Hours)"
-					: "Posting Restricted (7 Days)",
-			p_body: `Your account has been restricted from posting and commenting for ${durationLabel}: ${trimmedReason}`,
+			p_title: `Posting Restricted (${meta.label})`,
+			p_body: `Your account has been restricted from posting and commenting for ${meta.durationText}: ${trimmedReason}`,
 			p_post_id: null,
 			p_comment_id: null,
 			p_data: {
@@ -2246,8 +2272,7 @@ export async function reviewModerationAppeal(params: {
 	if (
 		params.decision === "approved" &&
 		linkedAction &&
-		(linkedAction.action === "restrict_24h" ||
-			linkedAction.action === "restrict_7d")
+		isRestrictAction(linkedAction.action)
 	) {
 		const targetUserId =
 			linkedAction.target_user_id || appealRow.appellant_id;
