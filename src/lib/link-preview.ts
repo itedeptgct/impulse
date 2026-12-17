@@ -461,7 +461,7 @@ export function resolveStaticLinkMetadata(
 			domainTag,
 			category: "impulse",
 			categoryTag: "IMPULSE",
-			title: formatSlugTitle(pathname) || "Impulse Transmission",
+			title: formatSlugTitle(pathname) || "Impulse Post",
 			description: displayPath,
 			logoUrl: faviconUrl,
 			faviconUrl,

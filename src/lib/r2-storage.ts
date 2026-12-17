@@ -6,6 +6,7 @@ export interface R2StorageOptions {
 	workerUrl?: string;
 	getAccessToken?: () => Promise<string | null | undefined>;
 	fetchImpl?: typeof fetch;
+	onProgress?: (progress: number) => void;
 }
 
 function resolveWorkerUrl(options?: R2StorageOptions): string {
@@ -67,19 +68,90 @@ export async function uploadToR2(
 	const workerUrl = resolveWorkerUrl(options);
 	const token = await resolveAccessToken(options);
 	const cleanKey = cleanFilePath(filePath);
+	const uploadUrl = `${workerUrl}/upload/${bucket}/${cleanKey}`;
+
+	if (
+		options?.onProgress &&
+		!options?.fetchImpl &&
+		typeof XMLHttpRequest !== "undefined"
+	) {
+		const onProgress = options.onProgress;
+		onProgress(0);
+		return new Promise<{ path: string; publicUrl?: string }>(
+			(resolve, reject) => {
+				const xhr = new XMLHttpRequest();
+				xhr.open("PUT", uploadUrl, true);
+				xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+				xhr.setRequestHeader("Content-Type", contentType);
+
+				if (xhr.upload) {
+					xhr.upload.onprogress = (event) => {
+						if (event.lengthComputable && event.total > 0) {
+							onProgress(
+								Math.min(
+									1,
+									Math.max(0, event.loaded / event.total),
+								),
+							);
+						}
+					};
+				}
+
+				xhr.onload = () => {
+					let parsed:
+						| { path?: string; publicUrl?: string; error?: string }
+						| undefined;
+					try {
+						if (xhr.responseText) {
+							parsed = JSON.parse(xhr.responseText) as {
+								path?: string;
+								publicUrl?: string;
+								error?: string;
+							};
+						}
+					} catch {
+						// Non-JSON response
+					}
+
+					if (xhr.status >= 200 && xhr.status < 300) {
+						onProgress(1);
+						resolve({
+							path: parsed?.path ?? cleanKey,
+							publicUrl: parsed?.publicUrl,
+						});
+					} else {
+						reject(
+							new Error(
+								parsed?.error ||
+									`R2 storage request failed with status ${xhr.status}`,
+							),
+						);
+					}
+				};
+
+				xhr.onerror = () => {
+					reject(new Error("Network error during upload to R2"));
+				};
+
+				xhr.onabort = () => {
+					reject(new Error("Upload to R2 was aborted"));
+				};
+
+				xhr.send(binaryData as unknown as XMLHttpRequestBodyInit);
+			},
+		);
+	}
+
 	const fetchFn = options?.fetchImpl ?? fetch;
 
-	const response = await fetchFn(
-		`${workerUrl}/upload/${bucket}/${cleanKey}`,
-		{
-			method: "PUT",
-			headers: {
-				Authorization: `Bearer ${token}`,
-				"Content-Type": contentType,
-			},
-			body: binaryData as unknown as BodyInit,
+	const response = await fetchFn(uploadUrl, {
+		method: "PUT",
+		headers: {
+			Authorization: `Bearer ${token}`,
+			"Content-Type": contentType,
 		},
-	);
+		body: binaryData as unknown as BodyInit,
+	});
 
 	if (!response.ok) {
 		await handleResponseError(response);

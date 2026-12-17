@@ -29,6 +29,7 @@ import {
 	KeyboardAwareScrollView,
 	ModalSurface,
 	NeoButton,
+	UploadProgressBar,
 	VideoThumbnail,
 } from "@/components/ui";
 import { isVideoAsset, isVideoUrl } from "@/lib/media-types";
@@ -41,6 +42,7 @@ import { ensureReadableColor, useThemeColors } from "@/theme";
 import {
 	createPost,
 	isAllowedPostMediaAsset,
+	isRemoteMediaUrl,
 	normalizePollOptionsInput,
 	normalizePostMedia,
 	normalizePostTags,
@@ -184,6 +186,7 @@ export function PostComposerModal({
 	const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
 	const [pollAllowCustomChoices, setPollAllowCustomChoices] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
+	const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [draftRestored, setDraftRestored] = useState(false);
 	const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
@@ -215,6 +218,7 @@ export function PostComposerModal({
 		setTagInput("");
 		setIsAddingTag(false);
 		setDraftRestored(false);
+		setUploadProgress(null);
 	};
 
 	useEffect(() => {
@@ -551,7 +555,9 @@ export function PostComposerModal({
 			return;
 		}
 
+		const hasLocalMedia = mediaUrls.some((u) => !isRemoteMediaUrl(u));
 		setIsSubmitting(true);
+		setUploadProgress(hasLocalMedia ? 0 : null);
 		setError(null);
 
 		const input: CreatePostInput = {
@@ -578,8 +584,18 @@ export function PostComposerModal({
 		};
 
 		try {
+			const uploadOpts = hasLocalMedia
+				? {
+						onUploadProgress: (progress: number) =>
+							setUploadProgress(progress),
+					}
+				: undefined;
 			if (currentEditPost) {
-				const updated = await updatePost(currentEditPost.id, input);
+				const updated = await updatePost(
+					currentEditPost.id,
+					input,
+					uploadOpts,
+				);
 				onPostUpdated?.(updated);
 				onCreated?.(updated);
 				handleClose();
@@ -587,15 +603,19 @@ export function PostComposerModal({
 			} else {
 				const fallbackHandle =
 					profile?.username || user.email?.split("@")[0] || "0xKAI";
-				const newPost = await createPost(input, {
-					id: user.id,
-					username: fallbackHandle,
-					display_name: profile?.display_name || fallbackHandle,
-					avatar_url: profile?.avatar_url || null,
-					email: profile?.email || user.email,
-					role: profile?.role || "user",
-					guild: profile?.guild || null,
-				});
+				const newPost = await createPost(
+					input,
+					{
+						id: user.id,
+						username: fallbackHandle,
+						display_name: profile?.display_name || fallbackHandle,
+						avatar_url: profile?.avatar_url || null,
+						email: profile?.email || user.email,
+						role: profile?.role || "user",
+						guild: profile?.guild || null,
+					},
+					uploadOpts,
+				);
 				if (autosaveTimerRef.current) {
 					clearTimeout(autosaveTimerRef.current);
 					autosaveTimerRef.current = null;
@@ -614,6 +634,7 @@ export function PostComposerModal({
 			);
 		} finally {
 			setIsSubmitting(false);
+			setUploadProgress(null);
 		}
 	};
 
@@ -747,6 +768,13 @@ export function PostComposerModal({
 						)}
 					</Pressable>
 				</View>
+
+				{isSubmitting && uploadProgress !== null ? (
+					<UploadProgressBar
+						progress={uploadProgress}
+						label="UPLOADING MEDIA"
+					/>
+				) : null}
 
 				<KeyboardAwareScrollView
 					style={{ flex: 1 }}

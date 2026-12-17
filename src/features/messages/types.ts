@@ -71,6 +71,7 @@ export interface OptimisticMessage extends Message {
 	status: OptimisticMessageStatus;
 	tempId?: string;
 	errorMessage?: string;
+	uploadProgress?: number | null;
 }
 
 export interface DirectConversationSummary {

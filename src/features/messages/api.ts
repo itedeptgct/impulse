@@ -654,6 +654,7 @@ export async function uploadChatMedia(
 	binaryData: ArrayBuffer | Uint8Array,
 	extension = "jpg",
 	contentType = "image/jpeg",
+	onProgress?: (progress: number) => void,
 ): Promise<string> {
 	const filePath = `${userId}/chat/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${extension}`;
 	const { publicUrl } = await uploadToR2(
@@ -661,6 +662,7 @@ export async function uploadChatMedia(
 		filePath,
 		binaryData,
 		contentType,
+		onProgress ? { onProgress } : undefined,
 	);
 	if (!publicUrl) {
 		throw new Error("Chat media upload did not return a public URL");
@@ -672,6 +674,7 @@ export async function uploadChatMediaFromUri(
 	userId: string,
 	uri: string,
 	mimeTypeHint?: string | null,
+	onProgress?: (progress: number) => void,
 ): Promise<string> {
 	const isOpaqueUri =
 		uri.startsWith("data:") ||
@@ -711,7 +714,13 @@ export async function uploadChatMediaFromUri(
 									? "webm"
 									: uriExtension || "jpg";
 
-	return uploadChatMedia(userId, binaryData, extension, contentType);
+	return uploadChatMedia(
+		userId,
+		binaryData,
+		extension,
+		contentType,
+		onProgress,
+	);
 }
 
 export async function togglePinConversation(
@@ -988,6 +997,7 @@ export async function sendBatchImageMessage(
 	assets: BatchImageAssetInput[],
 	caption?: string,
 	replyToId?: string | null,
+	onProgress?: (progress: number) => void,
 ): Promise<Message> {
 	const validation = validateBatchFileSizes(assets);
 	if (!validation.valid) {
@@ -996,9 +1006,30 @@ export async function sendBatchImageMessage(
 		);
 	}
 
+	const progresses =
+		onProgress && assets.length > 0
+			? new Array<number>(assets.length).fill(0)
+			: null;
+	if (onProgress) {
+		onProgress(0);
+	}
+
 	const uploadedUrls = await Promise.all(
-		assets.map((asset) =>
-			uploadChatMediaFromUri(senderId, asset.uri, asset.mimeType),
+		assets.map((asset, index) =>
+			uploadChatMediaFromUri(
+				senderId,
+				asset.uri,
+				asset.mimeType,
+				progresses && onProgress
+					? (p) => {
+							progresses[index] = p;
+							const total =
+								progresses.reduce((sum, v) => sum + v, 0) /
+								assets.length;
+							onProgress(Math.min(1, Math.max(0, total)));
+						}
+					: undefined,
+			),
 		),
 	);
 

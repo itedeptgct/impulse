@@ -144,7 +144,7 @@ export function formatConversationSnippet(
 		return `${prefix}${message.content.trim()}`;
 	}
 	if (message.shared_post_id) {
-		return `${prefix}Shared a transmission`;
+		return `${prefix}Shared a post`;
 	}
 	const attachmentCount =
 		message.attachments && message.attachments.length > 0

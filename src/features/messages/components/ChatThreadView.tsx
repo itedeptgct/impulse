@@ -162,6 +162,7 @@ export function ChatThreadView({
 	const [unreadWhileScrolled, setUnreadWhileScrolled] = useState(0);
 
 	const isScrolledUpRef = useRef(false);
+	const pendingScrollToBottomRef = useRef(false);
 	const lastTypingBroadcastRef = useRef(0);
 
 	const messageById = useMemo(() => {
@@ -674,6 +675,16 @@ export function ChatThreadView({
 		setUnreadWhileScrolled(0);
 	}, []);
 
+	const scrollToBottomAfterSend = useCallback(() => {
+		pendingScrollToBottomRef.current = true;
+		isScrolledUpRef.current = false;
+		setIsScrolledUp(false);
+		setUnreadWhileScrolled(0);
+		requestAnimationFrame(() => {
+			flatListRef.current?.scrollToEnd({ animated: true });
+		});
+	}, []);
+
 	const handleSend = async (payload: {
 		content?: string;
 		localImageUri?: string;
@@ -717,9 +728,24 @@ export function ChatThreadView({
 				created_at: new Date().toISOString(),
 				sender: profile ?? undefined,
 				status: "sending",
+				uploadProgress: 0,
 			};
 
 			addOptimisticMessage(conversationId, optimistic);
+			scrollToBottomAfterSend();
+
+			let lastReportedPct = -1;
+			const handleProgress = (progress: number) => {
+				const pct = Math.round(
+					Math.min(1, Math.max(0, progress)) * 100,
+				);
+				if (pct === lastReportedPct) return;
+				lastReportedPct = pct;
+				updateMessageInThread(conversationId, tempId, (m) => ({
+					...m,
+					uploadProgress: progress,
+				}));
+			};
 
 			try {
 				const confirmed = await sendBatchImageMessage(
@@ -728,6 +754,7 @@ export function ChatThreadView({
 					payload.localImages,
 					payload.content,
 					payload.replyToId,
+					handleProgress,
 				);
 				const confirmedWithReply =
 					payload.replyToId && !confirmed.reply_to_id
@@ -786,6 +813,7 @@ export function ChatThreadView({
 		};
 
 		addOptimisticMessage(conversationId, optimistic);
+		scrollToBottomAfterSend();
 
 		let uploadedUrls: string[] = [];
 		if (payload.localImageUri) {
@@ -820,19 +848,39 @@ export function ChatThreadView({
 	const handleRetry = async (failedMsg: OptimisticMessage) => {
 		if (!conversationId || !userId) return;
 		const tempId = failedMsg.tempId ?? failedMsg.id;
-		resolveOptimisticMessage(conversationId, tempId, "sending");
 
 		const rawUrls =
 			failedMsg.media_urls && failedMsg.media_urls.length > 0
 				? failedMsg.media_urls
 				: [];
-		const hasLocalMedia = rawUrls.some(
-			(u) => !u.startsWith("http://") && !u.startsWith("https://"),
-		);
+		const localIndices = rawUrls.reduce<number[]>((acc, u, idx) => {
+			if (!u.startsWith("http://") && !u.startsWith("https://")) {
+				acc.push(idx);
+			}
+			return acc;
+		}, []);
+		const hasLocalMedia = localIndices.length > 0;
+
+		resolveOptimisticMessage(conversationId, tempId, "sending");
+		if (hasLocalMedia) {
+			updateMessageInThread(conversationId, tempId, (m) => ({
+				...m,
+				uploadProgress: 0,
+			}));
+		}
 
 		let uploadedUrls = rawUrls;
 		if (hasLocalMedia) {
 			try {
+				const progresses = new Array<number>(localIndices.length).fill(
+					0,
+				);
+				let lastReportedPct = -1;
+				const localPosMap = new Map<number, number>();
+				localIndices.forEach((rawIdx, pos) =>
+					localPosMap.set(rawIdx, pos),
+				);
+
 				uploadedUrls = await Promise.all(
 					rawUrls.map((u, idx) => {
 						if (
@@ -845,7 +893,26 @@ export function ChatThreadView({
 							failedMsg.attachments?.[idx]?.type === "video"
 								? "video/mp4"
 								: undefined;
-						return uploadChatMediaFromUri(userId, u, hint);
+						const pos = localPosMap.get(idx)!;
+						return uploadChatMediaFromUri(userId, u, hint, (p) => {
+							progresses[pos] = p;
+							const total =
+								progresses.reduce((sum, v) => sum + v, 0) /
+								localIndices.length;
+							const pct = Math.round(
+								Math.min(1, Math.max(0, total)) * 100,
+							);
+							if (pct === lastReportedPct) return;
+							lastReportedPct = pct;
+							updateMessageInThread(
+								conversationId,
+								tempId,
+								(m) => ({
+									...m,
+									uploadProgress: total,
+								}),
+							);
+						});
 					}),
 				);
 			} catch {
@@ -1448,6 +1515,14 @@ export function ChatThreadView({
 						}}
 						onStartReached={handleLoadMore}
 						onStartReachedThreshold={0.3}
+						onContentSizeChange={() => {
+							if (pendingScrollToBottomRef.current) {
+								pendingScrollToBottomRef.current = false;
+								flatListRef.current?.scrollToEnd({
+									animated: true,
+								});
+							}
+						}}
 						scrollEventThrottle={100}
 						onScroll={(e) => {
 							const {

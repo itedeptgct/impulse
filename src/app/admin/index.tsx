@@ -579,7 +579,7 @@ export default function AdminScreen() {
 									<Text className="mt-0.5 font-mono text-xs text-muted-foreground">
 										{isHouseMod
 											? "Audit reports and manage flagged content within your house."
-											: "Inspect incident reports, remove abusive transmissions, and enforce campus conduct standards."}
+											: "Inspect incident reports, remove abusive posts, and enforce campus conduct standards."}
 									</Text>
 								</View>
 								<AdminReportsQueue />
