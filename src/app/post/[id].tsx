@@ -89,7 +89,7 @@ import { formatHashtag } from "@/features/posts/utils/search-filter";
 import { getExcludedUserIds, useSocialStore } from "@/features/social";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
-import { ThemedStatusBar, useThemeColors } from "@/theme";
+import { ensureReadableColor, ThemedStatusBar, useThemeColors } from "@/theme";
 
 const GUILD_META: Record<
 	string,
@@ -1084,18 +1084,30 @@ export default function PostDetailScreen() {
 							</Pressable>
 
 							<View className="shrink-0 flex-row items-center gap-1.5">
-								{post.visibility === "house" && (
-									<View className="flex-row items-center gap-1 border border-border bg-primary px-1.5 py-0.5">
-										<Lock
-											size={9}
-											color="#00FF66"
-											strokeWidth={2.5}
-										/>
-										<Text className="font-bold text-3xs tracking-widest text-neo-green uppercase">
-											HOUSE
-										</Text>
-									</View>
-								)}
+								{post.visibility === "house" &&
+									(() => {
+										const houseBadgeColor =
+											ensureReadableColor(
+												colors.green,
+												colors.primary,
+											);
+										return (
+											<View className="flex-row items-center gap-1 border border-border bg-primary px-1.5 py-0.5">
+												<Lock
+													size={9}
+													color={houseBadgeColor}
+													strokeWidth={2.5}
+												/>
+												<Text
+													style={{
+														color: houseBadgeColor,
+													}}
+													className="font-bold text-3xs tracking-widest uppercase">
+													HOUSE
+												</Text>
+											</View>
+										);
+									})()}
 								{post.author?.guild && (
 									<GuildBadge
 										guildId={post.author.guild}

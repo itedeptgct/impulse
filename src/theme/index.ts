@@ -8,6 +8,13 @@ export {
 	useThemeColors,
 } from "./colors";
 export {
+	ensureReadableColor,
+	getContrastInk,
+	getContrastRatio,
+	getRelativeLuminance,
+	isLightColor,
+} from "./contrast";
+export {
 	DARK_THEME_VARIANTS,
 	type DarkThemeVariant,
 	type DarkThemeVariantMeta,

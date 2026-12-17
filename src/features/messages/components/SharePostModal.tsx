@@ -262,7 +262,12 @@ export function SharePostModal({
 											? "bg-neo-yellow"
 											: "bg-secondary"
 									}`}>
-									<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+									<Text
+										className={`font-bold text-3xs tracking-wider uppercase ${
+											isDispatch
+												? "text-neo-ink"
+												: "text-foreground"
+										}`}>
 										{isDispatch ? "DISPATCH" : "POST"}
 									</Text>
 								</View>
@@ -299,7 +304,10 @@ export function SharePostModal({
 							className={`border border-border px-2 py-0.5 ${
 								copied ? "bg-neo-green" : "bg-secondary"
 							}`}>
-							<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+							<Text
+								className={`font-bold text-3xs tracking-wider uppercase ${
+									copied ? "text-neo-ink" : "text-foreground"
+								}`}>
 								{copied ? "COPIED" : "COPY"}
 							</Text>
 						</View>
@@ -313,7 +321,7 @@ export function SharePostModal({
 							</Text>
 							{sentCount > 0 ? (
 								<View className="border border-border bg-neo-green px-1.5 py-0.5">
-									<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+									<Text className="font-bold text-3xs tracking-wider text-neo-ink uppercase">
 										{sentCount} SENT
 									</Text>
 								</View>

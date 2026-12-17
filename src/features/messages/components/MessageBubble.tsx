@@ -34,7 +34,7 @@ import {
 import { parseMentionSegments } from "@/features/posts/utils/mentions";
 import { handleSpecialMentionPress } from "@/features/posts/utils/special-mention-navigation";
 import { useResponsiveLayout } from "@/lib/responsive";
-import { useThemeColors } from "@/theme";
+import { ensureReadableColor, isLightColor, useThemeColors } from "@/theme";
 
 import type {
 	ConversationParticipant,
@@ -475,6 +475,11 @@ export const MessageBubble = memo(function MessageBubble({
 				? "Failed"
 				: "Sent";
 
+	const ownReplyAccent = ensureReadableColor(colors.green, colors.primary);
+	const ownReplySurfaceClass = isLightColor(colors.primary)
+		? "bg-black/10"
+		: "bg-white/10";
+
 	const handleLongPress = () => {
 		if (canInteract) {
 			onLongPress?.(message);
@@ -595,10 +600,18 @@ export const MessageBubble = memo(function MessageBubble({
 																	replyPreview.id,
 																)
 															}
+															style={
+																isOwnMessage
+																	? {
+																			borderLeftColor:
+																				ownReplyAccent,
+																		}
+																	: undefined
+															}
 															className={cn(
 																"mb-2 border-l-2 px-2.5 py-1.5",
 																isOwnMessage
-																	? "border-l-neo-green bg-white/10"
+																	? ownReplySurfaceClass
 																	: "border-l-border bg-card",
 															)}>
 															<View className="flex-row items-center gap-1">
@@ -606,7 +619,7 @@ export const MessageBubble = memo(function MessageBubble({
 																	size={10}
 																	color={
 																		isOwnMessage
-																			? "#00ff66"
+																			? ownReplyAccent
 																			: colors.foreground
 																	}
 																	strokeWidth={
@@ -617,10 +630,17 @@ export const MessageBubble = memo(function MessageBubble({
 																	numberOfLines={
 																		1
 																	}
+																	style={
+																		isOwnMessage
+																			? {
+																					color: ownReplyAccent,
+																				}
+																			: undefined
+																	}
 																	className={cn(
 																		"font-bold text-3xs tracking-wider uppercase",
 																		isOwnMessage
-																			? "text-neo-green"
+																			? undefined
 																			: "text-foreground",
 																	)}>
 																	{
@@ -1048,7 +1068,13 @@ export const MessageBubble = memo(function MessageBubble({
 												: "bg-surface",
 										)}>
 										<Text className="text-xs">{emoji}</Text>
-										<Text className="font-bold text-3xs text-foreground tabular-nums">
+										<Text
+											className={cn(
+												"font-bold text-3xs tabular-nums",
+												reacted
+													? "text-neo-ink"
+													: "text-foreground",
+											)}>
 											{users.length}
 										</Text>
 									</Pressable>

@@ -38,7 +38,7 @@ import { ActiveDot } from "@/features/presence";
 import { FollowButton, useSocialStore } from "@/features/social";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
-import { useThemeColors } from "@/theme";
+import { ensureReadableColor, useThemeColors } from "@/theme";
 
 import { deletePost, normalizePostMedia, normalizePostTags } from "../api";
 import { useBookmarksStore } from "../bookmarks";
@@ -313,23 +313,36 @@ function PostCardComponent({
 						</Pressable>
 
 						<View className="shrink-0 flex-row items-center gap-1.5">
-							{post.visibility === "house" && (
-								<View
-									className={`flex-row items-center gap-1 px-1.5 py-0.5 ${
+							{post.visibility === "house" &&
+								(() => {
+									const houseBadgeColor = ensureReadableColor(
+										colors.green,
 										fullBleed
-											? "border border-border bg-primary"
-											: "border border-border bg-neo-border"
-									}`}>
-									<Lock
-										size={9}
-										color="#00FF66"
-										strokeWidth={2.5}
-									/>
-									<Text className="font-bold text-3xs tracking-widest text-neo-green uppercase">
-										HOUSE
-									</Text>
-								</View>
-							)}
+											? colors.primary
+											: colors.border,
+									);
+									return (
+										<View
+											className={`flex-row items-center gap-1 px-1.5 py-0.5 ${
+												fullBleed
+													? "border border-border bg-primary"
+													: "border border-border bg-neo-border"
+											}`}>
+											<Lock
+												size={9}
+												color={houseBadgeColor}
+												strokeWidth={2.5}
+											/>
+											<Text
+												style={{
+													color: houseBadgeColor,
+												}}
+												className="font-bold text-3xs tracking-widest uppercase">
+												HOUSE
+											</Text>
+										</View>
+									);
+								})()}
 
 							<FollowButton
 								targetUserId={post.author_id}

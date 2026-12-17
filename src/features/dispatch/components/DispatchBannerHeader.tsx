@@ -6,7 +6,7 @@ import { Platform, Pressable, Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 import type { GuildId } from "@/features/guilds/types";
-import { type ThemeColors, useThemeColors } from "@/theme";
+import { ensureReadableColor, type ThemeColors, useThemeColors } from "@/theme";
 
 export interface DispatchBannerHeaderProps {
 	guild?: GuildId | (string & {}) | null;
@@ -92,7 +92,15 @@ function DispatchBannerHeaderComponent({
 	const reducedMotion = useReducedMotion();
 	const themeColors = useThemeColors();
 	const meta = resolveBannerMeta(guild);
-	const radioColor = themeColors[meta.iconColorKey];
+	const usePrimaryBg = meta.bg === "bg-primary";
+	const radioColor = usePrimaryBg
+		? ensureReadableColor(
+				themeColors[meta.iconColorKey],
+				themeColors.primary,
+			)
+		: themeColors[meta.iconColorKey];
+	const marqueeTextStyle = usePrimaryBg ? { color: radioColor } : undefined;
+	const marqueeTextClass = usePrimaryBg ? undefined : meta.textClass;
 
 	return (
 		<View
@@ -110,39 +118,44 @@ function DispatchBannerHeaderComponent({
 					<Radio size={13} color={radioColor} strokeWidth={2.5} />
 					<Text
 						numberOfLines={1}
+						style={marqueeTextStyle}
 						className={cn(
 							"font-mono text-2xs tracking-widest uppercase",
-							meta.textClass,
+							marqueeTextClass,
 						)}>
 						{meta.label}
 					</Text>
 					<Text
+						style={marqueeTextStyle}
 						className={cn(
 							"font-mono text-2xs opacity-60",
-							meta.textClass,
+							marqueeTextClass,
 						)}>
 						{"//"}
 					</Text>
 					<Text
 						numberOfLines={1}
+						style={marqueeTextStyle}
 						className={cn(
 							"font-bold text-3xs tracking-widest uppercase",
-							meta.textClass,
+							marqueeTextClass,
 						)}>
 						{hasEvent ? "EVENT WIRE" : "OFFICIAL WIRE"}
 					</Text>
 					<Text
+						style={marqueeTextStyle}
 						className={cn(
 							"font-mono text-2xs opacity-60",
-							meta.textClass,
+							marqueeTextClass,
 						)}>
 						{"//"}
 					</Text>
 					<Text
 						numberOfLines={1}
+						style={marqueeTextStyle}
 						className={cn(
 							"font-mono text-3xs tracking-widest uppercase opacity-80",
-							meta.textClass,
+							marqueeTextClass,
 						)}>
 						{meta.channel}
 					</Text>
