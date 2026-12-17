@@ -128,15 +128,23 @@ export default function PostDetailScreen() {
 	const params = useLocalSearchParams<{
 		id: string | string[];
 		commentId?: string | string[];
+		section?: string | string[];
 	}>();
 	const id = Array.isArray(params.id) ? params.id[0] : params.id;
 	const targetCommentId = Array.isArray(params.commentId)
 		? params.commentId[0]
 		: params.commentId;
+	const targetSection = Array.isArray(params.section)
+		? params.section[0]
+		: params.section;
+	const shouldScrollToComments =
+		targetSection === "comments" && !targetCommentId;
 	const scrollViewRef = useRef<ScrollView>(null);
+	const commentsSectionRef = useRef<View>(null);
 	const targetCommentRef = useRef<View>(null);
 	const composerEditorRef = useRef<MarkdownEditorHandle | null>(null);
 	const hasScrolledToTargetRef = useRef<string | null>(null);
+	const hasScrolledToCommentsRef = useRef<string | null>(null);
 
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
@@ -267,6 +275,50 @@ export default function PostDetailScreen() {
 			[commentId]: !prev[commentId],
 		}));
 	}, []);
+
+	const scrollToCommentsSection = useCallback((animated = true) => {
+		requestAnimationFrame(() => {
+			try {
+				const commentsNode = commentsSectionRef.current;
+				const scrollNode = scrollViewRef.current;
+				if (commentsNode && scrollNode) {
+					commentsNode.measureLayout(
+						scrollNode as unknown as number,
+						(_x, y) => {
+							scrollViewRef.current?.scrollTo({
+								y: Math.max(0, y - 12),
+								animated,
+							});
+						},
+						() => {},
+					);
+				}
+			} catch {
+				// Ignore layout measurement errors on unsupported platforms
+			}
+		});
+	}, []);
+
+	useEffect(() => {
+		if (!shouldScrollToComments || !id || isLoading || post?.id !== id) {
+			return;
+		}
+		if (hasScrolledToCommentsRef.current === id) {
+			return;
+		}
+		hasScrolledToCommentsRef.current = id;
+		scrollToCommentsSection(true);
+		const timer = setTimeout(() => {
+			scrollToCommentsSection(true);
+		}, 120);
+		return () => clearTimeout(timer);
+	}, [
+		shouldScrollToComments,
+		id,
+		isLoading,
+		post?.id,
+		scrollToCommentsSection,
+	]);
 
 	const handleTargetCommentLayout = useCallback((commentId: string) => {
 		if (hasScrolledToTargetRef.current === commentId) {
@@ -1267,7 +1319,14 @@ export default function PostDetailScreen() {
 							</View>
 
 							<View className="flex-row items-stretch">
-								<View className="h-11 flex-row items-center gap-1.5 border-l-2 border-border px-3.5">
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Jump to comments"
+									onPress={() => {
+										triggerHaptic();
+										scrollToCommentsSection(true);
+									}}
+									className="h-11 cursor-pointer flex-row items-center gap-1.5 border-l-2 border-border px-3.5 hover:bg-secondary active:bg-secondary">
 									<MessageSquare
 										size={15}
 										color={colors.foreground}
@@ -1276,7 +1335,7 @@ export default function PostDetailScreen() {
 									<Text className="font-bold text-xs text-foreground tabular-nums">
 										{post.comments_count}
 									</Text>
-								</View>
+								</Pressable>
 
 								<Pressable
 									accessibilityRole="button"
@@ -1338,7 +1397,20 @@ export default function PostDetailScreen() {
 						</View>
 
 						{/* Responses Stream Header */}
-						<View className="flex-row items-center justify-between border-y-2 border-border bg-card px-4 py-3.5">
+						<View
+							ref={commentsSectionRef}
+							collapsable={false}
+							onLayout={() => {
+								if (
+									shouldScrollToComments &&
+									id &&
+									hasScrolledToCommentsRef.current !== id
+								) {
+									hasScrolledToCommentsRef.current = id;
+									scrollToCommentsSection(true);
+								}
+							}}
+							className="flex-row items-center justify-between border-y-2 border-border bg-card px-4 py-3.5">
 							<Text className="font-ndot-caps text-xs tracking-wider text-foreground uppercase">
 								RESPONSES ({comments.length})
 							</Text>

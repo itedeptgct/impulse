@@ -118,8 +118,12 @@ function AlertTypeBadge({ type }: { type: NotificationType }) {
 		case "moderation":
 			return (
 				<View className="flex-row items-center gap-1 border border-border bg-destructive px-1.5 py-0.5">
-					<ShieldAlert size={10} color="#FFFFFF" strokeWidth={2.5} />
-					<Text className="font-bold text-3xs text-white uppercase">
+					<ShieldAlert
+						size={10}
+						color={colors.destructiveForeground}
+						strokeWidth={2.5}
+					/>
+					<Text className="font-bold text-3xs text-destructive-solid-foreground uppercase">
 						MODERATION
 					</Text>
 				</View>
@@ -228,7 +232,10 @@ export default function AlertsScreen() {
 	const deleteAlert = useDeleteNotification(userId);
 
 	const alerts = useMemo(
-		() => data?.pages.flatMap((page) => page) ?? [],
+		() =>
+			data?.pages
+				.flatMap((page) => page)
+				.filter((item) => item.type !== "message") ?? [],
 		[data],
 	);
 
@@ -987,7 +994,7 @@ export default function AlertsScreen() {
 												? "Nothing matches your search query."
 												: activeFilter !== "all"
 													? "Nothing matches this filter right now."
-													: "Dispatches, replies, mentions, messages, and moderation notices will appear here."}
+													: "Dispatches, replies, mentions, and moderation notices will appear here."}
 										</Text>
 										{trimmedSearchQuery.length > 0 ? (
 											<NeoButton

@@ -12,7 +12,7 @@ import {
 	Trash2,
 } from "lucide-react-native";
 import { Avatar, cn, Menu, Message, Tooltip } from "panelui-native";
-import { Fragment, memo, useCallback, useMemo, useState } from "react";
+import { Fragment, memo, useCallback, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -48,6 +48,7 @@ import {
 	isMessageSeenByOthers,
 	shouldShowSenderHeader,
 } from "../utils";
+import type { MessageActionAnchor } from "./MessageActionsOverlay";
 import { SharedPostEmbedCard } from "./SharedPostEmbedCard";
 
 const SWIPE_REPLY_THRESHOLD = 48;
@@ -74,7 +75,10 @@ interface MessageBubbleProps {
 	nextSenderId?: string | null;
 	replyToMessage?: OptimisticMessage | null;
 	onRetry?: (message: OptimisticMessage) => void;
-	onLongPress?: (message: OptimisticMessage) => void;
+	onLongPress?: (
+		message: OptimisticMessage,
+		anchor?: MessageActionAnchor,
+	) => void;
 	onSwipeReply?: (message: OptimisticMessage) => void;
 	onJumpToReply?: (messageId: string) => void;
 	onToggleReaction?: (message: OptimisticMessage, emoji: string) => void;
@@ -255,6 +259,7 @@ export const MessageBubble = memo(function MessageBubble({
 	onMediaPress,
 }: MessageBubbleProps) {
 	const colors = useThemeColors();
+	const bubbleAnchorRef = useRef<View>(null);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [isHovered, setIsHovered] = useState(false);
 	const showWebActions = isHovered || menuOpen;
@@ -481,9 +486,24 @@ export const MessageBubble = memo(function MessageBubble({
 		: "bg-white/10";
 
 	const handleLongPress = () => {
-		if (canInteract) {
-			onLongPress?.(message);
+		if (!canInteract) return;
+		if (Platform.OS !== "web") {
+			void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
+				() => {},
+			);
 		}
+		if (bubbleAnchorRef.current?.measureInWindow) {
+			bubbleAnchorRef.current.measureInWindow((x, y, width, height) => {
+				onLongPress?.(
+					message,
+					width > 0 && height > 0
+						? { x, y, width, height }
+						: undefined,
+				);
+			});
+			return;
+		}
+		onLongPress?.(message);
 	};
 
 	return (
@@ -559,170 +579,205 @@ export const MessageBubble = memo(function MessageBubble({
 									duration={2000}
 									label={`Sent at ${tooltipLabel}`}>
 									<Tooltip.Trigger className="min-w-0 shrink">
-										{isUnsent ? (
-											<Pressable className="min-w-0 shrink">
-												<Message.Bubble className="rounded-none border border-dashed border-border/50 bg-card px-3.5 py-2">
-													<Message.BubbleContent className="font-mono-italic text-xs text-muted-foreground">
-														{senderName} unsent a
-														message
-													</Message.BubbleContent>
-												</Message.Bubble>
-											</Pressable>
-										) : mediaOnly ? (
-											<Pressable className="min-w-0 shrink">
-												<MediaCollage
-													messageId={message.id}
-													urls={mediaUrls}
-													onMediaPress={onMediaPress}
+										<View
+											ref={bubbleAnchorRef}
+											collapsable={false}
+											className="min-w-0 shrink">
+											{isUnsent ? (
+												<Pressable className="min-w-0 shrink">
+													<Message.Bubble className="rounded-none border border-dashed border-border/50 bg-card px-3.5 py-2">
+														<Message.BubbleContent className="font-mono-italic text-xs text-muted-foreground">
+															{senderName} unsent
+															a message
+														</Message.BubbleContent>
+													</Message.Bubble>
+												</Pressable>
+											) : mediaOnly ? (
+												<Pressable className="min-w-0 shrink">
+													<MediaCollage
+														messageId={message.id}
+														urls={mediaUrls}
+														onMediaPress={
+															onMediaPress
+														}
+														onLongPress={
+															handleLongPress
+														}
+													/>
+												</Pressable>
+											) : (
+												<Pressable
 													onLongPress={
 														handleLongPress
 													}
-												/>
-											</Pressable>
-										) : (
-											<Pressable
-												onLongPress={handleLongPress}
-												delayLongPress={300}
-												className="min-w-0 shrink">
-												<Message.Bubble
-													className={cn(
-														"rounded-none border-2 border-border px-3.5 py-2.5 shadow-neo-xs",
-														isOwnMessage
-															? "bg-primary"
-															: "bg-surface",
-													)}>
-													{replyPreview ? (
-														<Pressable
-															accessibilityRole="button"
-															accessibilityLabel={`Jump to replied message from ${replyPreview.senderName}`}
-															onPress={() =>
-																onJumpToReply?.(
-																	replyPreview.id,
-																)
-															}
-															style={
-																isOwnMessage
-																	? {
-																			borderLeftColor:
-																				ownReplyAccent,
+													delayLongPress={300}
+													className="min-w-0 shrink">
+													<Message.Bubble
+														className={cn(
+															"rounded-none border-2 border-border px-3.5 py-2.5 shadow-neo-xs",
+															isOwnMessage
+																? "bg-primary"
+																: "bg-surface",
+														)}>
+														{replyPreview ? (
+															<Pressable
+																accessibilityRole="button"
+																accessibilityLabel={`Jump to replied message from ${replyPreview.senderName}`}
+																onPress={() =>
+																	onJumpToReply?.(
+																		replyPreview.id,
+																	)
+																}
+																style={
+																	isOwnMessage
+																		? {
+																				borderLeftColor:
+																					ownReplyAccent,
+																			}
+																		: undefined
+																}
+																className={cn(
+																	"mb-2 border-l-2 px-2.5 py-1.5",
+																	isOwnMessage
+																		? ownReplySurfaceClass
+																		: "border-l-border bg-card",
+																)}>
+																<View className="flex-row items-center gap-1">
+																	<Reply
+																		size={
+																			10
 																		}
-																	: undefined
-															}
-															className={cn(
-																"mb-2 border-l-2 px-2.5 py-1.5",
-																isOwnMessage
-																	? ownReplySurfaceClass
-																	: "border-l-border bg-card",
-															)}>
-															<View className="flex-row items-center gap-1">
-																<Reply
-																	size={10}
-																	color={
-																		isOwnMessage
-																			? ownReplyAccent
-																			: colors.foreground
-																	}
-																	strokeWidth={
-																		2.5
-																	}
-																/>
+																		color={
+																			isOwnMessage
+																				? ownReplyAccent
+																				: colors.foreground
+																		}
+																		strokeWidth={
+																			2.5
+																		}
+																	/>
+																	<Text
+																		numberOfLines={
+																			1
+																		}
+																		style={
+																			isOwnMessage
+																				? {
+																						color: ownReplyAccent,
+																					}
+																				: undefined
+																		}
+																		className={cn(
+																			"font-bold text-3xs tracking-wider uppercase",
+																			isOwnMessage
+																				? undefined
+																				: "text-foreground",
+																		)}>
+																		{
+																			replyPreview.senderName
+																		}
+																	</Text>
+																</View>
 																<Text
 																	numberOfLines={
 																		1
 																	}
-																	style={
-																		isOwnMessage
-																			? {
-																					color: ownReplyAccent,
-																				}
-																			: undefined
-																	}
 																	className={cn(
-																		"font-bold text-3xs tracking-wider uppercase",
+																		"mt-0.5 font-mono text-2xs",
 																		isOwnMessage
-																			? undefined
-																			: "text-foreground",
+																			? "text-primary-foreground/80"
+																			: "text-muted-foreground",
 																	)}>
 																	{
-																		replyPreview.senderName
+																		replyPreview.text
 																	}
 																</Text>
+															</Pressable>
+														) : null}
+
+														{mediaUrls.length >
+														0 ? (
+															<View className="mb-2">
+																<MediaCollage
+																	messageId={
+																		message.id
+																	}
+																	urls={
+																		mediaUrls
+																	}
+																	onMediaPress={
+																		onMediaPress
+																	}
+																	onLongPress={
+																		handleLongPress
+																	}
+																/>
 															</View>
-															<Text
-																numberOfLines={
-																	1
-																}
+														) : null}
+
+														{message.content ? (
+															<Message.BubbleContent
 																className={cn(
-																	"mt-0.5 font-mono text-2xs",
+																	"font-mono text-[13px] leading-5",
 																	isOwnMessage
-																		? "text-primary-foreground/80"
-																		: "text-muted-foreground",
+																		? "text-primary-foreground"
+																		: "text-foreground",
 																)}>
-																{
-																	replyPreview.text
-																}
-															</Text>
-														</Pressable>
-													) : null}
-
-													{mediaUrls.length > 0 ? (
-														<View className="mb-2">
-															<MediaCollage
-																messageId={
-																	message.id
-																}
-																urls={mediaUrls}
-																onMediaPress={
-																	onMediaPress
-																}
-																onLongPress={
-																	handleLongPress
-																}
-															/>
-														</View>
-													) : null}
-
-													{message.content ? (
-														<Message.BubbleContent
-															className={cn(
-																"font-mono text-[13px] leading-5",
-																isOwnMessage
-																	? "text-primary-foreground"
-																	: "text-foreground",
-															)}>
-															{parseMentionSegments(
-																message.content,
-															).map(
-																(
-																	segment,
-																	index,
-																) => {
-																	if (
-																		segment.type ===
-																		"special_mention"
-																	) {
-																		const chipClass =
-																			segment.handle ===
-																			"everyone"
-																				? "bg-neo-yellow text-neo-ink font-bold"
-																				: segment.handle ===
-																					  "octagram"
-																					? isOwnMessage
-																						? "bg-surface text-foreground font-bold"
-																						: "bg-primary text-primary-foreground font-bold"
-																					: segment.handle ===
-																						  "chameleon"
-																						? "bg-neo-green text-neo-ink font-bold"
-																						: "bg-neo-cyan text-neo-ink font-bold";
-
+																{parseMentionSegments(
+																	message.content,
+																).map(
+																	(
+																		segment,
+																		index,
+																	) => {
 																		if (
-																			segment.handle ===
-																			"everyone"
+																			segment.type ===
+																			"special_mention"
 																		) {
+																			const chipClass =
+																				segment.handle ===
+																				"everyone"
+																					? "bg-neo-yellow text-neo-ink font-bold"
+																					: segment.handle ===
+																						  "octagram"
+																						? isOwnMessage
+																							? "bg-surface text-foreground font-bold"
+																							: "bg-primary text-primary-foreground font-bold"
+																						: segment.handle ===
+																							  "chameleon"
+																							? "bg-neo-green text-neo-ink font-bold"
+																							: "bg-neo-cyan text-neo-ink font-bold";
+
+																			if (
+																				segment.handle ===
+																				"everyone"
+																			) {
+																				return (
+																					<Text
+																						key={`${index}-${segment.handle}`}
+																						accessibilityRole="text"
+																						className={
+																							chipClass
+																						}>
+																						{`\u00A0${segment.value}\u00A0`}
+																					</Text>
+																				);
+																			}
+
 																			return (
 																				<Text
 																					key={`${index}-${segment.handle}`}
-																					accessibilityRole="text"
+																					accessibilityRole="link"
+																					onPress={(
+																						e,
+																					) => {
+																						e.stopPropagation();
+																						handleSpecialMentionPress(
+																							segment.handle,
+																							useAuthStore.getState()
+																								.profile,
+																						);
+																					}}
 																					className={
 																						chipClass
 																					}>
@@ -730,84 +785,63 @@ export const MessageBubble = memo(function MessageBubble({
 																				</Text>
 																			);
 																		}
-
+																		if (
+																			segment.type ===
+																			"mention"
+																		) {
+																			return (
+																				<Text
+																					key={`${index}-${segment.username}`}
+																					accessibilityRole="link"
+																					onPress={(
+																						e,
+																					) => {
+																						e.stopPropagation();
+																						router.push(
+																							`/u/${segment.username}` as never,
+																						);
+																					}}
+																					className={cn(
+																						"font-bold underline",
+																						isOwnMessage
+																							? "text-neo-green"
+																							: "text-accent",
+																					)}>
+																					{
+																						segment.value
+																					}
+																				</Text>
+																			);
+																		}
 																		return (
-																			<Text
-																				key={`${index}-${segment.handle}`}
-																				accessibilityRole="link"
-																				onPress={(
-																					e,
-																				) => {
-																					e.stopPropagation();
-																					handleSpecialMentionPress(
-																						segment.handle,
-																						useAuthStore.getState()
-																							.profile,
-																					);
-																				}}
-																				className={
-																					chipClass
+																			<Fragment
+																				key={
+																					index
 																				}>
-																				{`\u00A0${segment.value}\u00A0`}
-																			</Text>
-																		);
-																	}
-																	if (
-																		segment.type ===
-																		"mention"
-																	) {
-																		return (
-																			<Text
-																				key={`${index}-${segment.username}`}
-																				accessibilityRole="link"
-																				onPress={(
-																					e,
-																				) => {
-																					e.stopPropagation();
-																					router.push(
-																						`/u/${segment.username}` as never,
-																					);
-																				}}
-																				className={cn(
-																					"font-bold underline",
-																					isOwnMessage
-																						? "text-neo-green"
-																						: "text-accent",
-																				)}>
 																				{
 																					segment.value
 																				}
-																			</Text>
+																			</Fragment>
 																		);
-																	}
-																	return (
-																		<Fragment
-																			key={
-																				index
-																			}>
-																			{
-																				segment.value
-																			}
-																		</Fragment>
-																	);
-																},
-															)}
-														</Message.BubbleContent>
-													) : null}
+																	},
+																)}
+															</Message.BubbleContent>
+														) : null}
 
-													{message.shared_post_id ? (
-														<SharedPostEmbedCard
-															post={
-																message.shared_post
-															}
-															sharedPostId={
-																message.shared_post_id
-															}
-														/>
-													) : null}
-												</Message.Bubble>
-											</Pressable>
-										)}
+														{message.shared_post_id ? (
+															<SharedPostEmbedCard
+																post={
+																	message.shared_post
+																}
+																sharedPostId={
+																	message.shared_post_id
+																}
+															/>
+														) : null}
+													</Message.Bubble>
+												</Pressable>
+											)}
+										</View>
 									</Tooltip.Trigger>
 									<Tooltip.Content
 										variant="surface"

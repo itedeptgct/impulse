@@ -421,7 +421,16 @@ export function useNotificationRealtime(userId?: string | null) {
 					table: "notifications",
 					filter: `recipient_id=eq.${userId}`,
 				},
-				() => {
+				(payload) => {
+					const nextType = (
+						payload.new as { type?: string } | undefined
+					)?.type;
+					const prevType = (
+						payload.old as { type?: string } | undefined
+					)?.type;
+					if ((nextType ?? prevType) === "message") {
+						return;
+					}
 					void queryClient.invalidateQueries({
 						queryKey: notificationKeys.list(userId),
 					});

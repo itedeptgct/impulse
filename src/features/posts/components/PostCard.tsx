@@ -907,7 +907,7 @@ function PostCardComponent({
 								startContent={
 									<Trash2
 										size={16}
-										color="#FFFFFF"
+										color={colors.destructiveForeground}
 										strokeWidth={2.2}
 									/>
 								}
@@ -929,7 +929,7 @@ function PostCardComponent({
 								startContent={
 									<Flag
 										size={16}
-										color="#ff2a00"
+										color={colors.destructive}
 										strokeWidth={2.2}
 									/>
 								}
@@ -944,7 +944,7 @@ function PostCardComponent({
 								startContent={
 									<Ban
 										size={16}
-										color="#FFFFFF"
+										color={colors.destructiveForeground}
 										strokeWidth={2.2}
 									/>
 								}

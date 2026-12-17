@@ -8,12 +8,9 @@ import {
 	ArrowLeft,
 	Ban,
 	ChevronRight,
-	Edit3,
 	Pin,
-	Reply,
 	Search,
 	Settings,
-	Trash2,
 	Users,
 	X,
 } from "lucide-react-native";
@@ -53,6 +50,10 @@ import {
 	type SelectedChatImage,
 } from "@/features/messages/components/ChatComposer";
 import { ConversationSettingsSheet } from "@/features/messages/components/ConversationSettingsSheet";
+import {
+	type MessageActionAnchor,
+	MessageActionsOverlay,
+} from "@/features/messages/components/MessageActionsOverlay";
 import { MessageBubble } from "@/features/messages/components/MessageBubble";
 import { useMessagesStore } from "@/features/messages/store";
 import type { OptimisticMessage } from "@/features/messages/types";
@@ -74,7 +75,6 @@ import { toast } from "@/lib/toast";
 import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 const EMPTY_MESSAGES: OptimisticMessage[] = [];
-const QUICK_REACTIONS = ["👍", "❤️", "🔥", "😂", "😮", "👀"] as const;
 
 export interface ChatThreadViewProps {
 	conversationId: string;
@@ -142,6 +142,9 @@ export function ChatThreadView({
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [selectedMessage, setSelectedMessage] =
 		useState<OptimisticMessage | null>(null);
+	const [messageActionAnchor, setMessageActionAnchor] = useState<
+		MessageActionAnchor | undefined
+	>(undefined);
 	const [messageActionsOpen, setMessageActionsOpen] = useState(false);
 	const [editSheetOpen, setEditSheetOpen] = useState(false);
 	const [editDraft, setEditDraft] = useState("");
@@ -873,10 +876,14 @@ export function ChatThreadView({
 		[chronologicalMessages, conversation?.participants, userId],
 	);
 
-	const handleLongPressMessage = useCallback((msg: OptimisticMessage) => {
-		setSelectedMessage(msg);
-		setMessageActionsOpen(true);
-	}, []);
+	const handleLongPressMessage = useCallback(
+		(msg: OptimisticMessage, anchor?: MessageActionAnchor) => {
+			setSelectedMessage(msg);
+			setMessageActionAnchor(anchor);
+			setMessageActionsOpen(true);
+		},
+		[],
+	);
 
 	const handleOpenEdit = useCallback(
 		(target?: OptimisticMessage) => {
@@ -1633,113 +1640,20 @@ export function ChatThreadView({
 				onLeaveOrDelete={onLeaveOrDelete}
 			/>
 
-			<MobileSheet
+			<MessageActionsOverlay
 				open={messageActionsOpen}
 				onOpenChange={setMessageActionsOpen}
-				title="MESSAGE ACTIONS">
-				<View className="pb-4">
-					{selectedMessage ? (
-						<View className="mb-3 flex-row items-center justify-between gap-1.5 border-2 border-border bg-surface p-2 shadow-neo-xs">
-							{QUICK_REACTIONS.map((emoji) => {
-								const reacted = Boolean(
-									userId &&
-									selectedMessage.reactions?.[
-										emoji
-									]?.includes(userId),
-								);
-								return (
-									<Pressable
-										key={emoji}
-										accessibilityRole="button"
-										accessibilityLabel={`React with ${emoji}`}
-										onPress={() =>
-											void handleToggleReaction(
-												selectedMessage,
-												emoji,
-											)
-										}
-										className={`size-11 items-center justify-center border-2 border-border ${
-											reacted
-												? "bg-neo-yellow"
-												: "bg-card active:bg-secondary"
-										}`}>
-										<Text className="text-lg">{emoji}</Text>
-									</Pressable>
-								);
-							})}
-						</View>
-					) : null}
-
-					<View className="border-2 border-border bg-surface shadow-neo-xs">
-						{selectedMessage ? (
-							<Pressable
-								accessibilityRole="button"
-								onPress={() =>
-									handleSelectReply(selectedMessage)
-								}
-								className="min-h-13 flex-row items-center gap-3.5 border-b-2 border-border px-4 py-3 active:bg-secondary">
-								<Reply
-									size={18}
-									color={colors.foreground}
-									strokeWidth={2.4}
-								/>
-								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-									REPLY
-								</Text>
-							</Pressable>
-						) : null}
-
-						{selectedMessage?.sender_id === userId &&
-						Boolean(selectedMessage?.content) ? (
-							<Pressable
-								accessibilityRole="button"
-								onPress={() => handleOpenEdit()}
-								className="min-h-13 flex-row items-center gap-3.5 border-b-2 border-border px-4 py-3 active:bg-secondary">
-								<Edit3
-									size={18}
-									color={colors.foreground}
-									strokeWidth={2.4}
-								/>
-								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-									EDIT MESSAGE
-								</Text>
-							</Pressable>
-						) : null}
-
-						<Pressable
-							accessibilityRole="button"
-							onPress={() => void handleTogglePinMessage()}
-							className="min-h-13 flex-row items-center gap-3.5 px-4 py-3 active:bg-secondary">
-							<Pin
-								size={18}
-								color={colors.foreground}
-								strokeWidth={2.4}
-							/>
-							<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-								{selectedMessage?.is_pinned
-									? "UNPIN MESSAGE"
-									: "PIN MESSAGE"}
-							</Text>
-						</Pressable>
-					</View>
-
-					{selectedMessage?.sender_id === userId ? (
-						<Pressable
-							accessibilityRole="button"
-							onPress={() => void handleUnsendMessage()}
-							className="mt-3 min-h-13 flex-row items-center gap-3.5 border-2 border-destructive bg-destructive/10 px-4 py-3 active:bg-destructive/20">
-							<Trash2
-								size={18}
-								color="#ff2a00"
-								strokeWidth={2.4}
-							/>
-							<Text className="font-bold text-xs tracking-wider text-destructive uppercase">
-								UNSEND MESSAGE
-							</Text>
-						</Pressable>
-					) : null}
-				</View>
-			</MobileSheet>
+				message={selectedMessage}
+				anchor={messageActionAnchor}
+				currentUserId={userId}
+				onToggleReaction={(m, emoji) =>
+					void handleToggleReaction(m, emoji)
+				}
+				onReply={handleSelectReply}
+				onEdit={handleOpenEdit}
+				onTogglePin={(m) => void handleTogglePinMessage(m.id)}
+				onUnsend={(m) => void handleUnsendMessage(m)}
+			/>
 
 			<MobileSheet
 				open={editSheetOpen}

@@ -5,6 +5,7 @@ import { Platform, Text, TextInput, View } from "react-native";
 
 import { MobileSheet, NeoButton } from "@/components/ui";
 import { toast } from "@/lib/toast";
+import { useThemeColors } from "@/theme";
 
 import { useSubmitAppeal } from "../hooks/useModeration";
 
@@ -56,6 +57,7 @@ function AppealModalForm({
 	onClose: () => void;
 	onAppealSubmitted?: () => void;
 }) {
+	const colors = useThemeColors();
 	const [reason, setReason] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const submitAppeal = useSubmitAppeal();
@@ -133,7 +135,7 @@ function AppealModalForm({
 							<View className="flex-row items-center gap-1.5">
 								<ShieldAlert
 									size={14}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.5}
 								/>
 								<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
@@ -219,7 +221,11 @@ function AppealModalForm({
 						loading={isSubmitting}
 						disabled={isSubmitting}
 						startContent={
-							<Send size={14} color="#faf9f5" strokeWidth={2.5} />
+							<Send
+								size={14}
+								color={colors.primaryForeground}
+								strokeWidth={2.5}
+							/>
 						}
 						onPress={handleSubmit}>
 						SUBMIT APPEAL

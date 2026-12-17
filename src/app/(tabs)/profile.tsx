@@ -458,7 +458,7 @@ export default function ProfileScreen() {
 	);
 
 	const handleOpenComments = useCallback((post: Post) => {
-		router.push(`/post/${post.id}` as any);
+		router.push(`/post/${post.id}?section=comments` as any);
 	}, []);
 
 	const handlePostUpdated = useCallback((updated: Post) => {
@@ -989,7 +989,9 @@ export default function ProfileScreen() {
 													startContent={
 														<UploadCloud
 															size={14}
-															color="#ffffff"
+															color={
+																colors.destructiveForeground
+															}
 															strokeWidth={2.2}
 														/>
 													}

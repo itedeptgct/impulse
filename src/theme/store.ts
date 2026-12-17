@@ -17,7 +17,7 @@ export const DARK_THEME_VARIANTS: readonly DarkThemeVariantMeta[] = [
 	{
 		id: "default-dark",
 		name: "Default Dark",
-		tagline: "Default Dark of Impulse",
+		tagline: "Pleasantly dark, with no surprises.",
 		hasRainbowPrism: false,
 	},
 	{

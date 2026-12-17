@@ -615,7 +615,9 @@ function DispatchCardComponent({
 										if (onOpenComments) {
 											onOpenComments(post);
 										} else {
-											handleCardPress();
+											router.push(
+												`/post/${post.id}?section=comments` as any,
+											);
 										}
 									}}
 									className="h-9 cursor-pointer flex-row items-center gap-1.5 border border-border bg-surface px-2.5 hover:bg-secondary active:bg-secondary">
@@ -710,7 +712,9 @@ function DispatchCardComponent({
 										if (onOpenComments) {
 											onOpenComments(post);
 										} else {
-											handleCardPress();
+											router.push(
+												`/post/${post.id}?section=comments` as any,
+											);
 										}
 									}}
 									className="h-11 cursor-pointer flex-row items-center gap-1.5 border-l-2 border-border px-3.5 hover:bg-secondary active:bg-secondary">
