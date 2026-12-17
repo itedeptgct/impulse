@@ -31,6 +31,8 @@ export interface ThemeColors {
 	greenDark: string;
 	yellow: string;
 	inkOnAccent: string;
+	selection: string;
+	selectionHighlight: string;
 	placeholder: string;
 	switchTrackOff: string;
 	switchThumb: string;
@@ -57,6 +59,8 @@ export const LIGHT_THEME_COLORS: ThemeColors = {
 	greenDark: "#008033",
 	yellow: "#ffe600",
 	inkOnAccent: "#000000",
+	selection: "#ff2a00",
+	selectionHighlight: "rgba(255, 230, 0, 0.45)",
 	placeholder: "rgba(0, 0, 0, 0.45)",
 	switchTrackOff: "#d4d4d8",
 	switchThumb: "#000000",
@@ -82,6 +86,8 @@ export const DARK_THEME_COLORS: ThemeColors = {
 	greenDark: "#449d5d",
 	yellow: "#f0b429",
 	inkOnAccent: "#000000",
+	selection: "#f0b429",
+	selectionHighlight: "rgba(240, 180, 41, 0.38)",
 	placeholder: "rgba(250, 250, 250, 0.38)",
 	switchTrackOff: "#262626",
 	switchThumb: "#e5e5e5",
@@ -107,6 +113,8 @@ export const HAWAII_PART_II_THEME_COLORS: ThemeColors = {
 	greenDark: "#4cff88",
 	yellow: "#e8f566",
 	inkOnAccent: "#000000",
+	selection: "#e8f566",
+	selectionHighlight: "rgba(232, 245, 102, 0.38)",
 	placeholder: "rgba(245, 245, 247, 0.34)",
 	switchTrackOff: "#141418",
 	switchThumb: "#f5f5f7",

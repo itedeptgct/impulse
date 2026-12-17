@@ -331,6 +331,9 @@ export function AdminEditUserModal({
 										<Text
 											numberOfLines={1}
 											selectable
+											selectionColor={
+												colors.selectionHighlight
+											}
 											className="mt-1 font-code text-2xs text-muted-foreground">
 											ID: {user.id}
 										</Text>

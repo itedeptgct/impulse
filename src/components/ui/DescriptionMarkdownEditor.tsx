@@ -282,6 +282,7 @@ export const DescriptionMarkdownEditor = forwardRef<
 				size="sm"
 				placeholder={placeholder}
 				placeholderTextColor={colors.placeholder}
+				selectionColor={colors.selection}
 				maxLength={maxLength}
 				rows={rows}
 				autoGrow={autoGrow}

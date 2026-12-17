@@ -364,7 +364,7 @@ export function ChatComposer({
 							return (
 								<View
 									key={`${img.uri}-${idx}`}
-									className="relative size-[68px] border-2 border-border bg-secondary">
+									className="relative size-17 border-2 border-border bg-secondary">
 									{isVideo ? (
 										<VideoThumbnail uri={img.uri} compact />
 									) : (
@@ -460,6 +460,7 @@ export function ChatComposer({
 						}}
 						placeholder="Write a message..."
 						placeholderTextColor={colors.placeholder}
+						selectionColor={colors.selection}
 						multiline
 						numberOfLines={Platform.OS === "web" ? 1 : undefined}
 						submitBehavior="submit"

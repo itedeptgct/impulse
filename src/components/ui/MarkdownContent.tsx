@@ -23,6 +23,7 @@ import {
 	stripStandaloneLinkLines,
 } from "@/lib/link-preview";
 import { INVERTED_PALETTE_COLORS } from "@/lib/syntax-highlighter";
+import { useThemeColors } from "@/theme";
 
 import { LinkPreviewCard } from "./LinkPreviewCard";
 import { TerminalCodeViewport } from "./TerminalCodeViewport";
@@ -87,6 +88,7 @@ export function MarkdownContent({
 	onOverflowChange,
 	className,
 }: MarkdownContentProps) {
+	const themeColors = useThemeColors();
 	const [
 		rawForeground,
 		rawMutedForeground,
@@ -473,6 +475,11 @@ export function MarkdownContent({
 			allowTrailingMargin={false}
 			enableTaskListItemToggle={false}
 			selectable={selectable}
+			selectionColor={
+				Platform.OS === "web"
+					? neoYellow
+					: themeColors.selectionHighlight
+			}
 			onLinkPress={handleLinkPress}
 		/>
 	);
