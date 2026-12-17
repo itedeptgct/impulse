@@ -73,12 +73,19 @@ function getOrCreateNativeThumbnail(
 		let player: ReturnType<typeof createVideoPlayer> | null = null;
 		try {
 			player = createVideoPlayer(uri);
-			let thumbs = await player.generateThumbnailsAsync(0.1, {
-				maxWidth: 640,
-			});
-			if (!thumbs || thumbs.length === 0) {
-				thumbs = await player.generateThumbnailsAsync(0, {
+			let thumbs: ExpoVideoThumbnail[] = [];
+			try {
+				thumbs = await player.generateThumbnailsAsync([0.5], {
 					maxWidth: 640,
+					maxHeight: 640,
+				});
+			} catch {
+				thumbs = [];
+			}
+			if (!thumbs || thumbs.length === 0) {
+				thumbs = await player.generateThumbnailsAsync([0], {
+					maxWidth: 640,
+					maxHeight: 640,
 				});
 			}
 			const first = thumbs?.[0] ?? null;
@@ -87,10 +94,11 @@ function getOrCreateNativeThumbnail(
 					thumbs[i]?.release?.();
 				} catch {}
 			}
-			setThumbnailCache(uri, first);
+			if (first) {
+				setThumbnailCache(uri, first);
+			}
 			return first;
 		} catch {
-			setThumbnailCache(uri, null);
 			return null;
 		} finally {
 			try {

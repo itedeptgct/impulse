@@ -932,6 +932,7 @@ export function PostComposerModal({
 									placeholderTextColor={
 										themeColors.placeholder
 									}
+									selectionColor={themeColors.selection}
 									className="bg-card px-4 py-3 font-display text-xl text-foreground uppercase"
 								/>
 
@@ -1165,6 +1166,9 @@ export function PostComposerModal({
 												placeholder="TAG_NAME"
 												placeholderTextColor={
 													themeColors.placeholder
+												}
+												selectionColor={
+													themeColors.selection
 												}
 												className="min-w-20 font-bold text-2xs text-foreground uppercase"
 											/>

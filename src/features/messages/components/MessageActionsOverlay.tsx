@@ -34,6 +34,7 @@ import { isVideoUrl } from "@/lib/media-types";
 import { toast } from "@/lib/toast";
 import { useThemeColors } from "@/theme";
 
+import { EXTRA_REACTIONS, QUICK_REACTIONS } from "../constants";
 import type { OptimisticMessage } from "../types";
 
 export interface MessageActionAnchor {
@@ -63,22 +64,6 @@ interface ActionItem {
 	destructive?: boolean;
 	onPress: () => void;
 }
-
-const QUICK_REACTIONS = ["👍", "❤️", "🔥", "😂", "😮", "👀"] as const;
-const EXTRA_REACTIONS = [
-	"🎉",
-	"👏",
-	"🙏",
-	"💯",
-	"😭",
-	"😡",
-	"🤯",
-	"🫡",
-	"💀",
-	"✨",
-	"🤝",
-	"🥳",
-] as const;
 
 const triggerLightHaptic = () => {
 	if (Platform.OS !== "web") {

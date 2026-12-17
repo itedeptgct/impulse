@@ -716,6 +716,9 @@ export function DocumentInspectorModal({
 									<Text
 										numberOfLines={1}
 										selectable
+										selectionColor={
+											colors.selectionHighlight
+										}
 										className="flex-1 text-right font-mono text-xs text-foreground">
 										{applicantEmail}
 									</Text>
@@ -728,6 +731,9 @@ export function DocumentInspectorModal({
 									<Text
 										numberOfLines={1}
 										selectable
+										selectionColor={
+											colors.selectionHighlight
+										}
 										className="flex-1 text-right font-code text-2xs text-foreground">
 										{accountUserId}
 									</Text>

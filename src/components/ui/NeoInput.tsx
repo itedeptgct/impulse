@@ -38,6 +38,7 @@ export const NeoInput = React.forwardRef(function NeoInput(
 		errorClassName = "",
 		className = "",
 		placeholderTextColor,
+		selectionColor,
 		onFocus,
 		onBlur,
 		onContentSizeChange,
@@ -131,6 +132,7 @@ export const NeoInput = React.forwardRef(function NeoInput(
 					onContentSizeChange={handleContentSizeChange}
 					textAlignVertical={multiline ? "top" : undefined}
 					placeholderTextColor={resolvedPlaceholderColor}
+					selectionColor={selectionColor ?? colors.selection}
 					className={textInputClasses}
 					{...rest}
 				/>

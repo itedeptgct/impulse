@@ -76,32 +76,33 @@
 				touch-action: manipulation;
 			}
 			::selection {
-				background-color: #ffe600;
+				background-color: var(--color-neo-yellow, #ffe600);
 				color: #000000;
 			}
 			input,
 			textarea {
-				caret-color: #ff2a00;
+				caret-color: var(--color-accent, #ff2a00);
 			}
 			:focus-visible {
-				outline: 2px solid #000000;
+				outline: 2px solid var(--color-ring, #000000);
 				outline-offset: 2px;
 			}
 			@media (pointer: fine) {
 				* {
 					scrollbar-width: thin;
-					scrollbar-color: #000000 #f4f4f0;
+					scrollbar-color: var(--color-border, #000000)
+						var(--color-card, #f4f4f0);
 				}
 				*::-webkit-scrollbar {
 					width: 8px;
 					height: 8px;
 				}
 				*::-webkit-scrollbar-track {
-					background: #f4f4f0;
+					background: var(--color-card, #f4f4f0);
 				}
 				*::-webkit-scrollbar-thumb {
-					background: #000000;
-					border: 2px solid #f4f4f0;
+					background: var(--color-border, #000000);
+					border: 2px solid var(--color-card, #f4f4f0);
 				}
 			}
 			/* Prevent iOS Safari auto-zoom when focusing inputs smaller than 16px */

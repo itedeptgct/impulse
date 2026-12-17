@@ -881,6 +881,7 @@ export function DispatchComposerModal({
 									placeholderTextColor={
 										themeColors.placeholder
 									}
+									selectionColor={themeColors.selection}
 									className="bg-card px-4 py-3 font-display text-xl text-foreground uppercase"
 								/>
 
@@ -1236,6 +1237,9 @@ export function DispatchComposerModal({
 											placeholder="e.g. MAIN AUDITORIUM / STAGE 01"
 											placeholderTextColor={
 												themeColors.placeholder
+											}
+											selectionColor={
+												themeColors.selection
 											}
 											className="border-2 border-border bg-surface px-3 py-2.5 font-mono text-xs text-foreground"
 										/>
