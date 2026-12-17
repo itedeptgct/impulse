@@ -7,9 +7,11 @@ import {
 	Edit3,
 	MoreHorizontal,
 	Pin,
+	Plus,
 	RefreshCw,
 	Reply,
 	Trash2,
+	X,
 } from "lucide-react-native";
 import { Avatar, cn, Menu, Message, Tooltip } from "panelui-native";
 import { Fragment, memo, useCallback, useMemo, useRef, useState } from "react";
@@ -39,6 +41,7 @@ import { isVideoUrl } from "@/lib/media-types";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { ensureReadableColor, isLightColor, useThemeColors } from "@/theme";
 
+import { EXTRA_REACTIONS, QUICK_REACTIONS } from "../constants";
 import type {
 	ConversationParticipant,
 	ConversationType,
@@ -58,7 +61,6 @@ import { SharedPostEmbedCard } from "./SharedPostEmbedCard";
 const SWIPE_REPLY_THRESHOLD = 48;
 const MAX_SWIPE_X = 72;
 const SWIPE_SPRING_CONFIG = { damping: 20, stiffness: 280, mass: 0.6 } as const;
-const QUICK_REACTIONS = ["👍", "❤️", "🔥", "😂", "😮", "👀"] as const;
 
 function getSenderInitials(name: string): string {
 	const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -318,6 +320,7 @@ export const MessageBubble = memo(function MessageBubble({
 	const colors = useThemeColors();
 	const bubbleAnchorRef = useRef<View>(null);
 	const [menuOpen, setMenuOpen] = useState(false);
+	const [showMoreReactions, setShowMoreReactions] = useState(false);
 	const [isHovered, setIsHovered] = useState(false);
 	const showWebActions = isHovered || menuOpen;
 	const reducedMotion = useReducedMotion();
@@ -978,7 +981,12 @@ export const MessageBubble = memo(function MessageBubble({
 
 										<Menu
 											open={menuOpen}
-											onOpenChange={setMenuOpen}>
+											onOpenChange={(nextOpen) => {
+												setMenuOpen(nextOpen);
+												if (!nextOpen) {
+													setShowMoreReactions(false);
+												}
+											}}>
 											<Menu.Trigger>
 												<Pressable
 													accessibilityRole="button"
@@ -999,7 +1007,7 @@ export const MessageBubble = memo(function MessageBubble({
 														? "end"
 														: "start"
 												}
-												width={236}
+												width={268}
 												scrollable={false}
 												className="rounded-none p-1.5 shadow-neo">
 												<Menu.Background className="rounded-none border-2 border-border bg-surface" />
@@ -1029,6 +1037,9 @@ export const MessageBubble = memo(function MessageBubble({
 																				setMenuOpen(
 																					false,
 																				);
+																				setShowMoreReactions(
+																					false,
+																				);
 																				onToggleReaction(
 																					message,
 																					emoji,
@@ -1049,7 +1060,102 @@ export const MessageBubble = memo(function MessageBubble({
 																	);
 																},
 															)}
+															<Pressable
+																accessibilityRole="button"
+																accessibilityLabel={
+																	showMoreReactions
+																		? "Close more reactions"
+																		: "More reactions"
+																}
+																accessibilityState={{
+																	expanded:
+																		showMoreReactions,
+																}}
+																onPress={() =>
+																	setShowMoreReactions(
+																		(
+																			prev,
+																		) =>
+																			!prev,
+																	)
+																}
+																className="size-8 cursor-pointer items-center justify-center border border-border bg-card hover:bg-secondary">
+																{showMoreReactions ? (
+																	<X
+																		size={
+																			14
+																		}
+																		color={
+																			colors.foreground
+																		}
+																		strokeWidth={
+																			2.5
+																		}
+																	/>
+																) : (
+																	<Plus
+																		size={
+																			14
+																		}
+																		color={
+																			colors.foreground
+																		}
+																		strokeWidth={
+																			2.5
+																		}
+																	/>
+																)}
+															</Pressable>
 														</View>
+														{showMoreReactions ? (
+															<View className="flex-row flex-wrap gap-1 px-1 pt-1.5">
+																{EXTRA_REACTIONS.map(
+																	(emoji) => {
+																		const reacted =
+																			Boolean(
+																				currentUserId &&
+																				message.reactions?.[
+																					emoji
+																				]?.includes(
+																					currentUserId,
+																				),
+																			);
+																		return (
+																			<Pressable
+																				key={
+																					emoji
+																				}
+																				accessibilityRole="button"
+																				accessibilityLabel={`React with ${emoji}`}
+																				onPress={() => {
+																					setMenuOpen(
+																						false,
+																					);
+																					setShowMoreReactions(
+																						false,
+																					);
+																					onToggleReaction(
+																						message,
+																						emoji,
+																					);
+																				}}
+																				className={cn(
+																					"size-8 cursor-pointer items-center justify-center border border-border",
+																					reacted
+																						? "bg-neo-yellow"
+																						: "bg-card hover:bg-secondary",
+																				)}>
+																				<Text className="text-sm">
+																					{
+																						emoji
+																					}
+																				</Text>
+																			</Pressable>
+																		);
+																	},
+																)}
+															</View>
+														) : null}
 														<Menu.Separator className="my-1 bg-border" />
 													</>
 												) : null}
