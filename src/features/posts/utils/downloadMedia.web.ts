@@ -1,3 +1,5 @@
+import { isVideoUrl } from "@/lib/media-types";
+
 function getFilename(url: string, fallback = "impulse-asset.jpg"): string {
 	try {
 		const parsed = new URL(url);
@@ -29,7 +31,10 @@ export async function downloadMedia(
 		return { success: false, error: "Invalid media URL" };
 	}
 
-	const filename = customFilename || getFilename(url);
+	const isVideo = isVideoUrl(url);
+	const filename =
+		customFilename ||
+		getFilename(url, isVideo ? "impulse-video.mp4" : "impulse-asset.jpg");
 
 	try {
 		try {

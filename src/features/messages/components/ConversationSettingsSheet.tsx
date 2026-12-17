@@ -37,9 +37,18 @@ import {
 	View,
 } from "react-native";
 
-import { MobileAlertSheet, MobileSheet, NeoButton } from "@/components/ui";
+import {
+	MobileAlertSheet,
+	MobileSheet,
+	NeoButton,
+	VideoThumbnail,
+} from "@/components/ui";
 import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLightboxModal";
-import { getFeedMediaUrl } from "@/features/posts/utils/media-variants";
+import {
+	getFeedMediaUrl,
+	getOriginalMediaUrl,
+} from "@/features/posts/utils/media-variants";
+import { isVideoUrl } from "@/lib/media-types";
 import { validateUploadFileSize } from "@/lib/media-validation";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
@@ -753,14 +762,14 @@ export function ConversationSettingsSheet({
 					</View>
 				) : (
 					<View className="min-h-0 flex-1">
-						<View className="mb-3.5 shrink-0 flex-row border-2 border-border bg-surface shadow-neo-xs">
+						<View className="mb-3.5 w-full shrink-0 flex-row border-2 border-border bg-surface shadow-neo-xs">
 							<Pressable
 								accessibilityRole="tab"
 								accessibilityState={{
 									selected: activeTab === "settings",
 								}}
 								onPress={() => setActiveTab("settings")}
-								className={`min-h-11 flex-1 flex-row items-center justify-center gap-2 border-r-2 border-border px-3 py-2 ${
+								className={`min-h-11 min-w-0 flex-1 basis-0 flex-row items-center justify-center gap-2 border-r-2 border-border px-3 py-2 ${
 									activeTab === "settings"
 										? "bg-primary"
 										: "bg-surface active:bg-secondary"
@@ -775,6 +784,7 @@ export function ConversationSettingsSheet({
 									strokeWidth={2.5}
 								/>
 								<Text
+									numberOfLines={1}
 									className={`font-bold text-xs tracking-wider uppercase ${
 										activeTab === "settings"
 											? "text-primary-foreground"
@@ -790,7 +800,7 @@ export function ConversationSettingsSheet({
 									selected: activeTab === "attachments",
 								}}
 								onPress={() => setActiveTab("attachments")}
-								className={`min-h-11 flex-1 flex-row items-center justify-center gap-2 px-3 py-2 ${
+								className={`min-h-11 min-w-0 flex-1 basis-0 flex-row items-center justify-center gap-1.5 px-2.5 py-2 ${
 									activeTab === "attachments"
 										? "bg-primary"
 										: "bg-surface active:bg-secondary"
@@ -805,6 +815,7 @@ export function ConversationSettingsSheet({
 									strokeWidth={2.5}
 								/>
 								<Text
+									numberOfLines={1}
 									className={`font-bold text-xs tracking-wider uppercase ${
 										activeTab === "attachments"
 											? "text-primary-foreground"
@@ -841,7 +852,7 @@ export function ConversationSettingsSheet({
 								showsVerticalScrollIndicator={false}
 								keyboardShouldPersistTaps="handled"
 								contentContainerStyle={{ paddingBottom: 28 }}>
-								<View className="mb-4 flex-row border-2 border-border bg-surface">
+								<View className="mb-4 w-full flex-row border-2 border-border bg-surface">
 									<Pressable
 										accessibilityRole="tab"
 										accessibilityState={{
@@ -851,7 +862,7 @@ export function ConversationSettingsSheet({
 										onPress={() =>
 											setAttachmentSubTab("media")
 										}
-										className={`min-h-10 flex-1 flex-row items-center justify-center gap-1.5 border-r-2 border-border px-3 py-2 ${
+										className={`min-h-10 min-w-0 flex-1 basis-0 flex-row items-center justify-center gap-1.5 border-r-2 border-border px-3 py-2 ${
 											attachmentSubTab === "media"
 												? "bg-neo-yellow"
 												: "bg-surface active:bg-secondary"
@@ -866,6 +877,7 @@ export function ConversationSettingsSheet({
 											strokeWidth={2.5}
 										/>
 										<Text
+											numberOfLines={1}
 											className={`font-bold text-xs tracking-wider uppercase tabular-nums ${
 												attachmentSubTab === "media"
 													? "text-neo-ink"
@@ -884,7 +896,7 @@ export function ConversationSettingsSheet({
 										onPress={() =>
 											setAttachmentSubTab("links")
 										}
-										className={`min-h-10 flex-1 flex-row items-center justify-center gap-1.5 px-3 py-2 ${
+										className={`min-h-10 min-w-0 flex-1 basis-0 flex-row items-center justify-center gap-1.5 px-3 py-2 ${
 											attachmentSubTab === "links"
 												? "bg-neo-yellow"
 												: "bg-surface active:bg-secondary"
@@ -899,6 +911,7 @@ export function ConversationSettingsSheet({
 											strokeWidth={2.5}
 										/>
 										<Text
+											numberOfLines={1}
 											className={`font-bold text-xs tracking-wider uppercase tabular-nums ${
 												attachmentSubTab === "links"
 													? "text-neo-ink"
@@ -955,13 +968,21 @@ export function ConversationSettingsSheet({
 																rowIndex *
 																	mediaColumns +
 																colIndex;
+															const isVideo =
+																isVideoUrl(
+																	item.url,
+																);
 															return (
 																<Pressable
 																	key={
 																		item.id
 																	}
 																	accessibilityRole="button"
-																	accessibilityLabel={`Open image from ${item.senderName}`}
+																	accessibilityLabel={
+																		isVideo
+																			? `Open video from ${item.senderName}`
+																			: `Open image from ${item.senderName}`
+																	}
 																	onPress={() =>
 																		setLightboxState(
 																			{
@@ -971,18 +992,27 @@ export function ConversationSettingsSheet({
 																		)
 																	}
 																	className="relative aspect-square flex-1 overflow-hidden border-2 border-border bg-secondary shadow-neo-xs active:opacity-85">
-																	<ExpoImage
-																		source={{
-																			uri: getFeedMediaUrl(
+																	{isVideo ? (
+																		<VideoThumbnail
+																			uri={getOriginalMediaUrl(
 																				item.url,
-																			),
-																		}}
-																		style={{
-																			width: "100%",
-																			height: "100%",
-																		}}
-																		contentFit="cover"
-																	/>
+																			)}
+																			compact
+																		/>
+																	) : (
+																		<ExpoImage
+																			source={{
+																				uri: getFeedMediaUrl(
+																					item.url,
+																				),
+																			}}
+																			style={{
+																				width: "100%",
+																				height: "100%",
+																			}}
+																			contentFit="cover"
+																		/>
+																	)}
 																	<Pressable
 																		accessibilityRole="button"
 																		accessibilityLabel="Jump to media message"

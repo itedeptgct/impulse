@@ -30,7 +30,7 @@ export type MessageType = "text" | "system";
 
 export interface MessageAttachment {
 	url: string;
-	type: "image";
+	type: "image" | "video";
 	width?: number;
 	height?: number;
 	size?: number;

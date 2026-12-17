@@ -152,7 +152,7 @@ export function formatConversationSnippet(
 			: (message.media_urls?.length ?? 0);
 	if (attachmentCount > 0) {
 		return attachmentCount > 1
-			? `${prefix}Sent ${attachmentCount} photos`
+			? `${prefix}Sent ${attachmentCount} attachments`
 			: `${prefix}Sent an attachment`;
 	}
 	return "New message";

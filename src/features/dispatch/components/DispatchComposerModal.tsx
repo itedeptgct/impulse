@@ -34,6 +34,7 @@ import {
 	DescriptionMarkdownEditor,
 	KeyboardAwareScrollView,
 	ModalSurface,
+	VideoThumbnail,
 } from "@/components/ui";
 import type { GuildId } from "@/features/guilds/types";
 import {
@@ -46,6 +47,7 @@ import {
 import { PollComposerSection } from "@/features/posts/components/PollComposerSection";
 import type { Post } from "@/features/posts/types";
 import { formatEventDateTime } from "@/lib/date";
+import { isVideoAsset, isVideoUrl } from "@/lib/media-types";
 import { validateUploadFileSize } from "@/lib/media-validation";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
@@ -122,6 +124,7 @@ export function DispatchComposerModal({
 	const [fallbackDate] = useState(() => new Date());
 	const [showIosPicker, setShowIosPicker] = useState(false);
 	const [mediaUrls, setMediaUrls] = useState<string[]>([]);
+	const [videoUris, setVideoUris] = useState<Record<string, true>>({});
 	const [eventLocation, setEventLocation] = useState("");
 	const [sendPush, setSendPush] = useState(true);
 	const [pollEnabled, setPollEnabled] = useState(false);
@@ -138,6 +141,7 @@ export function DispatchComposerModal({
 		setSelectedDate(null);
 		setShowIosPicker(false);
 		setMediaUrls([]);
+		setVideoUris({});
 		setEventLocation("");
 		setSendPush(true);
 		setPollEnabled(false);
@@ -207,17 +211,21 @@ export function DispatchComposerModal({
 	const handlePickMedia = async () => {
 		try {
 			const result = await ImagePicker.launchImageLibraryAsync({
-				mediaTypes: ["images"],
+				mediaTypes: ["images", "videos"],
 				allowsMultipleSelection: true,
 			});
 			if (result.canceled || !result.assets?.length) return;
 
 			for (const asset of result.assets) {
-				const sizeCheck = validateUploadFileSize(asset.fileSize);
+				const sizeCheck = validateUploadFileSize(
+					asset.fileSize,
+					isVideoAsset(asset),
+				);
 				if (!sizeCheck.valid) {
 					triggerHaptic();
 					setError(
-						sizeCheck.error || "File exceeds the 20 MB size limit.",
+						sizeCheck.error ||
+							"File exceeds the upload size limit.",
 					);
 					return;
 				}
@@ -228,6 +236,15 @@ export function DispatchComposerModal({
 				.filter(Boolean);
 
 			if (validUris.length > 0) {
+				const nextVideos: Record<string, true> = {};
+				for (const asset of result.assets) {
+					if (isVideoAsset(asset) && asset.uri) {
+						nextVideos[asset.uri] = true;
+					}
+				}
+				if (Object.keys(nextVideos).length > 0) {
+					setVideoUris((prev) => ({ ...prev, ...nextVideos }));
+				}
 				setMediaUrls((prev) =>
 					Array.from(new Set([...prev, ...validUris])),
 				);
@@ -236,13 +253,21 @@ export function DispatchComposerModal({
 			}
 		} catch (err: unknown) {
 			const e = err as Error;
-			setError(e?.message || "Failed to open image library.");
+			setError(e?.message || "Failed to open media library.");
 		}
 	};
 
 	const handleRemoveMedia = (index: number) => {
 		triggerHaptic();
+		const removed = mediaUrls[index];
 		setMediaUrls((prev) => prev.filter((_, i) => i !== index));
+		if (removed && videoUris[removed]) {
+			setVideoUris((prev) => {
+				const rest = { ...prev };
+				delete rest[removed];
+				return rest;
+			});
+		}
 	};
 
 	useWebImagePaste({
@@ -857,42 +882,56 @@ export function DispatchComposerModal({
 								{/* Attached Media Thumbnails */}
 								{mediaUrls.length > 0 && (
 									<View className="flex-row flex-wrap gap-2.5 border-t-2 border-border bg-surface p-3">
-										{mediaUrls.map((uri, idx) => (
-											<View
-												key={uri}
-												className="relative size-18 border-2 border-border bg-card">
-												<ExpoImage
-													source={{ uri }}
-													style={{
-														width: "100%",
-														height: "100%",
-													}}
-													contentFit="cover"
-												/>
-												<Pressable
-													accessibilityRole="button"
-													accessibilityLabel={`Remove media ${idx + 1}`}
-													onPress={() =>
-														handleRemoveMedia(idx)
-													}
-													className="absolute -top-1.5 -right-1.5 border border-border bg-destructive p-0.5">
-													<X
-														size={10}
-														color={
-															themeColors.destructiveForeground
+										{mediaUrls.map((uri, idx) => {
+											const isVideo =
+												isVideoUrl(uri) ||
+												Boolean(videoUris[uri]);
+											return (
+												<View
+													key={uri}
+													className="relative size-18 border-2 border-border bg-card">
+													{isVideo ? (
+														<VideoThumbnail
+															uri={uri}
+															compact
+														/>
+													) : (
+														<ExpoImage
+															source={{ uri }}
+															style={{
+																width: "100%",
+																height: "100%",
+															}}
+															contentFit="cover"
+														/>
+													)}
+													<Pressable
+														accessibilityRole="button"
+														accessibilityLabel={`Remove media ${idx + 1}`}
+														onPress={() =>
+															handleRemoveMedia(
+																idx,
+															)
 														}
-														strokeWidth={2.5}
-													/>
-												</Pressable>
-											</View>
-										))}
+														className="absolute -top-1.5 -right-1.5 border border-border bg-destructive p-0.5">
+														<X
+															size={10}
+															color={
+																themeColors.destructiveForeground
+															}
+															strokeWidth={2.5}
+														/>
+													</Pressable>
+												</View>
+											);
+										})}
 									</View>
 								)}
 
 								{/* Docked Media Attach Bar */}
 								<Pressable
 									accessibilityRole="button"
-									accessibilityLabel="Attach media image"
+									accessibilityLabel="Attach media"
 									disabled={isSubmitting}
 									onPress={handlePickMedia}
 									className="h-11 flex-row items-center justify-between border-t-2 border-border bg-surface px-4 active:bg-secondary">
@@ -904,8 +943,8 @@ export function DispatchComposerModal({
 										/>
 										<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
 											{mediaUrls.length > 0
-												? "ATTACH MORE IMAGES"
-												: "ATTACH IMAGES (MAX 20 MB)"}
+												? "ATTACH MORE MEDIA"
+												: "ATTACH MEDIA"}
 										</Text>
 									</View>
 									<Text className="font-mono text-2xs text-muted-foreground tabular-nums">

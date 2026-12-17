@@ -14,8 +14,10 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { VideoThumbnail } from "@/components/ui/VideoPlayer";
 import { MentionAutocomplete } from "@/features/posts/components/MentionAutocomplete";
 import { useKeyboardState } from "@/lib/keyboard";
+import { isVideoAsset, isVideoUrl } from "@/lib/media-types";
 import {
 	validateBatchFileSizes,
 	validateUploadFileSize,
@@ -31,6 +33,8 @@ export interface SelectedChatImage {
 	width?: number;
 	height?: number;
 	fileSize?: number | null;
+	type?: "image" | "video";
+	mimeType?: string | null;
 }
 
 export interface ChatReplyTarget {
@@ -93,10 +97,6 @@ export function ChatComposer({
 			setLocalText(next);
 		}
 	};
-	const [localImageUri, setLocalImageUri] = useState<string | null>(null);
-	const [localImageFileSize, setLocalImageFileSize] = useState<number | null>(
-		null,
-	);
 	const [localImages, setLocalImages] = useState<SelectedChatImage[]>([]);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -125,59 +125,42 @@ export function ChatComposer({
 			scrollHeight > MAX_INPUT_HEIGHT ? "auto" : "hidden";
 	}, [text]);
 
-	const hasImages = isGroup ? localImages.length > 0 : Boolean(localImageUri);
+	const hasMedia = localImages.length > 0;
 	const canSend =
-		!disabled && !isSubmitting && (text.trim().length > 0 || hasImages);
+		!disabled && !isSubmitting && (text.trim().length > 0 || hasMedia);
 
 	const handlePickImage = async () => {
-		if (isGroup) {
-			const result = await ImagePicker.launchImageLibraryAsync({
-				mediaTypes: ["images"],
-				allowsMultipleSelection: true,
-				allowsEditing: false,
-				quality: 0.85,
-			});
-
-			if (result.canceled || result.assets.length === 0) return;
-
-			const validation = validateBatchFileSizes(result.assets);
-			if (!validation.valid) {
-				toast.error(
-					validation.error || "File exceeds the 20 MB size limit.",
-					"FILE TOO LARGE",
-				);
-				return;
-			}
-
-			const picked: SelectedChatImage[] = result.assets.map((asset) => ({
-				uri: asset.uri,
-				width: asset.width,
-				height: asset.height,
-				fileSize: asset.fileSize ?? null,
-			}));
-			setLocalImages((prev) => [...prev, ...picked]);
-			return;
-		}
-
 		const result = await ImagePicker.launchImageLibraryAsync({
-			mediaTypes: ["images"],
+			mediaTypes: ["images", "videos"],
+			allowsMultipleSelection: true,
 			allowsEditing: false,
 			quality: 0.85,
 		});
 
-		if (!result.canceled && result.assets[0]?.uri) {
-			const asset = result.assets[0];
-			const validation = validateUploadFileSize(asset.fileSize);
-			if (!validation.valid) {
-				toast.error(
-					validation.error || "File exceeds the 20 MB size limit.",
-					"FILE TOO LARGE",
-				);
-				return;
-			}
-			setLocalImageUri(asset.uri);
-			setLocalImageFileSize(asset.fileSize ?? null);
+		if (result.canceled || result.assets.length === 0) return;
+
+		const validation = validateBatchFileSizes(result.assets);
+		if (!validation.valid) {
+			toast.error(
+				validation.error || "File exceeds the upload size limit.",
+				"FILE TOO LARGE",
+			);
+			return;
 		}
+
+		const picked: SelectedChatImage[] = result.assets.map((asset) => {
+			const video = isVideoAsset(asset);
+			return {
+				uri: asset.uri,
+				width: asset.width,
+				height: asset.height,
+				fileSize: asset.fileSize ?? null,
+				type: video ? "video" : "image",
+				mimeType:
+					asset.mimeType ?? (video ? "video/mp4" : "image/jpeg"),
+			};
+		});
+		setLocalImages((prev) => [...prev, ...picked]);
 	};
 
 	const handleTakePhoto = async () => {
@@ -185,40 +168,39 @@ export function ChatComposer({
 			const perm = await ImagePicker.requestCameraPermissionsAsync();
 			if (!perm.granted) {
 				toast.error(
-					"Camera permission is required to take a photo.",
+					"Camera permission is required to capture media.",
 					"PERMISSION DENIED",
 				);
 				return;
 			}
 			const result = await ImagePicker.launchCameraAsync({
-				mediaTypes: ["images"],
+				mediaTypes: ["images", "videos"],
 				allowsEditing: false,
 				quality: 0.85,
 			});
 			if (result.canceled || !result.assets[0]?.uri) return;
 			const asset = result.assets[0];
-			const validation = validateUploadFileSize(asset.fileSize);
+			const video = isVideoAsset(asset);
+			const validation = validateUploadFileSize(asset.fileSize, video);
 			if (!validation.valid) {
 				toast.error(
-					validation.error || "File exceeds the 20 MB size limit.",
+					validation.error || "File exceeds the upload size limit.",
 					"FILE TOO LARGE",
 				);
 				return;
 			}
-			if (isGroup) {
-				setLocalImages((prev) => [
-					...prev,
-					{
-						uri: asset.uri,
-						width: asset.width,
-						height: asset.height,
-						fileSize: asset.fileSize ?? null,
-					},
-				]);
-			} else {
-				setLocalImageUri(asset.uri);
-				setLocalImageFileSize(asset.fileSize ?? null);
-			}
+			setLocalImages((prev) => [
+				...prev,
+				{
+					uri: asset.uri,
+					width: asset.width,
+					height: asset.height,
+					fileSize: asset.fileSize ?? null,
+					type: video ? "video" : "image",
+					mimeType:
+						asset.mimeType ?? (video ? "video/mp4" : "image/jpeg"),
+				},
+			]);
 		} catch (err: unknown) {
 			const e = err as Error;
 			toast.error(e?.message || "Unable to open camera.");
@@ -235,23 +217,18 @@ export function ChatComposer({
 		enabled: !disabled && !isSubmitting,
 		onPasteImages: (images) => {
 			if (images.length === 0) return;
-			if (isGroup) {
-				const pasted: SelectedChatImage[] = images.map((img) => ({
-					uri: img.uri,
-					fileSize: img.fileSize,
-				}));
-				setLocalImages((prev) => [...prev, ...pasted]);
-				toast.success(
-					pasted.length === 1
-						? "Image pasted"
-						: `${pasted.length} images pasted`,
-				);
-			} else {
-				const first = images[0];
-				setLocalImageUri(first.uri);
-				setLocalImageFileSize(first.fileSize);
-				toast.success("Image pasted");
-			}
+			const pasted: SelectedChatImage[] = images.map((img) => ({
+				uri: img.uri,
+				fileSize: img.fileSize,
+				type: "image",
+				mimeType: img.mimeType ?? "image/png",
+			}));
+			setLocalImages((prev) => [...prev, ...pasted]);
+			toast.success(
+				pasted.length === 1
+					? "Image pasted"
+					: `${pasted.length} images pasted`,
+			);
 		},
 	});
 
@@ -259,10 +236,8 @@ export function ChatComposer({
 		if (!canSend) return;
 		const rawText = text;
 		const content = rawText.trim() || undefined;
-		const imageUri = localImageUri ?? undefined;
-		const imageSize = localImageFileSize;
-		const batchImages =
-			isGroup && localImages.length > 0 ? [...localImages] : undefined;
+		const batchMedia =
+			localImages.length > 0 ? [...localImages] : undefined;
 		const replyToId = replyingTo?.id ?? null;
 
 		setIsSubmitting(true);
@@ -271,16 +246,12 @@ export function ChatComposer({
 		} else {
 			setLocalText("");
 		}
-		setLocalImageUri(null);
-		setLocalImageFileSize(null);
 		setLocalImages([]);
 		onCancelReply?.();
 		try {
 			await onSend({
 				content,
-				localImageUri: imageUri,
-				localImageFileSize: imageSize,
-				localImages: batchImages,
+				localImages: batchMedia,
 				replyToId,
 			});
 		} catch (err) {
@@ -290,6 +261,9 @@ export function ChatComposer({
 				} else {
 					setLocalText(rawText);
 				}
+			}
+			if (batchMedia && batchMedia.length > 0) {
+				setLocalImages(batchMedia);
 			}
 			throw err;
 		} finally {
@@ -359,11 +333,22 @@ export function ChatComposer({
 				</View>
 			) : null}
 
-			{isGroup && localImages.length > 0 ? (
+			{localImages.length > 0 ? (
 				<View className="mb-2.5">
 					<Text className="mb-1 font-bold text-3xs tracking-wider text-muted-foreground uppercase">
-						{localImages.length} PHOTO
-						{localImages.length === 1 ? "" : "S"} ATTACHED
+						{(() => {
+							const videoCount = localImages.filter(
+								(m) => m.type === "video" || isVideoUrl(m.uri),
+							).length;
+							const total = localImages.length;
+							if (videoCount === total) {
+								return `${total} VIDEO${total === 1 ? "" : "S"} ATTACHED`;
+							}
+							if (videoCount === 0) {
+								return `${total} PHOTO${total === 1 ? "" : "S"} ATTACHED`;
+							}
+							return `${total} MEDIA ATTACHED`;
+						})()}
 					</Text>
 					<ScrollView
 						horizontal
@@ -373,55 +358,40 @@ export function ChatComposer({
 							paddingTop: 6,
 							paddingRight: 8,
 						}}>
-						{localImages.map((img, idx) => (
-							<View
-								key={`${img.uri}-${idx}`}
-								className="relative border-2 border-border bg-secondary">
-								<ExpoImage
-									source={{ uri: img.uri }}
-									style={{ width: 68, height: 68 }}
-									contentFit="cover"
-								/>
-								<Pressable
-									accessibilityRole="button"
-									accessibilityLabel={`Remove attached image ${idx + 1}`}
-									hitSlop={6}
-									onPress={() => handleRemoveBatchImage(idx)}
-									className="absolute -top-2 -right-2 size-6 items-center justify-center border-2 border-border bg-destructive">
-									<X
-										size={12}
-										color={colors.destructiveForeground}
-										strokeWidth={2.6}
-									/>
-								</Pressable>
-							</View>
-						))}
+						{localImages.map((img, idx) => {
+							const isVideo =
+								img.type === "video" || isVideoUrl(img.uri);
+							return (
+								<View
+									key={`${img.uri}-${idx}`}
+									className="relative size-[68px] border-2 border-border bg-secondary">
+									{isVideo ? (
+										<VideoThumbnail uri={img.uri} compact />
+									) : (
+										<ExpoImage
+											source={{ uri: img.uri }}
+											style={{ width: 64, height: 64 }}
+											contentFit="cover"
+										/>
+									)}
+									<Pressable
+										accessibilityRole="button"
+										accessibilityLabel={`Remove attached media ${idx + 1}`}
+										hitSlop={6}
+										onPress={() =>
+											handleRemoveBatchImage(idx)
+										}
+										className="absolute -top-2 -right-2 size-6 items-center justify-center border-2 border-border bg-destructive">
+										<X
+											size={12}
+											color={colors.destructiveForeground}
+											strokeWidth={2.6}
+										/>
+									</Pressable>
+								</View>
+							);
+						})}
 					</ScrollView>
-				</View>
-			) : !isGroup && localImageUri ? (
-				<View className="mb-2.5 flex-row items-center pt-1">
-					<View className="relative border-2 border-border bg-secondary">
-						<ExpoImage
-							source={{ uri: localImageUri }}
-							style={{ width: 68, height: 68 }}
-							contentFit="cover"
-						/>
-						<Pressable
-							accessibilityRole="button"
-							accessibilityLabel="Remove attached image"
-							hitSlop={6}
-							onPress={() => {
-								setLocalImageUri(null);
-								setLocalImageFileSize(null);
-							}}
-							className="absolute -top-2 -right-2 size-6 items-center justify-center border-2 border-border bg-destructive">
-							<X
-								size={12}
-								color={colors.destructiveForeground}
-								strokeWidth={2.6}
-							/>
-						</Pressable>
-					</View>
 				</View>
 			) : null}
 
@@ -455,7 +425,7 @@ export function ChatComposer({
 
 					<Pressable
 						accessibilityRole="button"
-						accessibilityLabel="Attach image"
+						accessibilityLabel="Attach media"
 						onPress={handlePickImage}
 						disabled={disabled || isSubmitting}
 						hitSlop={4}

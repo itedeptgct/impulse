@@ -13,13 +13,19 @@ const ALLOWED_MIME_TYPES = new Set([
 	"image/webp",
 	"image/gif",
 	"application/pdf",
+	"video/mp4",
+	"video/quicktime",
+	"video/webm",
+	"video/x-m4v",
 ]);
 
 const MAX_UPLOAD_BYTES_BY_BUCKET: Record<string, number> = {
 	avatars: 20 * 1024 * 1024,
 	"id-documents": 20 * 1024 * 1024,
-	"post-media": 20 * 1024 * 1024,
+	"post-media": 50 * 1024 * 1024,
 };
+
+const ISO_BMFF_BOX_TYPES = new Set(["ftyp", "moov", "mdat", "wide", "free"]);
 
 function matchesMimeMagicBytes(bytes: Uint8Array, mimeType: string): boolean {
 	switch (mimeType) {
@@ -72,6 +78,26 @@ function matchesMimeMagicBytes(bytes: Uint8Array, mimeType: string): boolean {
 				bytes[2] === 0x44 &&
 				bytes[3] === 0x46 &&
 				bytes[4] === 0x2d
+			);
+		case "video/mp4":
+		case "video/quicktime":
+		case "video/x-m4v": {
+			if (bytes.length < 12) return false;
+			const boxType = String.fromCharCode(
+				bytes[4],
+				bytes[5],
+				bytes[6],
+				bytes[7],
+			);
+			return ISO_BMFF_BOX_TYPES.has(boxType);
+		}
+		case "video/webm":
+			return (
+				bytes.length >= 4 &&
+				bytes[0] === 0x1a &&
+				bytes[1] === 0x45 &&
+				bytes[2] === 0xdf &&
+				bytes[3] === 0xa3
 			);
 		default:
 			return false;

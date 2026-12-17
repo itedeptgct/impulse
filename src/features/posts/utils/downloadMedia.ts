@@ -2,6 +2,8 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
 import * as MediaLibrary from "expo-media-library";
 
+import { isVideoUrl } from "@/lib/media-types";
+
 const IMPULSE_ALBUM_NAME = "Impulse";
 
 function getFilename(url: string, fallback = "impulse-asset.jpg"): string {
@@ -35,12 +37,15 @@ export async function downloadMedia(
 		return { success: false, error: "Invalid media URL" };
 	}
 
-	const filename = customFilename || getFilename(url);
+	const isVideo = isVideoUrl(url);
+	const filename =
+		customFilename ||
+		getFilename(url, isVideo ? "impulse-video.mp4" : "impulse-asset.jpg");
 
 	try {
 		// Native (iOS / Android): save directly into Pictures/Impulse (Android) or Impulse album (iOS)
 		const permission = await MediaLibrary.requestPermissionsAsync(false, [
-			"photo",
+			isVideo ? "video" : "photo",
 		]);
 		if (!permission.granted) {
 			return {

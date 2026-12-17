@@ -172,19 +172,34 @@ export function mergePostTagsWithHashtags(
 	return merged.slice(0, 10);
 }
 
-const ALLOWED_MEDIA_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "gif"]);
+const ALLOWED_MEDIA_EXTENSIONS = new Set([
+	"png",
+	"jpg",
+	"jpeg",
+	"webp",
+	"gif",
+	"mp4",
+	"mov",
+	"webm",
+	"m4v",
+]);
 const ALLOWED_MEDIA_MIME_TYPES = new Set([
 	"image/png",
 	"image/jpg",
 	"image/jpeg",
 	"image/webp",
 	"image/gif",
+	"video/mp4",
+	"video/quicktime",
+	"video/webm",
+	"video/x-m4v",
 ]);
 
 export function isAllowedPostMediaAsset(asset: {
 	uri?: string | null;
 	fileName?: string | null;
 	mimeType?: string | null;
+	type?: string | null;
 }): boolean {
 	const fileName = (asset.fileName || "").trim();
 	const nameExt = fileName.includes(".")
@@ -220,11 +235,15 @@ export function isAllowedPostMediaAsset(asset: {
 		return false;
 	}
 
-	return Boolean(
+	if (
 		(nameExt && ALLOWED_MEDIA_EXTENSIONS.has(nameExt)) ||
 		(uriExt && ALLOWED_MEDIA_EXTENSIONS.has(uriExt)) ||
-		(mime && ALLOWED_MEDIA_MIME_TYPES.has(mime)),
-	);
+		(mime && ALLOWED_MEDIA_MIME_TYPES.has(mime))
+	) {
+		return true;
+	}
+
+	return asset.type === "video" || asset.type === "image";
 }
 
 export function normalizePostMedia(

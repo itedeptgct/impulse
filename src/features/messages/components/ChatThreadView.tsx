@@ -66,6 +66,7 @@ import { setActiveConversationId } from "@/features/notifications";
 import { PostMediaLightboxModal } from "@/features/posts/components/PostMediaLightboxModal";
 import { ActiveDot, usePresenceStore } from "@/features/presence";
 import { useSocialStore } from "@/features/social";
+import { getMediaKind, isVideoUrl } from "@/lib/media-types";
 import {
 	validateBatchFileSizes,
 	validateUploadFileSize,
@@ -609,9 +610,16 @@ export function ChatThreadView({
 					msg.sender?.username ||
 					"User"
 				: msg.sender?.display_name || msg.sender?.username || "User";
+			const hasVideoReply =
+				msg.attachments?.some((a) => a.type === "video") ||
+				msg.media_urls?.some((u) => isVideoUrl(u));
 			const preview =
 				msg.content?.trim() ||
-				((msg.media_urls?.length ?? 0) > 0 ? "[Photo]" : "Message");
+				((msg.media_urls?.length ?? 0) > 0
+					? hasVideoReply
+						? "[Video]"
+						: "[Photo]"
+					: "Message");
 			setReplyingTo({
 				id: msg.id,
 				senderName,
@@ -679,7 +687,7 @@ export function ChatThreadView({
 			const validation = validateBatchFileSizes(payload.localImages);
 			if (!validation.valid) {
 				toast.error(
-					validation.error || "File exceeds the 20 MB size limit.",
+					validation.error || "File exceeds the upload size limit.",
 					"FILE TOO LARGE",
 				);
 				return;
@@ -695,12 +703,17 @@ export function ChatThreadView({
 				media_urls: payload.localImages.map((img) => img.uri),
 				attachments: payload.localImages.map((img) => ({
 					url: img.uri,
-					type: "image" as const,
+					type:
+						img.type ??
+						(getMediaKind(img.uri, img.mimeType) === "video"
+							? "video"
+							: "image"),
 					width: img.width,
 					height: img.height,
 					size: img.fileSize ?? undefined,
 				})),
 				shared_post_id: null,
+				reply_to_id: payload.replyToId ?? null,
 				created_at: new Date().toISOString(),
 				sender: profile ?? undefined,
 				status: "sending",
@@ -714,17 +727,22 @@ export function ChatThreadView({
 					userId,
 					payload.localImages,
 					payload.content,
+					payload.replyToId,
 				);
+				const confirmedWithReply =
+					payload.replyToId && !confirmed.reply_to_id
+						? { ...confirmed, reply_to_id: payload.replyToId }
+						: confirmed;
 				resolveOptimisticMessage(
 					conversationId,
 					tempId,
 					"sent",
-					confirmed,
+					confirmedWithReply,
 				);
 				void channelRef.current?.send({
 					type: "broadcast",
 					event: "new_message",
-					payload: { message: confirmed },
+					payload: { message: confirmedWithReply },
 				});
 			} catch (err: unknown) {
 				const e = err as Error;
@@ -804,20 +822,32 @@ export function ChatThreadView({
 		const tempId = failedMsg.tempId ?? failedMsg.id;
 		resolveOptimisticMessage(conversationId, tempId, "sending");
 
-		const firstMedia = failedMsg.media_urls?.[0];
-		const isLocalMedia =
-			firstMedia &&
-			!firstMedia.startsWith("http://") &&
-			!firstMedia.startsWith("https://");
+		const rawUrls =
+			failedMsg.media_urls && failedMsg.media_urls.length > 0
+				? failedMsg.media_urls
+				: [];
+		const hasLocalMedia = rawUrls.some(
+			(u) => !u.startsWith("http://") && !u.startsWith("https://"),
+		);
 
-		let uploadedUrls = failedMsg.media_urls ?? [];
-		if (isLocalMedia) {
+		let uploadedUrls = rawUrls;
+		if (hasLocalMedia) {
 			try {
-				const remoteUrl = await uploadChatMediaFromUri(
-					userId,
-					firstMedia,
+				uploadedUrls = await Promise.all(
+					rawUrls.map((u, idx) => {
+						if (
+							u.startsWith("http://") ||
+							u.startsWith("https://")
+						) {
+							return Promise.resolve(u);
+						}
+						const hint =
+							failedMsg.attachments?.[idx]?.type === "video"
+								? "video/mp4"
+								: undefined;
+						return uploadChatMediaFromUri(userId, u, hint);
+					}),
 				);
-				uploadedUrls = [remoteUrl];
 			} catch {
 				resolveOptimisticMessage(conversationId, tempId, "failed");
 				return;
@@ -829,6 +859,7 @@ export function ChatThreadView({
 			failedMsg.content ?? undefined,
 			uploadedUrls,
 			failedMsg.shared_post_id ?? undefined,
+			failedMsg.reply_to_id,
 		);
 	};
 

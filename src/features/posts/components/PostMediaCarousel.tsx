@@ -3,10 +3,12 @@ import { Image as ExpoImage, type ImageLoadEventData } from "expo-image";
 import { useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
+import { VideoThumbnail } from "@/components/ui/VideoPlayer";
 import {
 	getFeedMediaUrl,
 	getOriginalMediaUrl,
 } from "@/features/posts/utils/media-variants";
+import { isVideoUrl } from "@/lib/media-types";
 
 const DEFAULT_FALLBACK_HEIGHT = 260;
 const DEFAULT_MAX_HEIGHT = 520;
@@ -159,8 +161,19 @@ export function PostMediaCarousel({
 
 	if (mediaUrls.length === 1) {
 		const singleUri = mediaUrls[0];
-		const displayUri = resolveDisplayUri(singleUri);
-		const resolvedHeight = computeContainerHeight(singleUri);
+		const isVideo = isVideoUrl(singleUri);
+		const displayUri = isVideo
+			? getOriginalMediaUrl(singleUri)
+			: resolveDisplayUri(singleUri);
+		const resolvedHeight = isVideo
+			? Math.min(
+					maxHeight,
+					Math.max(
+						MIN_PREVIEW_HEIGHT,
+						Math.round((cardWidth || 320) * (9 / 16)),
+					),
+				)
+			: computeContainerHeight(singleUri);
 		return (
 			<View
 				style={{ height: resolvedHeight }}
@@ -170,18 +183,24 @@ export function PostMediaCarousel({
 					className="size-full">
 					<Pressable
 						accessibilityRole="imagebutton"
-						accessibilityLabel="Inspect image"
+						accessibilityLabel={
+							isVideo ? "Play video" : "Inspect image"
+						}
 						onPress={() => handleImagePress(0)}
 						className="size-full cursor-pointer active:opacity-95">
-						<ExpoImage
-							source={{ uri: displayUri }}
-							recyclingKey={displayUri}
-							style={{ width: "100%", height: "100%" }}
-							contentFit="cover"
-							contentPosition="center"
-							onLoad={(e) => handleImageLoad(singleUri, e)}
-							onError={() => markFallback(singleUri)}
-						/>
+						{isVideo ? (
+							<VideoThumbnail uri={displayUri} />
+						) : (
+							<ExpoImage
+								source={{ uri: displayUri }}
+								recyclingKey={displayUri}
+								style={{ width: "100%", height: "100%" }}
+								contentFit="cover"
+								contentPosition="center"
+								onLoad={(e) => handleImageLoad(singleUri, e)}
+								onError={() => markFallback(singleUri)}
+							/>
+						)}
 					</Pressable>
 				</View>
 			</View>
@@ -195,26 +214,37 @@ export function PostMediaCarousel({
 		Math.min(maxHeight, Math.max(Math.min(minFloor, maxHeight), desired));
 
 	const renderTile = (uri: string, index: number, tileExtraCount = 0) => {
-		const displayUri = resolveDisplayUri(uri);
+		const isVideo = isVideoUrl(uri);
+		const displayUri = isVideo
+			? getOriginalMediaUrl(uri)
+			: resolveDisplayUri(uri);
 		return (
 			<Pressable
 				key={`${uri}-${index}`}
 				accessibilityRole="imagebutton"
 				accessibilityLabel={
-					tileExtraCount > 0
-						? `Inspect image ${index + 1} of ${count} (+${tileExtraCount} more)`
-						: `Inspect image ${index + 1} of ${count}`
+					isVideo
+						? tileExtraCount > 0
+							? `Play video ${index + 1} of ${count} (+${tileExtraCount} more)`
+							: `Play video ${index + 1} of ${count}`
+						: tileExtraCount > 0
+							? `Inspect image ${index + 1} of ${count} (+${tileExtraCount} more)`
+							: `Inspect image ${index + 1} of ${count}`
 				}
 				onPress={() => handleImagePress(index)}
 				className="relative flex-1 cursor-pointer overflow-hidden bg-black active:opacity-95">
-				<ExpoImage
-					source={{ uri: displayUri }}
-					recyclingKey={displayUri}
-					style={{ width: "100%", height: "100%" }}
-					contentFit="cover"
-					contentPosition="center"
-					onError={() => markFallback(uri)}
-				/>
+				{isVideo ? (
+					<VideoThumbnail uri={displayUri} compact={count >= 4} />
+				) : (
+					<ExpoImage
+						source={{ uri: displayUri }}
+						recyclingKey={displayUri}
+						style={{ width: "100%", height: "100%" }}
+						contentFit="cover"
+						contentPosition="center"
+						onError={() => markFallback(uri)}
+					/>
+				)}
 				{tileExtraCount > 0 ? (
 					<View className="pointer-events-none absolute inset-0 items-center justify-center bg-black/60">
 						<Text className="font-display text-2xl tracking-wider text-white tabular-nums">
