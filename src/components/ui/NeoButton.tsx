@@ -9,7 +9,7 @@ import {
 	type TextStyle,
 } from "react-native";
 
-import { useThemeColors } from "@/theme";
+import { isLightColor, useThemeColors } from "@/theme";
 
 export type NeoButtonVariant =
 	| "primary"
@@ -93,21 +93,26 @@ export const NeoButton = React.forwardRef(function NeoButton(
 		primary: colors.primaryForeground,
 		secondary: colors.foreground,
 		outline: colors.foreground,
-		destructive: "#faf9f5",
+		destructive: colors.destructiveForeground,
 		green: colors.inkOnAccent,
 	};
 
+	const primaryTrack = isLightColor(colors.primary)
+		? "rgba(0, 0, 0, 0.2)"
+		: "rgba(244, 244, 246, 0.28)";
+	const destructiveTrack = isLightColor(colors.destructive)
+		? "rgba(0, 0, 0, 0.2)"
+		: "rgba(250, 250, 250, 0.3)";
+
 	const indicatorTrackColors: Record<NeoButtonVariant, string> = {
-		primary: colors.isDark
-			? "rgba(244, 244, 246, 0.28)"
-			: "rgba(250, 249, 245, 0.3)",
+		primary: primaryTrack,
 		secondary: colors.isDark
 			? "rgba(231, 231, 236, 0.25)"
 			: "rgba(0, 0, 0, 0.2)",
 		outline: colors.isDark
 			? "rgba(231, 231, 236, 0.25)"
 			: "rgba(0, 0, 0, 0.2)",
-		destructive: "rgba(250, 250, 250, 0.3)",
+		destructive: destructiveTrack,
 		green: "rgba(0, 0, 0, 0.2)",
 	};
 

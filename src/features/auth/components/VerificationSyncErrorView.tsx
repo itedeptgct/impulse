@@ -10,9 +10,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { NeoButton } from "@/components/ui";
 import { LAYOUT_WIDTHS } from "@/lib/responsive";
-import { ThemedStatusBar } from "@/theme";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 export function VerificationSyncErrorView() {
+	const colors = useThemeColors();
 	const insets = useSafeAreaInsets();
 	const queryClient = useQueryClient();
 	const syncError = useAuthStore((state) => state.syncError);
@@ -95,7 +96,7 @@ export function VerificationSyncErrorView() {
 							startContent={
 								<RefreshCw
 									size={16}
-									color="#faf9f5"
+									color={colors.primaryForeground}
 									strokeWidth={2.4}
 								/>
 							}>
@@ -112,7 +113,7 @@ export function VerificationSyncErrorView() {
 							startContent={
 								<LogOut
 									size={16}
-									color="#000000"
+									color={colors.foreground}
 									strokeWidth={2.4}
 								/>
 							}>

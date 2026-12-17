@@ -300,7 +300,7 @@ export default function SettingsScreen() {
 								<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-neo-green">
 									<ShieldCheck
 										size={16}
-										color={colors.foreground}
+										color={colors.inkOnAccent}
 										strokeWidth={2.4}
 									/>
 								</View>
@@ -386,7 +386,7 @@ export default function SettingsScreen() {
 							<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-neo-yellow">
 								<Compass
 									size={16}
-									color={colors.foreground}
+									color={colors.inkOnAccent}
 									strokeWidth={2.3}
 								/>
 							</View>

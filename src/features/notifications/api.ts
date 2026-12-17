@@ -56,6 +56,7 @@ export async function fetchNotifications(
 		`,
 		)
 		.eq("recipient_id", userId)
+		.neq("type", "message")
 		.order("created_at", { ascending: false })
 		.limit(limit);
 
@@ -111,6 +112,7 @@ export async function fetchUnreadNotificationCount(
 		.from("notifications")
 		.select("id", { count: "exact", head: true })
 		.eq("recipient_id", userId)
+		.neq("type", "message")
 		.is("read_at", null);
 
 	if (error) throw error;
@@ -138,6 +140,7 @@ export async function markAllNotificationsRead(userId: string): Promise<void> {
 		.from("notifications")
 		.update({ read_at: new Date().toISOString() })
 		.eq("recipient_id", userId)
+		.neq("type", "message")
 		.is("read_at", null);
 
 	if (error) throw error;

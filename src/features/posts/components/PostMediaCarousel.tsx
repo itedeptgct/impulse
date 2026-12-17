@@ -1,16 +1,12 @@
 import * as Haptics from "expo-haptics";
 import { Image as ExpoImage, type ImageLoadEventData } from "expo-image";
-import { ChevronLeft, ChevronRight } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
-import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { useRef, useState } from "react";
+import { Platform, Pressable, Text, View } from "react-native";
 
 import {
 	getFeedMediaUrl,
 	getOriginalMediaUrl,
-	shouldRenderCarouselSlide,
 } from "@/features/posts/utils/media-variants";
-import { useResponsiveLayout } from "@/lib/responsive";
 
 const DEFAULT_FALLBACK_HEIGHT = 260;
 const DEFAULT_MAX_HEIGHT = 520;
@@ -55,19 +51,13 @@ export function PostMediaCarousel({
 	onMediaPress,
 	className,
 }: PostMediaCarouselProps) {
-	const { isWideViewport } = useResponsiveLayout();
 	const [cardWidth, setCardWidth] = useState(0);
 	const [aspectRatios, setAspectRatios] = useState<Record<string, number>>(
 		{},
 	);
-	const [slideState, setSlideState] = useState<{
-		mediaKey: string;
-		index: number;
-	}>({ mediaKey: "", index: 0 });
 	const [fallbackToOriginal, setFallbackToOriginal] = useState<
 		Record<string, true>
 	>({});
-	const scrollRef = useRef<ScrollView>(null);
 	const lastWidthChangeRef = useRef<{
 		prev: number;
 		curr: number;
@@ -77,13 +67,6 @@ export function PostMediaCarousel({
 		width: number;
 		until: number;
 	} | null>(null);
-
-	const mediaKey = mediaUrls?.join("|") ?? "";
-	const activeIndex = slideState.mediaKey === mediaKey ? slideState.index : 0;
-
-	useEffect(() => {
-		scrollRef.current?.scrollTo({ x: 0, animated: false });
-	}, [mediaKey]);
 
 	if (!mediaUrls || mediaUrls.length === 0) {
 		return null;
@@ -130,23 +113,6 @@ export function PostMediaCarousel({
 			return Math.min(maxHeight, Math.max(MIN_PREVIEW_HEIGHT, height));
 		}
 		const scaledHeight = Math.round(cardWidth / ratio);
-		return Math.max(MIN_PREVIEW_HEIGHT, Math.min(maxHeight, scaledHeight));
-	};
-
-	const computeLockedHeight = (): number => {
-		const loadedRatios = mediaUrls
-			.map((uri) => getKnownAspectRatio(uri))
-			.filter(
-				(ratio): ratio is number => ratio !== undefined && ratio > 0,
-			);
-		if (loadedRatios.length === 0 || cardWidth <= 0) {
-			return Math.min(maxHeight, Math.max(MIN_PREVIEW_HEIGHT, height));
-		}
-		// The tallest image has the smallest width/height ratio. Lock the
-		// carousel container to it so swiping between slides never resizes
-		// the post card; the height only grows when a taller image loads.
-		const tallestRatio = Math.min(...loadedRatios);
-		const scaledHeight = Math.round(cardWidth / tallestRatio);
 		return Math.max(MIN_PREVIEW_HEIGHT, Math.min(maxHeight, scaledHeight));
 	};
 
@@ -222,153 +188,137 @@ export function PostMediaCarousel({
 		);
 	}
 
-	const syncActiveIndexFromOffset = (offsetX: number) => {
-		if (cardWidth <= 0) return;
-		const nextIdx = Math.max(
-			0,
-			Math.min(Math.round(offsetX / cardWidth), mediaUrls.length - 1),
+	const count = mediaUrls.length;
+	const extraCount = count > 5 ? count - 5 : 0;
+
+	const clampGridHeight = (desired: number, minFloor: number): number =>
+		Math.min(maxHeight, Math.max(Math.min(minFloor, maxHeight), desired));
+
+	const renderTile = (uri: string, index: number, tileExtraCount = 0) => {
+		const displayUri = resolveDisplayUri(uri);
+		return (
+			<Pressable
+				key={`${uri}-${index}`}
+				accessibilityRole="imagebutton"
+				accessibilityLabel={
+					tileExtraCount > 0
+						? `Inspect image ${index + 1} of ${count} (+${tileExtraCount} more)`
+						: `Inspect image ${index + 1} of ${count}`
+				}
+				onPress={() => handleImagePress(index)}
+				className="relative flex-1 cursor-pointer overflow-hidden bg-black active:opacity-95">
+				<ExpoImage
+					source={{ uri: displayUri }}
+					recyclingKey={displayUri}
+					style={{ width: "100%", height: "100%" }}
+					contentFit="cover"
+					contentPosition="center"
+					onError={() => markFallback(uri)}
+				/>
+				{tileExtraCount > 0 ? (
+					<View className="pointer-events-none absolute inset-0 items-center justify-center bg-black/60">
+						<Text className="font-display text-2xl tracking-wider text-white tabular-nums">
+							{`+${tileExtraCount}`}
+						</Text>
+					</View>
+				) : null}
+			</Pressable>
 		);
-		setSlideState((prev) =>
-			prev.mediaKey === mediaKey && prev.index === nextIdx
-				? prev
-				: { mediaKey, index: nextIdx },
+	};
+
+	const renderGridContent = () => {
+		if (count === 2) {
+			const gridHeight = clampGridHeight(
+				cardWidth > 0 ? Math.round(cardWidth * 0.62) : height,
+				220,
+			);
+			return (
+				<View
+					style={{ height: gridHeight }}
+					className="w-full flex-row gap-0.5">
+					{renderTile(mediaUrls[0], 0)}
+					{renderTile(mediaUrls[1], 1)}
+				</View>
+			);
+		}
+
+		if (count === 3) {
+			const gridHeight = clampGridHeight(
+				cardWidth > 0 ? Math.round(cardWidth * 0.88) : 320,
+				280,
+			);
+			const topHeight = Math.round(gridHeight * 0.56);
+			const bottomHeight = gridHeight - topHeight;
+			return (
+				<View style={{ height: gridHeight }} className="w-full gap-0.5">
+					<View style={{ height: topHeight }} className="w-full">
+						{renderTile(mediaUrls[0], 0)}
+					</View>
+					<View
+						style={{ height: bottomHeight }}
+						className="w-full flex-row gap-0.5">
+						{renderTile(mediaUrls[1], 1)}
+						{renderTile(mediaUrls[2], 2)}
+					</View>
+				</View>
+			);
+		}
+
+		if (count === 4) {
+			const gridHeight = clampGridHeight(
+				cardWidth > 0 ? Math.round(cardWidth * 0.92) : 320,
+				280,
+			);
+			const topHeight = Math.round(gridHeight / 2);
+			const bottomHeight = gridHeight - topHeight;
+			return (
+				<View style={{ height: gridHeight }} className="w-full gap-0.5">
+					<View
+						style={{ height: topHeight }}
+						className="w-full flex-row gap-0.5">
+						{renderTile(mediaUrls[0], 0)}
+						{renderTile(mediaUrls[1], 1)}
+					</View>
+					<View
+						style={{ height: bottomHeight }}
+						className="w-full flex-row gap-0.5">
+						{renderTile(mediaUrls[2], 2)}
+						{renderTile(mediaUrls[3], 3)}
+					</View>
+				</View>
+			);
+		}
+
+		const gridHeight = clampGridHeight(
+			cardWidth > 0 ? Math.round(cardWidth * 0.88) : 320,
+			280,
+		);
+		const topHeight = Math.round(gridHeight * 0.55);
+		const bottomHeight = gridHeight - topHeight;
+		return (
+			<View style={{ height: gridHeight }} className="w-full gap-0.5">
+				<View
+					style={{ height: topHeight }}
+					className="w-full flex-row gap-0.5">
+					{renderTile(mediaUrls[0], 0)}
+					{renderTile(mediaUrls[1], 1)}
+				</View>
+				<View
+					style={{ height: bottomHeight }}
+					className="w-full flex-row gap-0.5">
+					{renderTile(mediaUrls[2], 2)}
+					{renderTile(mediaUrls[3], 3)}
+					{renderTile(mediaUrls[4], 4, extraCount)}
+				</View>
+			</View>
 		);
 	};
-
-	const scrollToSlide = (targetIndex: number) => {
-		if (cardWidth <= 0) return;
-		const clamped = Math.max(
-			0,
-			Math.min(targetIndex, mediaUrls.length - 1),
-		);
-		scrollRef.current?.scrollTo({
-			x: clamped * cardWidth,
-			animated: true,
-		});
-		setSlideState({ mediaKey, index: clamped });
-	};
-
-	const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-		syncActiveIndexFromOffset(e.nativeEvent.contentOffset.x);
-	};
-
-	const handleMomentumScrollEnd = (
-		e: NativeSyntheticEvent<NativeScrollEvent>,
-	) => {
-		syncActiveIndexFromOffset(e.nativeEvent.contentOffset.x);
-	};
-
-	const resolvedHeight = computeLockedHeight();
 
 	return (
 		<View
-			style={{ height: resolvedHeight }}
-			className={`relative w-full overflow-hidden border-2 border-border bg-black ${className ?? ""}`}>
-			<View
-				onLayout={(e) => handleLayout(e.nativeEvent.layout.width)}
-				className="size-full">
-				{cardWidth > 0 && (
-					<ScrollView
-						ref={scrollRef}
-						horizontal
-						pagingEnabled
-						nestedScrollEnabled
-						showsHorizontalScrollIndicator={false}
-						onScroll={handleScroll}
-						onMomentumScrollEnd={handleMomentumScrollEnd}
-						scrollEventThrottle={64}
-						style={{ width: cardWidth, height: "100%" }}>
-						{mediaUrls.map((uri, index) => {
-							const shouldLoad = shouldRenderCarouselSlide(
-								index,
-								activeIndex,
-								1,
-							);
-							const displayUri = shouldLoad
-								? resolveDisplayUri(uri)
-								: null;
-
-							return (
-								<Pressable
-									key={`${uri}-${index}`}
-									accessibilityRole="imagebutton"
-									accessibilityLabel={`Inspect image ${index + 1} of ${mediaUrls.length}`}
-									onPress={() => handleImagePress(index)}
-									style={{ width: cardWidth, height: "100%" }}
-									className="cursor-pointer active:opacity-95">
-									{displayUri ? (
-										<ExpoImage
-											source={{ uri: displayUri }}
-											recyclingKey={displayUri}
-											style={{
-												width: "100%",
-												height: "100%",
-											}}
-											contentFit="cover"
-											contentPosition="center"
-											onLoad={(e) =>
-												handleImageLoad(uri, e)
-											}
-											onError={() => markFallback(uri)}
-										/>
-									) : (
-										<View className="size-full bg-black" />
-									)}
-								</Pressable>
-							);
-						})}
-					</ScrollView>
-				)}
-			</View>
-
-			{Platform.OS === "web" && isWideViewport && activeIndex > 0 ? (
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel="Previous image"
-					onPress={(e) => {
-						e.stopPropagation();
-						scrollToSlide(activeIndex - 1);
-					}}
-					className="absolute top-1/2 left-2.5 -mt-4 size-8 cursor-pointer items-center justify-center border border-white/40 bg-black/80 hover:bg-black">
-					<ChevronLeft size={16} color="#faf9f5" strokeWidth={2.5} />
-				</Pressable>
-			) : null}
-
-			{Platform.OS === "web" &&
-			isWideViewport &&
-			activeIndex < mediaUrls.length - 1 ? (
-				<Pressable
-					accessibilityRole="button"
-					accessibilityLabel="Next image"
-					onPress={(e) => {
-						e.stopPropagation();
-						scrollToSlide(activeIndex + 1);
-					}}
-					className="absolute top-1/2 right-2.5 -mt-4 size-8 cursor-pointer items-center justify-center border border-white/40 bg-black/80 hover:bg-black">
-					<ChevronRight size={16} color="#faf9f5" strokeWidth={2.5} />
-				</Pressable>
-			) : null}
-
-			{/* Indicator Badge */}
-			<View className="pointer-events-none absolute right-2.5 bottom-2.5 border border-white/40 bg-black/80 px-2 py-0.5">
-				<Text className="font-mono text-2xs tracking-widest text-white uppercase tabular-nums">
-					{`${activeIndex + 1} of ${mediaUrls.length}`}
-				</Text>
-			</View>
-
-			{/* Paging Dots Indicator */}
-			<View className="pointer-events-none absolute bottom-2.5 left-2.5 flex-row items-center gap-1 border border-white/40 bg-black/80 p-1">
-				{mediaUrls.map((_, idx) => (
-					<View
-						key={idx}
-						className={`h-1.5 ${
-							idx === activeIndex
-								? "w-4 bg-neo-green"
-								: "w-1.5 bg-white/50"
-						}`}
-					/>
-				))}
-			</View>
+			onLayout={(e) => handleLayout(e.nativeEvent.layout.width)}
+			className={`w-full overflow-hidden border-2 border-border bg-border ${className ?? ""}`}>
+			{renderGridContent()}
 		</View>
 	);
 }

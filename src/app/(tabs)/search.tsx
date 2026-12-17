@@ -356,7 +356,7 @@ export default function SearchScreen() {
 	);
 
 	const handleOpenComments = useCallback((targetPost: Post) => {
-		router.push(`/post/${targetPost.id}` as any);
+		router.push(`/post/${targetPost.id}?section=comments` as any);
 	}, []);
 
 	const handlePostUpdated = useCallback((updated: Post) => {

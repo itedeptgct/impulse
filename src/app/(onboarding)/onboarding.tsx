@@ -12,7 +12,7 @@ import {
 } from "@/features/onboarding/components/MazeBackground";
 import { MAZE_SWIPE_REBUILD_RATIO } from "@/features/onboarding/maze-engine";
 import { LAYOUT_WIDTHS, useResponsiveLayout } from "@/lib/responsive";
-import { ThemedStatusBar } from "@/theme";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 function createMazeGesture(
 	mazeHandle: MazeBackgroundHandle | null,
@@ -47,6 +47,7 @@ function createMazeGesture(
 }
 
 export default function OnboardingScreen() {
+	const colors = useThemeColors();
 	const insets = useSafeAreaInsets();
 	const { width } = useWindowDimensions();
 	const { showDesktopNav } = useResponsiveLayout();
@@ -117,14 +118,14 @@ export default function OnboardingScreen() {
 								startContent={
 									<UserPlus
 										size={18}
-										color="#faf9f5"
+										color={colors.primaryForeground}
 										strokeWidth={2.5}
 									/>
 								}
 								endContent={
 									<ArrowRight
 										size={18}
-										color="#faf9f5"
+										color={colors.primaryForeground}
 										strokeWidth={2.5}
 									/>
 								}

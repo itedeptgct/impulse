@@ -33,9 +33,9 @@ export const TerminalCodeViewport: React.FC<TerminalCodeViewportProps> = ({
 
 	return (
 		<View
-			className={`overflow-hidden border-2 border-border bg-primary ${className}`}>
+			className={`overflow-hidden border-2 border-border bg-primary-container ${className}`}>
 			{/* Terminal Header Bar */}
-			<View className="flex-row items-center justify-between border-b border-primary-foreground/15 bg-primary-container px-3 py-1.5">
+			<View className="flex-row items-center justify-between border-b border-border bg-primary-container px-3 py-1.5">
 				<Text className="font-bold text-2xs tracking-wider text-neo-green uppercase">
 					{title ?? `> CODE EDITOR // SAVED`}
 				</Text>

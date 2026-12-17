@@ -328,7 +328,7 @@ export default function UserProfileScreen() {
 	);
 
 	const handleOpenComments = useCallback((post: Post) => {
-		router.push(`/post/${post.id}` as any);
+		router.push(`/post/${post.id}?section=comments` as any);
 	}, []);
 
 	const handlePostUpdated = useCallback((updated: Post) => {
@@ -1282,7 +1282,7 @@ export default function UserProfileScreen() {
 							startContent={
 								<Ban
 									size={16}
-									color="#FFFFFF"
+									color={colors.destructiveForeground}
 									strokeWidth={2.2}
 								/>
 							}

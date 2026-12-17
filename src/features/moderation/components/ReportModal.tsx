@@ -5,6 +5,7 @@ import { Platform, Pressable, Text, TextInput, View } from "react-native";
 
 import { MobileSheet, NeoButton } from "@/components/ui";
 import type { GuildId } from "@/features/guilds/types";
+import { useThemeColors } from "@/theme";
 
 import { submitReport, validateReportInput } from "../api";
 import {
@@ -44,6 +45,7 @@ function ReportModalForm({
 	onClose: () => void;
 	onReportSubmitted?: () => void;
 }) {
+	const colors = useThemeColors();
 	const [reason, setReason] = useState<ReportReason>("spam");
 	const [details, setDetails] = useState("");
 	const [isSubmitting, setIsSubmitting] = useState(false);
@@ -266,7 +268,7 @@ function ReportModalForm({
 							startContent={
 								<Flag
 									size={14}
-									color="#faf9f5"
+									color={colors.destructiveForeground}
 									strokeWidth={2.5}
 								/>
 							}

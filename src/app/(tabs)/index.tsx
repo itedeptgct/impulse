@@ -351,7 +351,7 @@ export default function FeedScreen() {
 	);
 
 	const handleOpenComments = useCallback((post: Post) => {
-		router.push(`/post/${post.id}` as any);
+		router.push(`/post/${post.id}?section=comments` as any);
 	}, []);
 
 	const handlePostUpdated = useCallback((updated: Post) => {

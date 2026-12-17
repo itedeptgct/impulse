@@ -23,6 +23,7 @@ import { Platform, Pressable, Text, View } from "react-native";
 
 import { MobileSheet, NeoButton, NeoInput } from "@/components/ui";
 import { toast } from "@/lib/toast";
+import { useThemeColors } from "@/theme";
 
 interface ResubmitVerificationSheetProps {
 	open: boolean;
@@ -43,6 +44,7 @@ export function ResubmitVerificationSheet({
 	onOpenChange,
 	onSubmitted,
 }: ResubmitVerificationSheetProps) {
+	const themeColors = useThemeColors();
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
 	const verification = useAuthStore((state) => state.verification);
@@ -275,8 +277,8 @@ export function ResubmitVerificationSheet({
 									size={14}
 									color={
 										accountType === "student"
-											? "#faf9f5"
-											: "#000000"
+											? themeColors.primaryForeground
+											: themeColors.foreground
 									}
 									strokeWidth={2.4}
 								/>
@@ -307,10 +309,19 @@ export function ResubmitVerificationSheet({
 								}`}>
 								<GraduationCap
 									size={14}
-									color="#000000"
+									color={
+										accountType === "instructor"
+											? themeColors.inkOnAccent
+											: themeColors.foreground
+									}
 									strokeWidth={2.4}
 								/>
-								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+								<Text
+									className={`font-bold text-xs tracking-wider uppercase ${
+										accountType === "instructor"
+											? "text-neo-ink"
+											: "text-foreground"
+									}`}>
 									INSTRUCTOR
 								</Text>
 							</Pressable>
@@ -379,10 +390,10 @@ export function ResubmitVerificationSheet({
 								<View className="flex-row items-center gap-1.5 border border-border bg-neo-green px-2 py-0.5">
 									<Check
 										size={12}
-										color="#000000"
+										color={themeColors.inkOnAccent}
 										strokeWidth={3}
 									/>
-									<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
+									<Text className="font-bold text-3xs tracking-wider text-neo-ink uppercase">
 										ATTACHED
 									</Text>
 								</View>

@@ -305,7 +305,7 @@ export default function RootLayout() {
 					<View className="mb-4 border-2 border-border bg-destructive p-3 shadow-neo-sm">
 						<AlertTriangle
 							size={32}
-							color="#faf9f5"
+							color={themeColors.destructiveForeground}
 							strokeWidth={2.5}
 						/>
 					</View>

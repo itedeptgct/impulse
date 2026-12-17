@@ -390,7 +390,7 @@ export function ChatComposer({
 									className="absolute -top-2 -right-2 size-6 items-center justify-center border-2 border-border bg-destructive">
 									<X
 										size={12}
-										color="#ffffff"
+										color={colors.destructiveForeground}
 										strokeWidth={2.6}
 									/>
 								</Pressable>
@@ -415,7 +415,11 @@ export function ChatComposer({
 								setLocalImageFileSize(null);
 							}}
 							className="absolute -top-2 -right-2 size-6 items-center justify-center border-2 border-border bg-destructive">
-							<X size={12} color="#ffffff" strokeWidth={2.6} />
+							<X
+								size={12}
+								color={colors.destructiveForeground}
+								strokeWidth={2.6}
+							/>
 						</Pressable>
 					</View>
 				</View>

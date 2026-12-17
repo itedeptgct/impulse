@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ImpulseWordmark, NeoButton } from "@/components/ui";
 import { toast } from "@/lib/toast";
-import { ThemedStatusBar } from "@/theme";
+import { ThemedStatusBar, useThemeColors } from "@/theme";
 
 type CallbackOutcome =
 	| {
@@ -46,6 +46,7 @@ function triggerNotificationHaptic(type: "success" | "error") {
 }
 
 export default function AuthCallbackScreen() {
+	const colors = useThemeColors();
 	const insets = useSafeAreaInsets();
 	const linkingUrl = Linking.useLinkingURL();
 	const searchParams = useLocalSearchParams();
@@ -323,7 +324,7 @@ export default function AuthCallbackScreen() {
 								endContent={
 									<ArrowRight
 										size={18}
-										color="#faf9f5"
+										color={colors.primaryForeground}
 										strokeWidth={2.5}
 									/>
 								}>
@@ -357,7 +358,7 @@ export default function AuthCallbackScreen() {
 								endContent={
 									<ArrowRight
 										size={18}
-										color="#faf9f5"
+										color={colors.primaryForeground}
 										strokeWidth={2.5}
 									/>
 								}>
@@ -367,7 +368,10 @@ export default function AuthCallbackScreen() {
 					</Animated.View>
 				) : (
 					<View className="my-auto items-center border-2 border-border bg-card p-6 shadow-neo">
-						<ActivityIndicator size="large" color="#000000" />
+						<ActivityIndicator
+							size="large"
+							color={colors.foreground}
+						/>
 						<Text className="mt-4 text-center font-bold text-xs tracking-widest text-foreground uppercase">
 							{isRecoveryUrl
 								? "VERIFYING RECOVERY LINK..."

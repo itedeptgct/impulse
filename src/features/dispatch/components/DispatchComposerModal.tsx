@@ -50,7 +50,7 @@ import { validateUploadFileSize } from "@/lib/media-validation";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 import { useWebImagePaste } from "@/lib/use-web-image-paste";
-import { useThemeColors } from "@/theme";
+import { ensureReadableColor, useThemeColors } from "@/theme";
 
 export interface DispatchComposerModalProps {
 	visible?: boolean;
@@ -103,6 +103,10 @@ export function DispatchComposerModal({
 	const { isWideViewport } = useResponsiveLayout();
 	const fullBleed = !isWideViewport;
 	const themeColors = useThemeColors();
+	const selectedTargetColor = ensureReadableColor(
+		themeColors.yellow,
+		themeColors.primary,
+	);
 
 	const userRole = profile?.role;
 	const userGuild = profile?.guild ?? null;
@@ -641,16 +645,25 @@ export function DispatchComposerModal({
 															{isSelected && (
 																<Check
 																	size={13}
-																	color="#FFE600"
+																	color={
+																		selectedTargetColor
+																	}
 																	strokeWidth={
 																		2.8
 																	}
 																/>
 															)}
 															<Text
+																style={
+																	isSelected
+																		? {
+																				color: selectedTargetColor,
+																			}
+																		: undefined
+																}
 																className={`font-bold text-2xs tracking-widest uppercase ${
 																	isSelected
-																		? "text-neo-yellow"
+																		? ""
 																		: "text-foreground"
 																}`}>
 																{opt.label}
@@ -694,16 +707,25 @@ export function DispatchComposerModal({
 															{isSelected && (
 																<Check
 																	size={13}
-																	color="#FFE600"
+																	color={
+																		selectedTargetColor
+																	}
 																	strokeWidth={
 																		2.8
 																	}
 																/>
 															)}
 															<Text
+																style={
+																	isSelected
+																		? {
+																				color: selectedTargetColor,
+																			}
+																		: undefined
+																}
 																className={`font-bold text-2xs tracking-widest uppercase ${
 																	isSelected
-																		? "text-neo-yellow"
+																		? ""
 																		: "text-foreground"
 																}`}>
 																{opt.label}

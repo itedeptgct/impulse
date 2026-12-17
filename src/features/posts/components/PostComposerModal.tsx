@@ -33,7 +33,7 @@ import {
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 import { useWebImagePaste } from "@/lib/use-web-image-paste";
-import { useThemeColors } from "@/theme";
+import { ensureReadableColor, useThemeColors } from "@/theme";
 
 import {
 	createPost,
@@ -808,23 +808,41 @@ export function PostComposerModal({
 											? "bg-primary"
 											: "bg-surface active:bg-secondary"
 									}`}>
-									<Shield
-										size={14}
-										color={
-											visibility === "house"
-												? themeColors.green
-												: themeColors.foreground
-										}
-										strokeWidth={2.4}
-									/>
-									<Text
-										className={`font-bold text-xs tracking-widest uppercase ${
-											visibility === "house"
-												? "text-neo-green"
-												: "text-foreground"
-										}`}>
-										HOUSE-ONLY
-									</Text>
+									{(() => {
+										const houseSelectedColor =
+											ensureReadableColor(
+												themeColors.green,
+												themeColors.primary,
+											);
+										return (
+											<>
+												<Shield
+													size={14}
+													color={
+														visibility === "house"
+															? houseSelectedColor
+															: themeColors.foreground
+													}
+													strokeWidth={2.4}
+												/>
+												<Text
+													style={
+														visibility === "house"
+															? {
+																	color: houseSelectedColor,
+																}
+															: undefined
+													}
+													className={`font-bold text-xs tracking-widest uppercase ${
+														visibility === "house"
+															? ""
+															: "text-foreground"
+													}`}>
+													HOUSE-ONLY
+												</Text>
+											</>
+										);
+									})()}
 								</Pressable>
 							</View>
 						</View>
