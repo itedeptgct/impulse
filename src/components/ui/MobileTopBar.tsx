@@ -13,7 +13,6 @@ import {
 	Search,
 	Settings,
 	Shield,
-	User,
 } from "lucide-react-native";
 import { Drawer, Tour } from "panelui-native";
 import React, { useState } from "react";
@@ -160,12 +159,6 @@ export function MobileTopBar({
 
 	const drawerLinks = [
 		{
-			key: "profile",
-			label: "VIEW PROFILE",
-			icon: User,
-			onPress: () => navigateFromDrawer("/(tabs)/profile"),
-		},
-		{
 			key: "saved",
 			label: "SAVED POSTS",
 			icon: Bookmark,
@@ -246,7 +239,11 @@ export function MobileTopBar({
 				/>
 
 				<Drawer.Body className="py-4">
-					<View className="mb-4 border-2 border-border bg-card p-3 shadow-neo-xs">
+					<Pressable
+						accessibilityRole="button"
+						accessibilityLabel="View your profile"
+						onPress={() => navigateFromDrawer("/(tabs)/profile")}
+						className="mb-4 cursor-pointer border-2 border-border bg-card p-3 shadow-neo-xs active:translate-x-px active:translate-y-px active:bg-secondary active:shadow-none">
 						<View className="flex-row items-center gap-3">
 							<View className="size-12 shrink-0 items-center justify-center overflow-hidden border-2 border-border bg-primary">
 								{profile?.avatar_url?.startsWith("http") ? (
@@ -279,6 +276,11 @@ export function MobileTopBar({
 										"user"}
 								</Text>
 							</View>
+							<ChevronRight
+								size={16}
+								color={colors.mutedForeground}
+								strokeWidth={2.4}
+							/>
 						</View>
 
 						<View className="mt-3 flex-row flex-wrap items-center gap-1.5">
@@ -302,7 +304,7 @@ export function MobileTopBar({
 								</View>
 							) : null}
 						</View>
-					</View>
+					</Pressable>
 
 					<Text className="mb-2 font-mono text-2xs tracking-widest text-muted-foreground uppercase">
 						NAVIGATION

@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { downloadMedia } from "@/features/posts/utils/downloadMedia";
 import { getOriginalMediaUrl } from "@/features/posts/utils/media-variants";
+import { isVideoUrl } from "@/lib/media-types";
 import { toast } from "@/lib/toast";
 import { useThemeColors } from "@/theme";
 
@@ -134,11 +135,17 @@ export function MessageActionsOverlay({
 	const handleSaveImage = async (rawUrl: string) => {
 		closeOverlay();
 		const url = getOriginalMediaUrl(rawUrl);
+		const isVideo = isVideoUrl(url);
 		const result = await downloadMedia(url);
 		if (result.success) {
-			toast.success("Image saved");
+			toast.success(isVideo ? "Video saved" : "Image saved");
 		} else {
-			toast.error(result.error || "Failed to save image.");
+			toast.error(
+				result.error ||
+					(isVideo
+						? "Failed to save video."
+						: "Failed to save image."),
+			);
 		}
 	};
 

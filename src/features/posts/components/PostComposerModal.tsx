@@ -29,7 +29,10 @@ import {
 	KeyboardAwareScrollView,
 	ModalSurface,
 	NeoButton,
+	VideoThumbnail,
 } from "@/components/ui";
+import { isVideoAsset, isVideoUrl } from "@/lib/media-types";
+import { validateUploadFileSize } from "@/lib/media-validation";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 import { useWebImagePaste } from "@/lib/use-web-image-paste";
@@ -176,6 +179,7 @@ export function PostComposerModal({
 	const [tagInput, setTagInput] = useState("");
 	const [isAddingTag, setIsAddingTag] = useState(false);
 	const [mediaUrls, setMediaUrls] = useState<string[]>([]);
+	const [videoUris, setVideoUris] = useState<Record<string, true>>({});
 	const [pollEnabled, setPollEnabled] = useState(false);
 	const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
 	const [pollAllowCustomChoices, setPollAllowCustomChoices] = useState(false);
@@ -204,6 +208,7 @@ export function PostComposerModal({
 		setActiveTray(tray);
 		setSelectedTags([]);
 		setMediaUrls([]);
+		setVideoUris({});
 		setPollEnabled(false);
 		setPollOptions(["", ""]);
 		setPollAllowCustomChoices(false);
@@ -419,21 +424,45 @@ export function PostComposerModal({
 	const pickMedia = async () => {
 		try {
 			const result = await ImagePicker.launchImageLibraryAsync({
-				mediaTypes: ["images"],
+				mediaTypes: ["images", "videos"],
 				allowsMultipleSelection: true,
 			});
 			if (result.canceled || !result.assets?.length) return;
 
-			const validUris = result.assets
-				.filter((asset) => isAllowedPostMediaAsset(asset))
-				.map((asset) => asset.uri)
-				.filter(Boolean);
+			for (const asset of result.assets) {
+				const sizeCheck = validateUploadFileSize(
+					asset.fileSize,
+					isVideoAsset(asset),
+				);
+				if (!sizeCheck.valid) {
+					setError(
+						sizeCheck.error ||
+							"File exceeds the upload size limit.",
+					);
+					return;
+				}
+			}
+
+			const allowedAssets = result.assets.filter(
+				(asset) => isAllowedPostMediaAsset(asset) && asset.uri,
+			);
+			const validUris = allowedAssets.map((asset) => asset.uri);
 
 			if (validUris.length > 0) {
+				const nextVideos: Record<string, true> = {};
+				for (const asset of allowedAssets) {
+					if (isVideoAsset(asset) && asset.uri) {
+						nextVideos[asset.uri] = true;
+					}
+				}
+				if (Object.keys(nextVideos).length > 0) {
+					setVideoUris((prev) => ({ ...prev, ...nextVideos }));
+				}
 				setMediaUrls((prev) =>
 					Array.from(new Set([...prev, ...validUris])),
 				);
 				setActiveTray("media");
+				setError(null);
 			}
 		} catch (err: unknown) {
 			setError((err as Error).message || "Unable to open media library.");
@@ -906,47 +935,79 @@ export function PostComposerModal({
 								{/* Attached Media Strip */}
 								{mediaUrls.length > 0 && (
 									<View className="flex-row flex-wrap gap-2.5 border-t-2 border-border bg-surface p-3">
-										{mediaUrls.map((uri, idx) => (
-											<View
-												key={uri}
-												className="relative size-18 border-2 border-border bg-card">
-												<ExpoImage
-													source={{ uri }}
-													style={{
-														width: "100%",
-														height: "100%",
-													}}
-													contentFit="cover"
-												/>
-												<Pressable
-													accessibilityRole="button"
-													accessibilityLabel={`Remove image ${idx + 1}`}
-													onPress={() => {
-														const next =
-															mediaUrls.filter(
-																(_, i) =>
-																	i !== idx,
-															);
-														setMediaUrls(next);
-														if (
-															next.length === 0 &&
-															activeTray ===
-																"media"
-														) {
-															setActiveTray(null);
-														}
-													}}
-													className="absolute -top-1.5 -right-1.5 border border-border bg-destructive p-0.5">
-													<X
-														size={10}
-														color={
-															themeColors.destructiveForeground
-														}
-														strokeWidth={2.5}
-													/>
-												</Pressable>
-											</View>
-										))}
+										{mediaUrls.map((uri, idx) => {
+											const isVideo =
+												isVideoUrl(uri) ||
+												Boolean(videoUris[uri]);
+											return (
+												<View
+													key={uri}
+													className="relative size-18 border-2 border-border bg-card">
+													{isVideo ? (
+														<VideoThumbnail
+															uri={uri}
+															compact
+														/>
+													) : (
+														<ExpoImage
+															source={{ uri }}
+															style={{
+																width: "100%",
+																height: "100%",
+															}}
+															contentFit="cover"
+														/>
+													)}
+													<Pressable
+														accessibilityRole="button"
+														accessibilityLabel={`Remove media ${idx + 1}`}
+														onPress={() => {
+															const next =
+																mediaUrls.filter(
+																	(_, i) =>
+																		i !==
+																		idx,
+																);
+															setMediaUrls(next);
+															if (
+																videoUris[uri]
+															) {
+																setVideoUris(
+																	(prev) => {
+																		const rest =
+																			{
+																				...prev,
+																			};
+																		delete rest[
+																			uri
+																		];
+																		return rest;
+																	},
+																);
+															}
+															if (
+																next.length ===
+																	0 &&
+																activeTray ===
+																	"media"
+															) {
+																setActiveTray(
+																	null,
+																);
+															}
+														}}
+														className="absolute -top-1.5 -right-1.5 border border-border bg-destructive p-0.5">
+														<X
+															size={10}
+															color={
+																themeColors.destructiveForeground
+															}
+															strokeWidth={2.5}
+														/>
+													</Pressable>
+												</View>
+											);
+										})}
 									</View>
 								)}
 

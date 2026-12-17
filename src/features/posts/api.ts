@@ -241,6 +241,13 @@ function extensionFromMimeType(contentType?: string | null): string | null {
 		case "image/jpeg":
 		case "image/jpg":
 			return "jpg";
+		case "video/mp4":
+		case "video/x-m4v":
+			return "mp4";
+		case "video/quicktime":
+			return "mov";
+		case "video/webm":
+			return "webm";
 		default:
 			return null;
 	}
@@ -272,7 +279,10 @@ export async function uploadPostMedia(
 		extensionFromMimeType(contentType) || uriExtension || "jpg";
 	const filePath = `${userId}/${Date.now()}-${index}.${extension}`;
 
-	const feedVariant = await generateFeedMediaVariant(uri, contentType);
+	const isVideo = contentType.toLowerCase().startsWith("video/");
+	const feedVariant = isVideo
+		? null
+		: await generateFeedMediaVariant(uri, contentType);
 	const shouldUploadVariant =
 		feedVariant !== null &&
 		feedVariant.data.byteLength > 0 &&

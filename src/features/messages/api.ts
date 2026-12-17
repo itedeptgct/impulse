@@ -3,6 +3,7 @@ import {
 	getContentTypeFromExtension,
 	readUriAsBinary,
 } from "@/features/auth/utils/upload-utils";
+import { getMediaKind, isVideoUrl } from "@/lib/media-types";
 import {
 	validateBatchFileSizes,
 	validateUploadFileSize,
@@ -670,6 +671,7 @@ export async function uploadChatMedia(
 export async function uploadChatMediaFromUri(
 	userId: string,
 	uri: string,
+	mimeTypeHint?: string | null,
 ): Promise<string> {
 	const isOpaqueUri =
 		uri.startsWith("data:") ||
@@ -683,7 +685,9 @@ export async function uploadChatMediaFromUri(
 			: null;
 	const uriExtension =
 		extCandidate && extCandidate.length <= 5 ? extCandidate : null;
-	const fallbackMime = getContentTypeFromExtension(uriExtension || "jpg");
+	const normalizedHint = mimeTypeHint?.split(";")[0]?.trim().toLowerCase();
+	const fallbackMime =
+		normalizedHint || getContentTypeFromExtension(uriExtension || "jpg");
 
 	const { data: binaryData, contentType } = await readUriAsBinary(
 		uri,
@@ -699,7 +703,13 @@ export async function uploadChatMediaFromUri(
 					? "gif"
 					: mime === "image/jpeg" || mime === "image/jpg"
 						? "jpg"
-						: uriExtension || "jpg";
+						: mime === "video/mp4" || mime === "video/x-m4v"
+							? "mp4"
+							: mime === "video/quicktime"
+								? "mov"
+								: mime === "video/webm"
+									? "webm"
+									: uriExtension || "jpg";
 
 	return uploadChatMedia(userId, binaryData, extension, contentType);
 }
@@ -968,6 +978,8 @@ export interface BatchImageAssetInput {
 	width?: number;
 	height?: number;
 	fileSize?: number | null;
+	type?: "image" | "video";
+	mimeType?: string | null;
 }
 
 export async function sendBatchImageMessage(
@@ -975,21 +987,29 @@ export async function sendBatchImageMessage(
 	senderId: string,
 	assets: BatchImageAssetInput[],
 	caption?: string,
+	replyToId?: string | null,
 ): Promise<Message> {
 	const validation = validateBatchFileSizes(assets);
 	if (!validation.valid) {
 		throw new Error(
-			validation.error || "File exceeds the 20 MB size limit.",
+			validation.error || "File exceeds the upload size limit.",
 		);
 	}
 
 	const uploadedUrls = await Promise.all(
-		assets.map((asset) => uploadChatMediaFromUri(senderId, asset.uri)),
+		assets.map((asset) =>
+			uploadChatMediaFromUri(senderId, asset.uri, asset.mimeType),
+		),
 	);
 
 	const attachments: MessageAttachment[] = assets.map((asset, index) => ({
 		url: uploadedUrls[index],
-		type: "image",
+		type:
+			asset.type ??
+			(isVideoUrl(uploadedUrls[index]) ||
+			getMediaKind(asset.uri, asset.mimeType) === "video"
+				? "video"
+				: "image"),
 		width: asset.width,
 		height: asset.height,
 		size: asset.fileSize ?? undefined,
@@ -999,6 +1019,7 @@ export async function sendBatchImageMessage(
 		content: caption,
 		mediaUrls: uploadedUrls,
 		attachments,
+		replyToId,
 	});
 
 	await supabase

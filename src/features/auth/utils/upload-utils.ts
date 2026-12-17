@@ -9,6 +9,13 @@ export function getContentTypeFromExtension(extension?: string | null): string {
 			return "image/gif";
 		case "pdf":
 			return "application/pdf";
+		case "mp4":
+		case "m4v":
+			return "video/mp4";
+		case "mov":
+			return "video/quicktime";
+		case "webm":
+			return "video/webm";
 		case "jpg":
 		case "jpeg":
 		default:

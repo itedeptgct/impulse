@@ -88,11 +88,12 @@ module.exports = {
 			"expo-router",
 			"expo-status-bar",
 			"expo-image",
+			"expo-video",
 			[
 				"expo-image-picker",
 				{
 					photosPermission:
-						"Allow Impulse to access your photos so you can attach media to posts.",
+						"Allow Impulse to access your photos and videos so you can attach media to posts and messages.",
 					cameraPermission:
 						"Allow Impulse to use your camera so you can take photos for posts and messages.",
 				},
@@ -134,9 +135,9 @@ module.exports = {
 				{
 					photosPermission: "Allow Impulse to access your photos.",
 					savePhotosPermission:
-						"Allow Impulse to save photos to your library.",
+						"Allow Impulse to save photos and videos to your library.",
 					isAccessMediaLocationEnabled: false,
-					granularPermissions: ["photo"],
+					granularPermissions: ["photo", "video"],
 				},
 			],
 			[

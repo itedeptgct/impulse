@@ -23,12 +23,14 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
+import { VideoPlayer, VideoThumbnail } from "@/components/ui/VideoPlayer";
 import { downloadMedia } from "@/features/posts/utils/downloadMedia";
 import {
 	getFeedMediaUrl,
 	getOriginalMediaUrl,
 	shouldRenderCarouselSlide,
 } from "@/features/posts/utils/media-variants";
+import { isVideoUrl } from "@/lib/media-types";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { toast } from "@/lib/toast";
 
@@ -127,7 +129,8 @@ export function PostMediaLightboxModal({
 		0,
 		Math.min(activeIndex, Math.max(0, safeMediaUrls.length - 1)),
 	);
-	const isZoomed = zoomLevel > 1.01;
+	const currentIsVideo = isVideoUrl(safeMediaUrls[safeIndex]);
+	const isZoomed = !currentIsVideo && zoomLevel > 1.01;
 
 	const clampZoom = useCallback((next: number) => {
 		const clamped = Math.min(
@@ -174,13 +177,19 @@ export function PostMediaLightboxModal({
 		const handleKeyDown = (event: KeyboardEvent) => {
 			if (event.key === "Escape") {
 				onClose();
-			} else if (event.key === "+" || event.key === "=") {
+			} else if (
+				!currentIsVideo &&
+				(event.key === "+" || event.key === "=")
+			) {
 				event.preventDefault();
 				handleZoomIn();
-			} else if (event.key === "-" || event.key === "_") {
+			} else if (
+				!currentIsVideo &&
+				(event.key === "-" || event.key === "_")
+			) {
 				event.preventDefault();
 				handleZoomOut();
-			} else if (event.key === "0") {
+			} else if (!currentIsVideo && event.key === "0") {
 				event.preventDefault();
 				handleResetZoom();
 			} else if (event.key === "ArrowLeft" && hasMultiple) {
@@ -206,7 +215,7 @@ export function PostMediaLightboxModal({
 			}
 		};
 		const handleWheel = (event: WheelEvent) => {
-			if (Math.abs(event.deltaY) < 1) return;
+			if (currentIsVideo || Math.abs(event.deltaY) < 1) return;
 			event.preventDefault();
 			const delta = event.deltaY < 0 ? 0.25 : -0.25;
 			setZoomLevel((prev) => clampZoom(prev + delta));
@@ -223,6 +232,7 @@ export function PostMediaLightboxModal({
 		safeIndex,
 		safeMediaUrls.length,
 		viewportWidth,
+		currentIsVideo,
 		onClose,
 		handleZoomIn,
 		handleZoomOut,
@@ -276,62 +286,64 @@ export function PostMediaLightboxModal({
 					</View>
 
 					<View className="flex-row items-center gap-2">
-						<View className="flex-row items-center border border-white/30 bg-white/10">
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Zoom out"
-								hitSlop={6}
-								disabled={zoomLevel <= MIN_MEDIA_ZOOM}
-								onPress={() => {
-									triggerHaptic();
-									handleZoomOut();
-								}}
-								className={`size-9 cursor-pointer items-center justify-center ${
-									zoomLevel <= MIN_MEDIA_ZOOM
-										? "opacity-40"
-										: "hover:bg-white/20 active:bg-white/20"
-								}`}>
-								<ZoomOut
-									size={15}
-									color="#ffffff"
-									strokeWidth={2.3}
-								/>
-							</Pressable>
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Reset zoom"
-								hitSlop={4}
-								disabled={!isZoomed}
-								onPress={() => {
-									triggerHaptic();
-									handleResetZoom();
-								}}
-								className="h-9 min-w-12 cursor-pointer items-center justify-center border-x border-white/20 px-2 hover:bg-white/20 active:bg-white/20">
-								<Text className="font-mono text-2xs text-white tabular-nums">
-									{Math.round(zoomLevel * 100)}%
-								</Text>
-							</Pressable>
-							<Pressable
-								accessibilityRole="button"
-								accessibilityLabel="Zoom in"
-								hitSlop={6}
-								disabled={zoomLevel >= MAX_MEDIA_ZOOM}
-								onPress={() => {
-									triggerHaptic();
-									handleZoomIn();
-								}}
-								className={`size-9 cursor-pointer items-center justify-center ${
-									zoomLevel >= MAX_MEDIA_ZOOM
-										? "opacity-40"
-										: "hover:bg-white/20 active:bg-white/20"
-								}`}>
-								<ZoomIn
-									size={15}
-									color="#ffffff"
-									strokeWidth={2.3}
-								/>
-							</Pressable>
-						</View>
+						{!currentIsVideo ? (
+							<View className="flex-row items-center border border-white/30 bg-white/10">
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Zoom out"
+									hitSlop={6}
+									disabled={zoomLevel <= MIN_MEDIA_ZOOM}
+									onPress={() => {
+										triggerHaptic();
+										handleZoomOut();
+									}}
+									className={`size-9 cursor-pointer items-center justify-center ${
+										zoomLevel <= MIN_MEDIA_ZOOM
+											? "opacity-40"
+											: "hover:bg-white/20 active:bg-white/20"
+									}`}>
+									<ZoomOut
+										size={15}
+										color="#ffffff"
+										strokeWidth={2.3}
+									/>
+								</Pressable>
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Reset zoom"
+									hitSlop={4}
+									disabled={!isZoomed}
+									onPress={() => {
+										triggerHaptic();
+										handleResetZoom();
+									}}
+									className="h-9 min-w-12 cursor-pointer items-center justify-center border-x border-white/20 px-2 hover:bg-white/20 active:bg-white/20">
+									<Text className="font-mono text-2xs text-white tabular-nums">
+										{Math.round(zoomLevel * 100)}%
+									</Text>
+								</Pressable>
+								<Pressable
+									accessibilityRole="button"
+									accessibilityLabel="Zoom in"
+									hitSlop={6}
+									disabled={zoomLevel >= MAX_MEDIA_ZOOM}
+									onPress={() => {
+										triggerHaptic();
+										handleZoomIn();
+									}}
+									className={`size-9 cursor-pointer items-center justify-center ${
+										zoomLevel >= MAX_MEDIA_ZOOM
+											? "opacity-40"
+											: "hover:bg-white/20 active:bg-white/20"
+									}`}>
+									<ZoomIn
+										size={15}
+										color="#ffffff"
+										strokeWidth={2.3}
+									/>
+								</Pressable>
+							</View>
+						) : null}
 
 						<Pressable
 							accessibilityRole="button"
@@ -411,6 +423,7 @@ export function PostMediaLightboxModal({
 							const shouldLoadOriginal =
 								shouldRenderCarouselSlide(idx, safeIndex, 1);
 							const originalUri = getOriginalMediaUrl(uri);
+							const isVideo = isVideoUrl(originalUri);
 							return (
 								<View
 									key={`${uri}-${idx}`}
@@ -431,19 +444,60 @@ export function PostMediaLightboxModal({
 										}}
 										className="absolute inset-0 cursor-pointer"
 									/>
-									{shouldLoadOriginal && (
-										<ZoomableMediaSlide
-											uri={originalUri}
-											width={viewportWidth}
-											height={viewportHeight}
-											zoomLevel={
-												idx === safeIndex
-													? zoomLevel
-													: MIN_MEDIA_ZOOM
-											}
-											onZoomChange={setZoomLevel}
-										/>
-									)}
+									{shouldLoadOriginal ? (
+										isVideo ? (
+											<View
+												style={{
+													width: isWideViewport
+														? Math.max(
+																240,
+																viewportWidth -
+																	(hasMultiple
+																		? 128
+																		: 64),
+															)
+														: viewportWidth,
+													height: isWideViewport
+														? Math.max(
+																200,
+																viewportHeight -
+																	48,
+															)
+														: viewportHeight,
+												}}
+												className="overflow-hidden bg-black">
+												{idx === safeIndex ? (
+													<VideoPlayer
+														uri={originalUri}
+														autoPlay
+														nativeControls
+														allowsFullscreen
+														contentFit="contain"
+														style={{
+															width: "100%",
+															height: "100%",
+														}}
+													/>
+												) : (
+													<VideoThumbnail
+														uri={originalUri}
+													/>
+												)}
+											</View>
+										) : (
+											<ZoomableMediaSlide
+												uri={originalUri}
+												width={viewportWidth}
+												height={viewportHeight}
+												zoomLevel={
+													idx === safeIndex
+														? zoomLevel
+														: MIN_MEDIA_ZOOM
+												}
+												onZoomChange={setZoomLevel}
+											/>
+										)
+									) : null}
 								</View>
 							);
 						})}
@@ -500,9 +554,12 @@ export function PostMediaLightboxModal({
 						}}>
 						{safeMediaUrls.map((uri, idx) => {
 							const isSelected = idx === safeIndex;
-							const thumbUri = thumbFallback[uri]
+							const isVideo = isVideoUrl(uri);
+							const thumbUri = isVideo
 								? getOriginalMediaUrl(uri)
-								: getFeedMediaUrl(uri);
+								: thumbFallback[uri]
+									? getOriginalMediaUrl(uri)
+									: getFeedMediaUrl(uri);
 							return (
 								<Pressable
 									key={`${uri}-${idx}`}
@@ -518,29 +575,36 @@ export function PostMediaLightboxModal({
 											? "border-neo-green"
 											: "border-white/20 opacity-45 hover:opacity-85"
 									}`}>
-									<ExpoImage
-										source={{ uri: thumbUri }}
-										style={{
-											width: "100%",
-											height: "100%",
-										}}
-										contentFit="cover"
-										onError={() => {
-											if (
-												getFeedMediaUrl(uri) !==
-												getOriginalMediaUrl(uri)
-											) {
-												setThumbFallback((prev) =>
-													prev[uri]
-														? prev
-														: {
-																...prev,
-																[uri]: true,
-															},
-												);
-											}
-										}}
-									/>
+									{isVideo ? (
+										<VideoThumbnail
+											uri={thumbUri}
+											compact
+										/>
+									) : (
+										<ExpoImage
+											source={{ uri: thumbUri }}
+											style={{
+												width: "100%",
+												height: "100%",
+											}}
+											contentFit="cover"
+											onError={() => {
+												if (
+													getFeedMediaUrl(uri) !==
+													getOriginalMediaUrl(uri)
+												) {
+													setThumbFallback((prev) =>
+														prev[uri]
+															? prev
+															: {
+																	...prev,
+																	[uri]: true,
+																},
+													);
+												}
+											}}
+										/>
+									)}
 								</Pressable>
 							);
 						})}

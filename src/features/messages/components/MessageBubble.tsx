@@ -26,6 +26,7 @@ import Animated, {
 	withTiming,
 } from "react-native-reanimated";
 
+import { VideoThumbnail } from "@/components/ui/VideoPlayer";
 import { UserRoleBadge } from "@/features/auth/components/UserRoleBadge";
 import {
 	getFeedMediaUrl,
@@ -33,12 +34,14 @@ import {
 } from "@/features/posts/utils/media-variants";
 import { parseMentionSegments } from "@/features/posts/utils/mentions";
 import { handleSpecialMentionPress } from "@/features/posts/utils/special-mention-navigation";
+import { isVideoUrl } from "@/lib/media-types";
 import { useResponsiveLayout } from "@/lib/responsive";
 import { ensureReadableColor, isLightColor, useThemeColors } from "@/theme";
 
 import type {
 	ConversationParticipant,
 	ConversationType,
+	MessageAttachment,
 	OptimisticMessage,
 } from "../types";
 import {
@@ -91,6 +94,7 @@ interface MessageBubbleProps {
 interface MediaCollageProps {
 	messageId: string;
 	urls: string[];
+	attachments?: MessageAttachment[] | null;
 	onMediaPress?: (urls: string[], index: number) => void;
 	onLongPress: () => void;
 }
@@ -98,6 +102,7 @@ interface MediaCollageProps {
 function MediaCollage({
 	messageId,
 	urls,
+	attachments,
 	onMediaPress,
 	onLongPress,
 }: MediaCollageProps) {
@@ -142,26 +147,43 @@ function MediaCollage({
 		extraCount = 0,
 		tileStyle?: { width?: number; height?: number },
 	) => {
-		const displayUri = resolveDisplayUri(url);
+		const isVideo =
+			attachments?.[index]?.type === "video" || isVideoUrl(url);
+		const displayUri = isVideo
+			? getOriginalMediaUrl(url)
+			: resolveDisplayUri(url);
 		return (
 			<Pressable
 				key={`${messageId}-media-${index}`}
 				accessibilityRole="imagebutton"
-				accessibilityLabel={`View media ${index + 1} of ${urls.length} fullscreen`}
+				accessibilityLabel={
+					isVideo
+						? `Play video ${index + 1} of ${urls.length}`
+						: `View media ${index + 1} of ${urls.length} fullscreen`
+				}
 				onPress={() => onMediaPress?.(urls, index)}
 				onLongPress={onLongPress}
 				delayLongPress={300}
 				style={tileStyle}
 				className={`relative cursor-pointer overflow-hidden border-2 border-border bg-primary hover:opacity-95 active:opacity-90 ${styleClass}`}>
-				<ExpoImage
-					source={{ uri: displayUri }}
-					recyclingKey={displayUri}
-					style={{ width: "100%", height: "100%" }}
-					contentFit="cover"
-					contentPosition="center"
-					onLoad={urls.length === 1 ? handleSingleLoad : undefined}
-					onError={() => markFallback(url)}
-				/>
+				{isVideo ? (
+					<VideoThumbnail
+						uri={displayUri}
+						compact={urls.length > 1}
+					/>
+				) : (
+					<ExpoImage
+						source={{ uri: displayUri }}
+						recyclingKey={displayUri}
+						style={{ width: "100%", height: "100%" }}
+						contentFit="cover"
+						contentPosition="center"
+						onLoad={
+							urls.length === 1 ? handleSingleLoad : undefined
+						}
+						onError={() => markFallback(url)}
+					/>
+				)}
 				{extraCount > 0 ? (
 					<View className="absolute inset-0 items-center justify-center bg-black/65">
 						<Text className="font-display text-lg text-white">
@@ -174,18 +196,25 @@ function MediaCollage({
 	};
 
 	if (urls.length === 1) {
+		const firstIsVideo =
+			attachments?.[0]?.type === "video" || isVideoUrl(urls[0]);
 		const minHeight = 140;
 		const maxHeight = isWideViewport ? 360 : 280;
-		const fallbackHeight = isWideViewport ? 240 : 184;
-		const singleHeight = singleAspectRatio
-			? Math.max(
-					minHeight,
-					Math.min(
-						maxHeight,
-						Math.round(collageWidth / singleAspectRatio),
-					),
-				)
-			: fallbackHeight;
+		const fallbackHeight = firstIsVideo
+			? Math.round(collageWidth * (9 / 16))
+			: isWideViewport
+				? 240
+				: 184;
+		const singleHeight =
+			!firstIsVideo && singleAspectRatio
+				? Math.max(
+						minHeight,
+						Math.min(
+							maxHeight,
+							Math.round(collageWidth / singleAspectRatio),
+						),
+					)
+				: fallbackHeight;
 
 		return renderTile(urls[0], 0, "", 0, {
 			width: collageWidth,
@@ -424,11 +453,16 @@ export const MessageBubble = memo(function MessageBubble({
 				: replyToMessage.sender?.display_name ||
 					replyToMessage.sender?.username ||
 					"User";
+			const hasVideo =
+				replyToMessage.attachments?.some((a) => a.type === "video") ||
+				replyToMessage.media_urls?.some((u) => isVideoUrl(u));
 			const rText = replyToMessage.unsent_at
 				? "Message unsent"
 				: replyToMessage.content?.trim() ||
 					((replyToMessage.media_urls?.length ?? 0) > 0
-						? "[Photo]"
+						? hasVideo
+							? "[Video]"
+							: "[Photo]"
 						: "Message");
 			return {
 				id: replyToMessage.id,
@@ -597,6 +631,9 @@ export const MessageBubble = memo(function MessageBubble({
 													<MediaCollage
 														messageId={message.id}
 														urls={mediaUrls}
+														attachments={
+															message.attachments
+														}
 														onMediaPress={
 															onMediaPress
 														}
@@ -704,6 +741,9 @@ export const MessageBubble = memo(function MessageBubble({
 																	}
 																	urls={
 																		mediaUrls
+																	}
+																	attachments={
+																		message.attachments
 																	}
 																	onMediaPress={
 																		onMediaPress

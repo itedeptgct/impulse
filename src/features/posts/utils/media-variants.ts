@@ -69,7 +69,7 @@ export async function generateFeedMediaVariant(
 	mimeType: string,
 ): Promise<GeneratedFeedVariant | null> {
 	const normalizedMime = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
-	if (normalizedMime === "image/gif") {
+	if (normalizedMime === "image/gif" || normalizedMime.startsWith("video/")) {
 		return null;
 	}
 
