@@ -257,6 +257,7 @@ export async function uploadPostMedia(
 	userId: string,
 	uri: string,
 	index = 0,
+	onProgress?: (progress: number) => void,
 ): Promise<string> {
 	const isOpaqueUri =
 		uri.startsWith("data:") ||
@@ -293,6 +294,7 @@ export async function uploadPostMedia(
 		filePath,
 		binaryData,
 		contentType,
+		onProgress ? { onProgress } : undefined,
 	);
 
 	let variantUploaded = false;
@@ -336,13 +338,50 @@ export async function uploadPostMedia(
 export async function resolveUploadedMediaUrls(
 	userId: string,
 	urls: string[],
+	onProgress?: (progress: number) => void,
 ): Promise<string[]> {
+	if (!onProgress) {
+		return Promise.all(
+			urls.map((url, index) =>
+				isRemoteMediaUrl(url)
+					? Promise.resolve(url)
+					: uploadPostMedia(userId, url, index),
+			),
+		);
+	}
+
+	const localIndices: number[] = [];
+	urls.forEach((url, idx) => {
+		if (!isRemoteMediaUrl(url)) {
+			localIndices.push(idx);
+		}
+	});
+	if (localIndices.length === 0) {
+		return urls;
+	}
+
+	const progresses = new Array<number>(localIndices.length).fill(0);
+	const localPosMap = new Map<number, number>();
+	localIndices.forEach((urlIdx, pos) => localPosMap.set(urlIdx, pos));
+
+	const emitTotal = () => {
+		const sum = progresses.reduce((acc, v) => acc + v, 0);
+		onProgress(Math.min(1, Math.max(0, sum / localIndices.length)));
+	};
+
+	emitTotal();
+
 	return Promise.all(
-		urls.map((url, index) =>
-			isRemoteMediaUrl(url)
-				? Promise.resolve(url)
-				: uploadPostMedia(userId, url, index),
-		),
+		urls.map((url, index) => {
+			if (isRemoteMediaUrl(url)) {
+				return Promise.resolve(url);
+			}
+			const pos = localPosMap.get(index)!;
+			return uploadPostMedia(userId, url, index, (p) => {
+				progresses[pos] = p;
+				emitTotal();
+			});
+		}),
 	);
 }
 
@@ -702,6 +741,7 @@ async function ensureUserNotRestricted(
 export async function createPost(
 	input: CreatePostInput,
 	author: PostAuthor,
+	options?: { onUploadProgress?: (progress: number) => void },
 ): Promise<Post> {
 	await ensureUserNotRestricted(author.id, "posting");
 
@@ -719,7 +759,11 @@ export async function createPost(
 		image_url: input.image_url,
 		image_urls: input.image_urls,
 	});
-	const mediaUrls = await resolveUploadedMediaUrls(author.id, rawMediaUrls);
+	const mediaUrls = await resolveUploadedMediaUrls(
+		author.id,
+		rawMediaUrls,
+		options?.onUploadProgress,
+	);
 	const serializedImageUrl = serializePostMediaUrl(
 		mediaUrls,
 		mediaUrls[0] || null,
@@ -862,6 +906,7 @@ export async function createPost(
 export async function updatePost(
 	postId: string,
 	input: UpdatePostInput,
+	options?: { onUploadProgress?: (progress: number) => void },
 ): Promise<Post> {
 	const nowIso = new Date().toISOString();
 	const cached = await getCachedPosts();
@@ -910,6 +955,7 @@ export async function updatePost(
 		uploadedMediaUrls = await resolveUploadedMediaUrls(
 			uploaderId,
 			rawMediaUrls,
+			options?.onUploadProgress,
 		);
 		updatePayload.image_url = serializePostMediaUrl(
 			uploadedMediaUrls,

@@ -27,5 +27,6 @@ export * from "./MobileSheet";
 export * from "./MobileTopBar";
 export * from "./StellaOctangulaIcon";
 export * from "./TerminalCodeViewport";
+export * from "./UploadProgressBar";
 export * from "./VideoPlayer";
 export * from "./WipNoticeDialog";

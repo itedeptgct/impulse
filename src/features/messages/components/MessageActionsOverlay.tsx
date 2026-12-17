@@ -257,6 +257,7 @@ export function MessageActionsOverlay({
 			transparent
 			animationType="none"
 			statusBarTranslucent
+			navigationBarTranslucent
 			onRequestClose={closeOverlay}>
 			<Animated.View
 				entering={reducedMotion ? undefined : FadeIn.duration(140)}

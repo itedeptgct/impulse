@@ -26,6 +26,7 @@ import Animated, {
 	withTiming,
 } from "react-native-reanimated";
 
+import { UploadProgressBar } from "@/components/ui/UploadProgressBar";
 import { VideoThumbnail } from "@/components/ui/VideoPlayer";
 import { UserRoleBadge } from "@/features/auth/components/UserRoleBadge";
 import {
@@ -95,6 +96,7 @@ interface MediaCollageProps {
 	messageId: string;
 	urls: string[];
 	attachments?: MessageAttachment[] | null;
+	uploadProgress?: number | null;
 	onMediaPress?: (urls: string[], index: number) => void;
 	onLongPress: () => void;
 }
@@ -103,6 +105,7 @@ function MediaCollage({
 	messageId,
 	urls,
 	attachments,
+	uploadProgress,
 	onMediaPress,
 	onLongPress,
 }: MediaCollageProps) {
@@ -195,73 +198,98 @@ function MediaCollage({
 		);
 	};
 
-	if (urls.length === 1) {
-		const firstIsVideo =
-			attachments?.[0]?.type === "video" || isVideoUrl(urls[0]);
-		const minHeight = 140;
-		const maxHeight = isWideViewport ? 360 : 280;
-		const fallbackHeight = firstIsVideo
-			? Math.round(collageWidth * (9 / 16))
-			: isWideViewport
-				? 240
-				: 184;
-		const singleHeight =
-			!firstIsVideo && singleAspectRatio
-				? Math.max(
-						minHeight,
-						Math.min(
-							maxHeight,
-							Math.round(collageWidth / singleAspectRatio),
-						),
-					)
-				: fallbackHeight;
+	const renderCollageContent = () => {
+		if (urls.length === 1) {
+			const firstIsVideo =
+				attachments?.[0]?.type === "video" || isVideoUrl(urls[0]);
+			const minHeight = 140;
+			const maxHeight = isWideViewport ? 360 : 280;
+			const fallbackHeight = firstIsVideo
+				? Math.round(collageWidth * (9 / 16))
+				: isWideViewport
+					? 240
+					: 184;
+			const singleHeight =
+				!firstIsVideo && singleAspectRatio
+					? Math.max(
+							minHeight,
+							Math.min(
+								maxHeight,
+								Math.round(collageWidth / singleAspectRatio),
+							),
+						)
+					: fallbackHeight;
 
-		return renderTile(urls[0], 0, "", 0, {
-			width: collageWidth,
-			height: singleHeight,
-		});
-	}
+			return renderTile(urls[0], 0, "", 0, {
+				width: collageWidth,
+				height: singleHeight,
+			});
+		}
 
-	if (urls.length === 2) {
-		const tileHeight = isWideViewport ? 192 : 144;
+		if (urls.length === 2) {
+			const tileHeight = isWideViewport ? 192 : 144;
+			return (
+				<View
+					style={{ width: collageWidth }}
+					className="flex-row gap-1">
+					{renderTile(urls[0], 0, "flex-1", 0, {
+						height: tileHeight,
+					})}
+					{renderTile(urls[1], 1, "flex-1", 0, {
+						height: tileHeight,
+					})}
+				</View>
+			);
+		}
+
+		if (urls.length === 3) {
+			const collageHeight = isWideViewport ? 260 : 196;
+			return (
+				<View
+					style={{ width: collageWidth, height: collageHeight }}
+					className="flex-row gap-1">
+					{renderTile(urls[0], 0, "h-full flex-1")}
+					<View className="flex-1 gap-1">
+						{renderTile(urls[1], 1, "flex-1")}
+						{renderTile(urls[2], 2, "flex-1")}
+					</View>
+				</View>
+			);
+		}
+
+		const extraCount = urls.length > 4 ? urls.length - 4 : 0;
+		const rowHeight = isWideViewport ? 144 : 112;
+
 		return (
-			<View style={{ width: collageWidth }} className="flex-row gap-1">
-				{renderTile(urls[0], 0, "flex-1", 0, { height: tileHeight })}
-				{renderTile(urls[1], 1, "flex-1", 0, { height: tileHeight })}
-			</View>
-		);
-	}
-
-	if (urls.length === 3) {
-		const collageHeight = isWideViewport ? 260 : 196;
-		return (
-			<View
-				style={{ width: collageWidth, height: collageHeight }}
-				className="flex-row gap-1">
-				{renderTile(urls[0], 0, "h-full flex-1")}
-				<View className="flex-1 gap-1">
-					{renderTile(urls[1], 1, "flex-1")}
-					{renderTile(urls[2], 2, "flex-1")}
+			<View style={{ width: collageWidth }} className="gap-1">
+				<View className="flex-row gap-1">
+					{renderTile(urls[0], 0, "flex-1", 0, { height: rowHeight })}
+					{renderTile(urls[1], 1, "flex-1", 0, { height: rowHeight })}
+				</View>
+				<View className="flex-row gap-1">
+					{renderTile(urls[2], 2, "flex-1", 0, { height: rowHeight })}
+					{renderTile(urls[3], 3, "flex-1", extraCount, {
+						height: rowHeight,
+					})}
 				</View>
 			</View>
 		);
-	}
+	};
 
-	const extraCount = urls.length > 4 ? urls.length - 4 : 0;
-	const rowHeight = isWideViewport ? 144 : 112;
+	const showProgress =
+		typeof uploadProgress === "number" && Number.isFinite(uploadProgress);
 
 	return (
-		<View style={{ width: collageWidth }} className="gap-1">
-			<View className="flex-row gap-1">
-				{renderTile(urls[0], 0, "flex-1", 0, { height: rowHeight })}
-				{renderTile(urls[1], 1, "flex-1", 0, { height: rowHeight })}
-			</View>
-			<View className="flex-row gap-1">
-				{renderTile(urls[2], 2, "flex-1", 0, { height: rowHeight })}
-				{renderTile(urls[3], 3, "flex-1", extraCount, {
-					height: rowHeight,
-				})}
-			</View>
+		<View style={{ width: collageWidth }} className="relative">
+			{renderCollageContent()}
+			{showProgress ? (
+				<View className="pointer-events-none absolute inset-x-0 bottom-0">
+					<UploadProgressBar
+						variant="overlay"
+						progress={uploadProgress}
+					/>
+				</View>
+			) : null}
 		</View>
 	);
 }
@@ -612,13 +640,13 @@ export const MessageBubble = memo(function MessageBubble({
 									openOn="press"
 									duration={2000}
 									label={`Sent at ${tooltipLabel}`}>
-									<Tooltip.Trigger className="min-w-0 shrink">
+									<Tooltip.Trigger className="max-w-full min-w-0 shrink">
 										<View
 											ref={bubbleAnchorRef}
 											collapsable={false}
-											className="min-w-0 shrink">
+											className="max-w-full">
 											{isUnsent ? (
-												<Pressable className="min-w-0 shrink">
+												<Pressable className="max-w-full">
 													<Message.Bubble className="rounded-none border border-dashed border-border/50 bg-card px-3.5 py-2">
 														<Message.BubbleContent className="font-mono-italic text-xs text-muted-foreground">
 															{senderName} unsent
@@ -627,12 +655,19 @@ export const MessageBubble = memo(function MessageBubble({
 													</Message.Bubble>
 												</Pressable>
 											) : mediaOnly ? (
-												<Pressable className="min-w-0 shrink">
+												<Pressable className="max-w-full">
 													<MediaCollage
 														messageId={message.id}
 														urls={mediaUrls}
 														attachments={
 															message.attachments
+														}
+														uploadProgress={
+															message.status ===
+															"sending"
+																? (message.uploadProgress ??
+																	null)
+																: null
 														}
 														onMediaPress={
 															onMediaPress
@@ -648,7 +683,7 @@ export const MessageBubble = memo(function MessageBubble({
 														handleLongPress
 													}
 													delayLongPress={300}
-													className="min-w-0 shrink">
+													className="max-w-full">
 													<Message.Bubble
 														className={cn(
 															"rounded-none border-2 border-border px-3.5 py-2.5 shadow-neo-xs",
@@ -745,6 +780,13 @@ export const MessageBubble = memo(function MessageBubble({
 																	attachments={
 																		message.attachments
 																	}
+																	uploadProgress={
+																		message.status ===
+																		"sending"
+																			? (message.uploadProgress ??
+																				null)
+																			: null
+																	}
 																	onMediaPress={
 																		onMediaPress
 																	}
@@ -756,7 +798,18 @@ export const MessageBubble = memo(function MessageBubble({
 														) : null}
 
 														{message.content ? (
-															<Message.BubbleContent
+															<Text
+																key={`${message.id}-${message.content.length}`}
+																textBreakStrategy="simple"
+																android_hyphenationFrequency="none"
+																style={
+																	Platform.OS ===
+																	"android"
+																		? {
+																				paddingRight: 2,
+																			}
+																		: undefined
+																}
 																className={cn(
 																	"font-mono text-[13px] leading-5",
 																	isOwnMessage
@@ -865,7 +918,7 @@ export const MessageBubble = memo(function MessageBubble({
 																		);
 																	},
 																)}
-															</Message.BubbleContent>
+															</Text>
 														) : null}
 
 														{message.shared_post_id ? (

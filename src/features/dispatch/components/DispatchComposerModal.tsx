@@ -34,11 +34,13 @@ import {
 	DescriptionMarkdownEditor,
 	KeyboardAwareScrollView,
 	ModalSurface,
+	UploadProgressBar,
 	VideoThumbnail,
 } from "@/components/ui";
 import type { GuildId } from "@/features/guilds/types";
 import {
 	createPost,
+	isRemoteMediaUrl,
 	normalizePollOptionsInput,
 	normalizePostMedia,
 	serializePostMediaUrl,
@@ -131,6 +133,7 @@ export function DispatchComposerModal({
 	const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
 	const [pollAllowCustomChoices, setPollAllowCustomChoices] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
+	const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 	const [error, setError] = useState<string | null>(null);
 
 	const resetForm = () => {
@@ -149,6 +152,7 @@ export function DispatchComposerModal({
 		setPollAllowCustomChoices(false);
 		setError(null);
 		setIsSubmitting(false);
+		setUploadProgress(null);
 	};
 
 	const handleClose = () => {
@@ -368,11 +372,19 @@ export function DispatchComposerModal({
 			return;
 		}
 
+		const hasLocalMedia = mediaUrls.some((u) => !isRemoteMediaUrl(u));
 		setIsSubmitting(true);
+		setUploadProgress(hasLocalMedia ? 0 : null);
 		setError(null);
 		triggerHaptic();
 
 		try {
+			const uploadOpts = hasLocalMedia
+				? {
+						onUploadProgress: (progress: number) =>
+							setUploadProgress(progress),
+					}
+				: undefined;
 			const authorObj = {
 				id: user.id,
 				username:
@@ -387,16 +399,20 @@ export function DispatchComposerModal({
 			const target = isHouseMod ? userGuild : targetGuild;
 
 			if (isEditing && editingPost) {
-				const updated = await updatePost(editingPost.id, {
-					title: title.trim(),
-					content: content.trim(),
-					visibility: "public",
-					guild: target,
-					event_date: eventDate.trim() || null,
-					event_location: eventLocation.trim() || null,
-					image_url: serializePostMediaUrl(mediaUrls),
-					image_urls: mediaUrls,
-				});
+				const updated = await updatePost(
+					editingPost.id,
+					{
+						title: title.trim(),
+						content: content.trim(),
+						visibility: "public",
+						guild: target,
+						event_date: eventDate.trim() || null,
+						event_location: eventLocation.trim() || null,
+						image_url: serializePostMediaUrl(mediaUrls),
+						image_urls: mediaUrls,
+					},
+					uploadOpts,
+				);
 
 				const updatedDispatch: Post = {
 					...editingPost,
@@ -457,6 +473,7 @@ export function DispatchComposerModal({
 						: {}),
 				},
 				authorObj,
+				uploadOpts,
 			);
 
 			const dispatchPost: Post = {
@@ -489,6 +506,7 @@ export function DispatchComposerModal({
 			setError(e?.message || "Failed to broadcast dispatch to the wire");
 		} finally {
 			setIsSubmitting(false);
+			setUploadProgress(null);
 		}
 	};
 
@@ -563,6 +581,13 @@ export function DispatchComposerModal({
 						)}
 					</Pressable>
 				</View>
+
+				{isSubmitting && uploadProgress !== null ? (
+					<UploadProgressBar
+						progress={uploadProgress}
+						label="UPLOADING MEDIA"
+					/>
+				) : null}
 
 				<KeyboardAwareScrollView
 					contentContainerStyle={{
