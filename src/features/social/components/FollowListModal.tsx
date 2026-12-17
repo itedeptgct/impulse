@@ -308,10 +308,10 @@ export function FollowListModal({
 											onPress={() =>
 												void handleToggleFollow(person)
 											}
-											className={`min-h-8 shrink-0 cursor-pointer flex-row items-center gap-1 border-2 border-border px-2.5 py-1 active:opacity-85 ${
+											className={`min-h-8 shrink-0 cursor-pointer flex-row items-center justify-center border-2 border-border active:opacity-85 ${
 												isFollowingPerson
-													? "bg-card"
-													: "bg-neo-green"
+													? "w-8 bg-card px-0"
+													: "gap-1 bg-neo-green px-2.5 py-1"
 											}`}>
 											{isUpdating ? (
 												<ActivityIndicator
@@ -323,18 +323,11 @@ export function FollowListModal({
 													}
 												/>
 											) : isFollowingPerson ? (
-												<>
-													<UserCheck
-														size={12}
-														color={
-															colors.foreground
-														}
-														strokeWidth={2.4}
-													/>
-													<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
-														FOLLOWING
-													</Text>
-												</>
+												<UserCheck
+													size={14}
+													color={colors.foreground}
+													strokeWidth={2.4}
+												/>
 											) : (
 												<>
 													<UserPlus

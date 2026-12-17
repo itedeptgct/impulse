@@ -74,10 +74,10 @@ export function FollowButton({
 			onPress={() => {
 				void handlePress();
 			}}
-			className={`h-9 shrink-0 cursor-pointer flex-row items-center justify-center gap-1 border border-border px-2.5 active:opacity-85 ${
+			className={`h-9 shrink-0 cursor-pointer flex-row items-center justify-center border border-border active:opacity-85 ${
 				isFollowing
-					? "bg-card hover:bg-secondary"
-					: "bg-neo-green hover:opacity-90"
+					? "w-9 bg-card px-0 hover:bg-secondary"
+					: "gap-1 bg-neo-green px-2.5 hover:opacity-90"
 			}`}>
 			{isUpdating ? (
 				<ActivityIndicator
@@ -85,16 +85,11 @@ export function FollowButton({
 					color={isFollowing ? colors.foreground : colors.inkOnAccent}
 				/>
 			) : isFollowing ? (
-				<>
-					<UserCheck
-						size={12}
-						color={colors.foreground}
-						strokeWidth={2.5}
-					/>
-					<Text className="font-bold text-3xs tracking-wider text-foreground uppercase">
-						FOLLOWING
-					</Text>
-				</>
+				<UserCheck
+					size={15}
+					color={colors.foreground}
+					strokeWidth={2.5}
+				/>
 			) : (
 				<>
 					<UserPlus
