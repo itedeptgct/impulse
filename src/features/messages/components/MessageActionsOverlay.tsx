@@ -11,12 +11,13 @@ import {
 	Trash2,
 	X,
 } from "lucide-react-native";
-import { cn } from "panelui-native";
-import { useState } from "react";
+import { cn, Portal } from "panelui-native";
+import { useEffect, useState } from "react";
 import {
-	Modal,
+	BackHandler,
 	Platform,
 	Pressable,
+	StyleSheet,
 	Text,
 	useWindowDimensions,
 	View,
@@ -95,7 +96,18 @@ export function MessageActionsOverlay({
 		null,
 	);
 
-	if (!message) {
+	useEffect(() => {
+		if (!open || !message || Platform.OS === "web") return;
+		const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+			setExpandedMoreFor(null);
+			setExpandedEmojiFor(null);
+			onOpenChange(false);
+			return true;
+		});
+		return () => sub.remove();
+	}, [open, message, onOpenChange]);
+
+	if (!open || !message) {
 		return null;
 	}
 
@@ -237,16 +249,11 @@ export function MessageActionsOverlay({
 	};
 
 	return (
-		<Modal
-			visible={open}
-			transparent
-			animationType="none"
-			statusBarTranslucent
-			navigationBarTranslucent
-			onRequestClose={closeOverlay}>
+		<Portal>
 			<Animated.View
 				entering={reducedMotion ? undefined : FadeIn.duration(140)}
-				className="flex-1 bg-black/60">
+				style={StyleSheet.absoluteFill}
+				className="bg-black/60">
 				<Pressable
 					accessibilityRole="button"
 					accessibilityLabel="Dismiss message actions"
@@ -469,6 +476,6 @@ export function MessageActionsOverlay({
 					</View>
 				</Animated.View>
 			</Animated.View>
-		</Modal>
+		</Portal>
 	);
 }
