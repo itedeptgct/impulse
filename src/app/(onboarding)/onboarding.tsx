@@ -79,9 +79,7 @@ export default function OnboardingScreen() {
 						<ImpulseWordmark
 							variant="ndot"
 							centered
-							showStellaMark
-							stellaSize={54}
-							textClassName="text-center font-ndot-caps text-6xl tracking-tight uppercase sm:text-7xl"
+							textClassName="text-center font-ndot-caps text-6xl leading-none tracking-tight uppercase sm:text-7xl"
 						/>
 
 						<Text className="mt-2 text-center font-display text-base tracking-widest text-muted-foreground uppercase">
@@ -139,7 +137,7 @@ export default function OnboardingScreen() {
 								startContent={
 									<LogIn
 										size={18}
-										color="#000000"
+										color={colors.foreground}
 										strokeWidth={2.2}
 									/>
 								}

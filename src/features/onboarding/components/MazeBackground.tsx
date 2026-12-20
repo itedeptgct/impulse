@@ -17,6 +17,8 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 
+import { useThemeColors } from "@/theme";
+
 import {
 	MAZE_STROKE_WIDTH,
 	MAZE_TRAIL_LENGTH,
@@ -109,14 +111,17 @@ export interface MazeBackgroundHandle {
 }
 
 interface MazeBackgroundProps {
-	/** Ink color used for walls, trail, and wanderer head. Defaults to `#000000`. */
+	/** Ink color used for walls, trail, and wanderer head. Defaults to the active theme foreground. */
 	tint?: string;
 }
 
 export const MazeBackground = forwardRef<
 	MazeBackgroundHandle,
 	MazeBackgroundProps
->(function MazeBackground({ tint = "#000000" }, ref) {
+>(function MazeBackground({ tint }, ref) {
+	const colors = useThemeColors();
+	const resolvedTint = tint ?? colors.foreground;
+	const wallAlpha = colors.isDark ? 0.2 : MAZE_WALL_ALPHA;
 	const { width, height } = useWindowDimensions();
 	const reduceMotion = useReducedMotion();
 
@@ -232,8 +237,8 @@ export const MazeBackground = forwardRef<
 			<Svg width={width} height={height}>
 				<Path
 					d={wallsPath}
-					stroke={tint}
-					strokeOpacity={MAZE_WALL_ALPHA}
+					stroke={resolvedTint}
+					strokeOpacity={wallAlpha}
 					strokeWidth={MAZE_STROKE_WIDTH}
 					strokeLinecap="square"
 					fill="none"
@@ -246,7 +251,7 @@ export const MazeBackground = forwardRef<
 					packed={packed}
 					slotIndex={index + 1}
 					radius={trailRadius}
-					color={tint}
+					color={resolvedTint}
 				/>
 			))}
 
@@ -254,7 +259,7 @@ export const MazeBackground = forwardRef<
 				packed={packed}
 				slotIndex={0}
 				radius={headRadius}
-				color={tint}
+				color={resolvedTint}
 			/>
 		</View>
 	);

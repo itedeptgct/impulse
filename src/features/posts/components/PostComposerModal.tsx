@@ -73,6 +73,7 @@ export interface PostComposerModalProps {
 	editingPost?: Post | null;
 	initialPost?: Post | null;
 	initialTray?: ComposerTray | null;
+	inline?: boolean;
 }
 
 function PostComposerDiscardOverlay({
@@ -157,6 +158,7 @@ export function PostComposerModal({
 	editingPost = null,
 	initialPost = null,
 	initialTray = null,
+	inline = false,
 }: PostComposerModalProps) {
 	const isOpen = open ?? visible ?? false;
 	const handleClose = () => {
@@ -170,7 +172,7 @@ export function PostComposerModal({
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
 	const { isWideViewport } = useResponsiveLayout();
-	const fullBleed = !isWideViewport;
+	const fullBleed = inline ? false : !isWideViewport;
 	const themeColors = useThemeColors();
 
 	const [title, setTitle] = useState("");
@@ -681,6 +683,526 @@ export function PostComposerModal({
 		content.length > 5000 ||
 		hasInvalidPoll;
 
+	const discardOverlay = closeConfirmOpen ? (
+		<PostComposerDiscardOverlay
+			isEditing={isEditing}
+			onDismiss={() => setCloseConfirmOpen(false)}
+			onKeepDraft={() => void handleKeepDraft()}
+			onDiscard={() => void handleDiscardAndClose()}
+		/>
+	) : null;
+
+	const composerBody = (
+		<>
+			{/* Clean 3-Slot Header */}
+			<View className="flex-row items-center justify-between border-b-2 border-border bg-background px-4 py-3">
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel="Cancel"
+					hitSlop={8}
+					onPress={handleRequestClose}
+					className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
+					<X
+						size={16}
+						color={themeColors.foreground}
+						strokeWidth={2.5}
+					/>
+				</Pressable>
+
+				<View className="items-center">
+					<Text className="font-ndot-caps text-base tracking-wider text-foreground uppercase">
+						{isEditing ? "EDIT POST" : "CREATE POST"}
+					</Text>
+					{draftRestored && !isEditing ? (
+						<View className="mt-0.5 border border-border bg-neo-yellow px-1.5 py-0.5">
+							<Text className="font-bold text-3xs tracking-widest text-neo-ink uppercase">
+								DRAFT RESTORED
+							</Text>
+						</View>
+					) : null}
+				</View>
+
+				<Pressable
+					accessibilityRole="button"
+					accessibilityLabel={
+						isEditing ? "Save post" : "Publish post"
+					}
+					onPress={handleSubmit}
+					disabled={isSubmitDisabled}
+					className={`h-9 flex-row items-center gap-1.5 border-2 border-border px-3.5 shadow-neo-xs ${
+						isSubmitDisabled
+							? "bg-secondary"
+							: "bg-neo-green active:translate-x-px active:translate-y-px"
+					}`}>
+					{isSubmitting ? (
+						<ActivityIndicator
+							size={14}
+							color={themeColors.foreground}
+						/>
+					) : (
+						<>
+							<Text
+								className={`font-bold text-2xs tracking-widest uppercase ${
+									isSubmitDisabled
+										? "text-muted-foreground"
+										: "text-neo-ink"
+								}`}>
+								{isEditing ? "SAVE" : "PUBLISH"}
+							</Text>
+							<CornerDownLeft
+								size={13}
+								color={
+									isSubmitDisabled
+										? themeColors.mutedForeground
+										: themeColors.inkOnAccent
+								}
+								strokeWidth={2.5}
+							/>
+						</>
+					)}
+				</Pressable>
+			</View>
+
+			{isSubmitting && uploadProgress !== null ? (
+				<UploadProgressBar
+					progress={uploadProgress}
+					label="UPLOADING MEDIA"
+				/>
+			) : null}
+
+			<KeyboardAwareScrollView
+				style={{ flex: 1 }}
+				className="flex-1"
+				showsVerticalScrollIndicator={false}
+				keyboardShouldPersistTaps="handled"
+				contentContainerStyle={{
+					flexGrow: 1,
+					paddingTop: fullBleed ? 0 : 16,
+					paddingHorizontal: fullBleed ? 0 : 16,
+					paddingBottom: 40,
+				}}>
+				<View
+					className={
+						fullBleed
+							? "w-full"
+							: `mx-auto w-full ${inline ? "max-w-2xl" : "max-w-xl"} gap-5`
+					}>
+					{error && (
+						<View
+							className={
+								fullBleed
+									? "flex-row items-center gap-2.5 border-b-2 border-destructive bg-destructive/10 px-4 py-3"
+									: "flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3"
+							}>
+							<AlertCircle
+								size={16}
+								color={themeColors.destructive}
+								strokeWidth={2.5}
+							/>
+							<Text className="flex-1 font-mono text-xs text-destructive">
+								{error}
+							</Text>
+						</View>
+					)}
+
+					{/* Target Audience Segmented Bar */}
+					<View
+						className={
+							fullBleed
+								? "bg-surface"
+								: "bg-surface shadow-neo-sm"
+						}>
+						<View
+							className={`flex-row items-stretch overflow-hidden bg-surface ${
+								fullBleed
+									? "border-b-2 border-border"
+									: "border-2 border-border"
+							}`}>
+							<Pressable
+								accessibilityRole="radio"
+								accessibilityState={{
+									checked: visibility === "public",
+								}}
+								onPress={() => setVisibility("public")}
+								className={`h-11 flex-1 flex-row items-center justify-center gap-2 border-r-2 border-border ${
+									visibility === "public"
+										? "bg-primary"
+										: "bg-surface active:bg-secondary"
+								}`}>
+								<Globe
+									size={14}
+									color={
+										visibility === "public"
+											? themeColors.primaryForeground
+											: themeColors.foreground
+									}
+									strokeWidth={2.4}
+								/>
+								<Text
+									className={`font-bold text-xs tracking-widest uppercase ${
+										visibility === "public"
+											? "text-primary-foreground"
+											: "text-foreground"
+									}`}>
+									PUBLIC
+								</Text>
+							</Pressable>
+
+							<Pressable
+								accessibilityRole="radio"
+								accessibilityState={{
+									checked: visibility === "house",
+								}}
+								onPress={() => setVisibility("house")}
+								className={`h-11 flex-1 flex-row items-center justify-center gap-2 ${
+									visibility === "house"
+										? "bg-primary"
+										: "bg-surface active:bg-secondary"
+								}`}>
+								{(() => {
+									const houseSelectedColor =
+										ensureReadableColor(
+											themeColors.green,
+											themeColors.primary,
+										);
+									return (
+										<>
+											<Shield
+												size={14}
+												color={
+													visibility === "house"
+														? houseSelectedColor
+														: themeColors.foreground
+												}
+												strokeWidth={2.4}
+											/>
+											<Text
+												style={
+													visibility === "house"
+														? {
+																color: houseSelectedColor,
+															}
+														: undefined
+												}
+												className={`font-bold text-xs tracking-widest uppercase ${
+													visibility === "house"
+														? ""
+														: "text-foreground"
+												}`}>
+												HOUSE-ONLY
+											</Text>
+										</>
+									);
+								})()}
+							</Pressable>
+						</View>
+					</View>
+
+					{/* Unified Editor Card */}
+					<View
+						className={
+							fullBleed ? "bg-card" : "bg-card shadow-neo"
+						}>
+						<View
+							className={`overflow-hidden bg-card ${
+								fullBleed
+									? "border-b-2 border-border"
+									: "border-2 border-border"
+							}`}>
+							{/* Headline Strip */}
+							<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-4 py-2">
+								<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+									HEADLINE *
+								</Text>
+								<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
+									{title.length}/120
+								</Text>
+							</View>
+							<TextInput
+								value={title}
+								onChangeText={setTitle}
+								maxLength={120}
+								placeholder="ENTER POST TITLE..."
+								placeholderTextColor={themeColors.placeholder}
+								selectionColor={themeColors.selection}
+								className="bg-card px-4 py-3 font-display text-xl text-foreground uppercase"
+							/>
+
+							{/* Content Strip */}
+							<View className="flex-row items-center justify-between border-y-2 border-border bg-surface px-4 py-2">
+								<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+									CONTENT (OPTIONAL)
+								</Text>
+								<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
+									{content.length}/5000
+								</Text>
+							</View>
+
+							<DescriptionMarkdownEditor
+								value={content}
+								onChangeText={setContent}
+								maxLength={5000}
+								disabled={isSubmitting}
+								mentionScope="post"
+								mentionGuild={
+									visibility === "house"
+										? effectiveGuild
+										: null
+								}
+								placeholder="Drop your thoughts, markdown, $math$, or ```code```..."
+								emptyPreviewText="Nothing to preview yet."
+							/>
+
+							{/* Attached Media Strip */}
+							{mediaUrls.length > 0 && (
+								<View className="flex-row flex-wrap gap-2.5 border-t-2 border-border bg-surface p-3">
+									{mediaUrls.map((uri, idx) => {
+										const isVideo =
+											isVideoUrl(uri) ||
+											Boolean(videoUris[uri]);
+										return (
+											<View
+												key={uri}
+												className="relative size-18 border-2 border-border bg-card">
+												{isVideo ? (
+													<VideoThumbnail
+														uri={uri}
+														compact
+													/>
+												) : (
+													<ExpoImage
+														source={{ uri }}
+														style={{
+															width: "100%",
+															height: "100%",
+														}}
+														contentFit="cover"
+													/>
+												)}
+												<Pressable
+													accessibilityRole="button"
+													accessibilityLabel={`Remove media ${idx + 1}`}
+													onPress={() => {
+														const next =
+															mediaUrls.filter(
+																(_, i) =>
+																	i !== idx,
+															);
+														setMediaUrls(next);
+														if (videoUris[uri]) {
+															setVideoUris(
+																(prev) => {
+																	const rest =
+																		{
+																			...prev,
+																		};
+																	delete rest[
+																		uri
+																	];
+																	return rest;
+																},
+															);
+														}
+														if (
+															next.length === 0 &&
+															activeTray ===
+																"media"
+														) {
+															setActiveTray(null);
+														}
+													}}
+													className="absolute -top-1.5 -right-1.5 border border-border bg-destructive p-0.5">
+													<X
+														size={10}
+														color={
+															themeColors.destructiveForeground
+														}
+														strokeWidth={2.5}
+													/>
+												</Pressable>
+											</View>
+										);
+									})}
+								</View>
+							)}
+
+							{/* Docked Attachment Toolbar */}
+							<View className="flex-row items-stretch border-t-2 border-border bg-surface">
+								{traySlots.map((slot, idx) => {
+									const Icon = slot.icon;
+									return (
+										<Pressable
+											key={slot.key}
+											accessibilityRole="button"
+											accessibilityLabel={slot.title}
+											onPress={slot.onPress}
+											className={`h-11 flex-1 flex-row items-center justify-center gap-1.5 ${
+												idx < traySlots.length - 1
+													? "border-r-2 border-border"
+													: ""
+											} ${
+												slot.active
+													? "bg-primary"
+													: "bg-surface active:bg-secondary"
+											}`}>
+											<Icon
+												size={14}
+												color={slot.iconColor}
+												strokeWidth={2.4}
+											/>
+											<Text
+												className={`font-bold text-3xs tracking-widest uppercase ${
+													slot.active
+														? "text-primary-foreground"
+														: "text-foreground"
+												}`}>
+												{slot.key === "media"
+													? `MEDIA${mediaUrls.length > 0 ? ` (${mediaUrls.length})` : ""}`
+													: "CAMERA"}
+											</Text>
+										</Pressable>
+									);
+								})}
+							</View>
+						</View>
+					</View>
+
+					{!isEditing && (
+						<PollComposerSection
+							enabled={pollEnabled}
+							onToggleEnabled={(next) => {
+								setPollEnabled(next);
+								if (next && pollOptions.length < 2) {
+									setPollOptions(["", ""]);
+								}
+							}}
+							options={pollOptions}
+							onChangeOptions={setPollOptions}
+							allowCustomChoices={pollAllowCustomChoices}
+							onToggleAllowCustomChoices={
+								setPollAllowCustomChoices
+							}
+							disabled={isSubmitting}
+							fullBleed={fullBleed}
+						/>
+					)}
+
+					{/* Tags Card */}
+					<View
+						className={
+							fullBleed ? "bg-card" : "bg-card shadow-neo-sm"
+						}>
+						<View
+							className={`overflow-hidden bg-card ${
+								fullBleed
+									? "border-b-2 border-border"
+									: "border-2 border-border"
+							}`}>
+							<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-4 py-2">
+								<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
+									TAGS
+								</Text>
+								<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
+									{selectedTags.length}/5
+								</Text>
+							</View>
+
+							<View
+								className={`flex-row flex-wrap items-center gap-2 bg-card ${
+									fullBleed ? "px-4 py-3.5" : "p-3"
+								}`}>
+								{selectedTags.map((tag) => {
+									const displayTag = formatHashtag(tag);
+									return (
+										<Pressable
+											key={tag}
+											accessibilityRole="button"
+											accessibilityLabel={`Remove tag ${displayTag}`}
+											onPress={() =>
+												setSelectedTags((prev) =>
+													prev.filter(
+														(t) => t !== tag,
+													),
+												)
+											}
+											className="flex-row items-center gap-1.5 border border-border bg-surface px-2.5 py-1 active:bg-destructive/15">
+											<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
+												{displayTag}
+											</Text>
+											<X
+												size={11}
+												color={themeColors.foreground}
+												strokeWidth={2.5}
+											/>
+										</Pressable>
+									);
+								})}
+
+								{isAddingTag ? (
+									<View className="flex-row items-center gap-1 border-2 border-border bg-surface px-2.5 py-1">
+										<TextInput
+											value={tagInput}
+											onChangeText={setTagInput}
+											onSubmitEditing={() =>
+												commitTag(tagInput)
+											}
+											autoFocus
+											placeholder="TAG_NAME"
+											placeholderTextColor={
+												themeColors.placeholder
+											}
+											selectionColor={
+												themeColors.selection
+											}
+											className="min-w-20 font-bold text-2xs text-foreground uppercase"
+										/>
+										<Pressable
+											accessibilityRole="button"
+											accessibilityLabel="Confirm tag"
+											onPress={() => commitTag(tagInput)}>
+											<Check
+												size={13}
+												color={themeColors.foreground}
+												strokeWidth={3}
+											/>
+										</Pressable>
+									</View>
+								) : (
+									selectedTags.length < 5 && (
+										<Pressable
+											accessibilityRole="button"
+											accessibilityLabel="Add tag"
+											onPress={() => setIsAddingTag(true)}
+											className="flex-row items-center gap-1 border border-dashed border-border bg-surface px-2.5 py-1 active:bg-neo-green">
+											<Plus
+												size={12}
+												color={themeColors.foreground}
+												strokeWidth={2.5}
+											/>
+											<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
+												ADD TAG
+											</Text>
+										</Pressable>
+									)
+								)}
+							</View>
+						</View>
+					</View>
+				</View>
+			</KeyboardAwareScrollView>
+		</>
+	);
+
+	if (inline) {
+		if (!isOpen) return null;
+		return (
+			<View className="relative flex-1 bg-background">
+				{composerBody}
+				{discardOverlay}
+			</View>
+		);
+	}
+
 	return (
 		<Modal
 			visible={isOpen}
@@ -689,532 +1211,7 @@ export function PostComposerModal({
 			statusBarTranslucent={true}
 			navigationBarTranslucent={true}
 			onRequestClose={handleRequestClose}>
-			<ModalSurface
-				overlay={
-					closeConfirmOpen ? (
-						<PostComposerDiscardOverlay
-							isEditing={isEditing}
-							onDismiss={() => setCloseConfirmOpen(false)}
-							onKeepDraft={() => void handleKeepDraft()}
-							onDiscard={() => void handleDiscardAndClose()}
-						/>
-					) : null
-				}>
-				{/* Clean 3-Slot Header */}
-				<View className="flex-row items-center justify-between border-b-2 border-border bg-background px-4 py-3">
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Cancel"
-						hitSlop={8}
-						onPress={handleRequestClose}
-						className="size-9 items-center justify-center border-2 border-border bg-surface shadow-neo-xs active:translate-x-px active:translate-y-px">
-						<X
-							size={16}
-							color={themeColors.foreground}
-							strokeWidth={2.5}
-						/>
-					</Pressable>
-
-					<View className="items-center">
-						<Text className="font-ndot-caps text-base tracking-wider text-foreground uppercase">
-							{isEditing ? "EDIT POST" : "CREATE POST"}
-						</Text>
-						{draftRestored && !isEditing ? (
-							<View className="mt-0.5 border border-border bg-neo-yellow px-1.5 py-0.5">
-								<Text className="font-bold text-3xs tracking-widest text-neo-ink uppercase">
-									DRAFT RESTORED
-								</Text>
-							</View>
-						) : null}
-					</View>
-
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel={
-							isEditing ? "Save post" : "Publish post"
-						}
-						onPress={handleSubmit}
-						disabled={isSubmitDisabled}
-						className={`h-9 flex-row items-center gap-1.5 border-2 border-border px-3.5 shadow-neo-xs ${
-							isSubmitDisabled
-								? "bg-secondary"
-								: "bg-neo-green active:translate-x-px active:translate-y-px"
-						}`}>
-						{isSubmitting ? (
-							<ActivityIndicator
-								size={14}
-								color={themeColors.foreground}
-							/>
-						) : (
-							<>
-								<Text
-									className={`font-bold text-2xs tracking-widest uppercase ${
-										isSubmitDisabled
-											? "text-muted-foreground"
-											: "text-neo-ink"
-									}`}>
-									{isEditing ? "SAVE" : "PUBLISH"}
-								</Text>
-								<CornerDownLeft
-									size={13}
-									color={
-										isSubmitDisabled
-											? themeColors.mutedForeground
-											: themeColors.inkOnAccent
-									}
-									strokeWidth={2.5}
-								/>
-							</>
-						)}
-					</Pressable>
-				</View>
-
-				{isSubmitting && uploadProgress !== null ? (
-					<UploadProgressBar
-						progress={uploadProgress}
-						label="UPLOADING MEDIA"
-					/>
-				) : null}
-
-				<KeyboardAwareScrollView
-					style={{ flex: 1 }}
-					className="flex-1"
-					showsVerticalScrollIndicator={false}
-					keyboardShouldPersistTaps="handled"
-					contentContainerStyle={{
-						flexGrow: 1,
-						paddingTop: fullBleed ? 0 : 16,
-						paddingHorizontal: fullBleed ? 0 : 16,
-						paddingBottom: 40,
-					}}>
-					<View
-						className={
-							fullBleed
-								? "w-full"
-								: "mx-auto w-full max-w-xl gap-5"
-						}>
-						{error && (
-							<View
-								className={
-									fullBleed
-										? "flex-row items-center gap-2.5 border-b-2 border-destructive bg-destructive/10 px-4 py-3"
-										: "flex-row items-center gap-2.5 border-2 border-destructive bg-destructive/10 p-3"
-								}>
-								<AlertCircle
-									size={16}
-									color={themeColors.destructive}
-									strokeWidth={2.5}
-								/>
-								<Text className="flex-1 font-mono text-xs text-destructive">
-									{error}
-								</Text>
-							</View>
-						)}
-
-						{/* Target Audience Segmented Bar */}
-						<View
-							className={
-								fullBleed
-									? "bg-surface"
-									: "bg-surface shadow-neo-sm"
-							}>
-							<View
-								className={`flex-row items-stretch overflow-hidden bg-surface ${
-									fullBleed
-										? "border-b-2 border-border"
-										: "border-2 border-border"
-								}`}>
-								<Pressable
-									accessibilityRole="radio"
-									accessibilityState={{
-										checked: visibility === "public",
-									}}
-									onPress={() => setVisibility("public")}
-									className={`h-11 flex-1 flex-row items-center justify-center gap-2 border-r-2 border-border ${
-										visibility === "public"
-											? "bg-primary"
-											: "bg-surface active:bg-secondary"
-									}`}>
-									<Globe
-										size={14}
-										color={
-											visibility === "public"
-												? themeColors.primaryForeground
-												: themeColors.foreground
-										}
-										strokeWidth={2.4}
-									/>
-									<Text
-										className={`font-bold text-xs tracking-widest uppercase ${
-											visibility === "public"
-												? "text-primary-foreground"
-												: "text-foreground"
-										}`}>
-										PUBLIC
-									</Text>
-								</Pressable>
-
-								<Pressable
-									accessibilityRole="radio"
-									accessibilityState={{
-										checked: visibility === "house",
-									}}
-									onPress={() => setVisibility("house")}
-									className={`h-11 flex-1 flex-row items-center justify-center gap-2 ${
-										visibility === "house"
-											? "bg-primary"
-											: "bg-surface active:bg-secondary"
-									}`}>
-									{(() => {
-										const houseSelectedColor =
-											ensureReadableColor(
-												themeColors.green,
-												themeColors.primary,
-											);
-										return (
-											<>
-												<Shield
-													size={14}
-													color={
-														visibility === "house"
-															? houseSelectedColor
-															: themeColors.foreground
-													}
-													strokeWidth={2.4}
-												/>
-												<Text
-													style={
-														visibility === "house"
-															? {
-																	color: houseSelectedColor,
-																}
-															: undefined
-													}
-													className={`font-bold text-xs tracking-widest uppercase ${
-														visibility === "house"
-															? ""
-															: "text-foreground"
-													}`}>
-													HOUSE-ONLY
-												</Text>
-											</>
-										);
-									})()}
-								</Pressable>
-							</View>
-						</View>
-
-						{/* Unified Editor Card */}
-						<View
-							className={
-								fullBleed ? "bg-card" : "bg-card shadow-neo"
-							}>
-							<View
-								className={`overflow-hidden bg-card ${
-									fullBleed
-										? "border-b-2 border-border"
-										: "border-2 border-border"
-								}`}>
-								{/* Headline Strip */}
-								<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-4 py-2">
-									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
-										HEADLINE *
-									</Text>
-									<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
-										{title.length}/120
-									</Text>
-								</View>
-								<TextInput
-									value={title}
-									onChangeText={setTitle}
-									maxLength={120}
-									placeholder="ENTER POST TITLE..."
-									placeholderTextColor={
-										themeColors.placeholder
-									}
-									selectionColor={themeColors.selection}
-									className="bg-card px-4 py-3 font-display text-xl text-foreground uppercase"
-								/>
-
-								{/* Content Strip */}
-								<View className="flex-row items-center justify-between border-y-2 border-border bg-surface px-4 py-2">
-									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
-										CONTENT (OPTIONAL)
-									</Text>
-									<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
-										{content.length}/5000
-									</Text>
-								</View>
-
-								<DescriptionMarkdownEditor
-									value={content}
-									onChangeText={setContent}
-									maxLength={5000}
-									disabled={isSubmitting}
-									mentionScope="post"
-									mentionGuild={
-										visibility === "house"
-											? effectiveGuild
-											: null
-									}
-									placeholder="Drop your thoughts, markdown, $math$, or ```code```..."
-									emptyPreviewText="Nothing to preview yet."
-								/>
-
-								{/* Attached Media Strip */}
-								{mediaUrls.length > 0 && (
-									<View className="flex-row flex-wrap gap-2.5 border-t-2 border-border bg-surface p-3">
-										{mediaUrls.map((uri, idx) => {
-											const isVideo =
-												isVideoUrl(uri) ||
-												Boolean(videoUris[uri]);
-											return (
-												<View
-													key={uri}
-													className="relative size-18 border-2 border-border bg-card">
-													{isVideo ? (
-														<VideoThumbnail
-															uri={uri}
-															compact
-														/>
-													) : (
-														<ExpoImage
-															source={{ uri }}
-															style={{
-																width: "100%",
-																height: "100%",
-															}}
-															contentFit="cover"
-														/>
-													)}
-													<Pressable
-														accessibilityRole="button"
-														accessibilityLabel={`Remove media ${idx + 1}`}
-														onPress={() => {
-															const next =
-																mediaUrls.filter(
-																	(_, i) =>
-																		i !==
-																		idx,
-																);
-															setMediaUrls(next);
-															if (
-																videoUris[uri]
-															) {
-																setVideoUris(
-																	(prev) => {
-																		const rest =
-																			{
-																				...prev,
-																			};
-																		delete rest[
-																			uri
-																		];
-																		return rest;
-																	},
-																);
-															}
-															if (
-																next.length ===
-																	0 &&
-																activeTray ===
-																	"media"
-															) {
-																setActiveTray(
-																	null,
-																);
-															}
-														}}
-														className="absolute -top-1.5 -right-1.5 border border-border bg-destructive p-0.5">
-														<X
-															size={10}
-															color={
-																themeColors.destructiveForeground
-															}
-															strokeWidth={2.5}
-														/>
-													</Pressable>
-												</View>
-											);
-										})}
-									</View>
-								)}
-
-								{/* Docked Attachment Toolbar */}
-								<View className="flex-row items-stretch border-t-2 border-border bg-surface">
-									{traySlots.map((slot, idx) => {
-										const Icon = slot.icon;
-										return (
-											<Pressable
-												key={slot.key}
-												accessibilityRole="button"
-												accessibilityLabel={slot.title}
-												onPress={slot.onPress}
-												className={`h-11 flex-1 flex-row items-center justify-center gap-1.5 ${
-													idx < traySlots.length - 1
-														? "border-r-2 border-border"
-														: ""
-												} ${
-													slot.active
-														? "bg-primary"
-														: "bg-surface active:bg-secondary"
-												}`}>
-												<Icon
-													size={14}
-													color={slot.iconColor}
-													strokeWidth={2.4}
-												/>
-												<Text
-													className={`font-bold text-3xs tracking-widest uppercase ${
-														slot.active
-															? "text-primary-foreground"
-															: "text-foreground"
-													}`}>
-													{slot.key === "media"
-														? `MEDIA${mediaUrls.length > 0 ? ` (${mediaUrls.length})` : ""}`
-														: "CAMERA"}
-												</Text>
-											</Pressable>
-										);
-									})}
-								</View>
-							</View>
-						</View>
-
-						{!isEditing && (
-							<PollComposerSection
-								enabled={pollEnabled}
-								onToggleEnabled={(next) => {
-									setPollEnabled(next);
-									if (next && pollOptions.length < 2) {
-										setPollOptions(["", ""]);
-									}
-								}}
-								options={pollOptions}
-								onChangeOptions={setPollOptions}
-								allowCustomChoices={pollAllowCustomChoices}
-								onToggleAllowCustomChoices={
-									setPollAllowCustomChoices
-								}
-								disabled={isSubmitting}
-								fullBleed={fullBleed}
-							/>
-						)}
-
-						{/* Tags Card */}
-						<View
-							className={
-								fullBleed ? "bg-card" : "bg-card shadow-neo-sm"
-							}>
-							<View
-								className={`overflow-hidden bg-card ${
-									fullBleed
-										? "border-b-2 border-border"
-										: "border-2 border-border"
-								}`}>
-								<View className="flex-row items-center justify-between border-b-2 border-border bg-surface px-4 py-2">
-									<Text className="font-mono text-2xs tracking-widest text-muted-foreground uppercase">
-										TAGS
-									</Text>
-									<Text className="font-mono text-2xs text-muted-foreground tabular-nums">
-										{selectedTags.length}/5
-									</Text>
-								</View>
-
-								<View
-									className={`flex-row flex-wrap items-center gap-2 bg-card ${
-										fullBleed ? "px-4 py-3.5" : "p-3"
-									}`}>
-									{selectedTags.map((tag) => {
-										const displayTag = formatHashtag(tag);
-										return (
-											<Pressable
-												key={tag}
-												accessibilityRole="button"
-												accessibilityLabel={`Remove tag ${displayTag}`}
-												onPress={() =>
-													setSelectedTags((prev) =>
-														prev.filter(
-															(t) => t !== tag,
-														),
-													)
-												}
-												className="flex-row items-center gap-1.5 border border-border bg-surface px-2.5 py-1 active:bg-destructive/15">
-												<Text className="font-bold text-2xs tracking-wider text-foreground uppercase">
-													{displayTag}
-												</Text>
-												<X
-													size={11}
-													color={
-														themeColors.foreground
-													}
-													strokeWidth={2.5}
-												/>
-											</Pressable>
-										);
-									})}
-
-									{isAddingTag ? (
-										<View className="flex-row items-center gap-1 border-2 border-border bg-surface px-2.5 py-1">
-											<TextInput
-												value={tagInput}
-												onChangeText={setTagInput}
-												onSubmitEditing={() =>
-													commitTag(tagInput)
-												}
-												autoFocus
-												placeholder="TAG_NAME"
-												placeholderTextColor={
-													themeColors.placeholder
-												}
-												selectionColor={
-													themeColors.selection
-												}
-												className="min-w-20 font-bold text-2xs text-foreground uppercase"
-											/>
-											<Pressable
-												accessibilityRole="button"
-												accessibilityLabel="Confirm tag"
-												onPress={() =>
-													commitTag(tagInput)
-												}>
-												<Check
-													size={13}
-													color={
-														themeColors.foreground
-													}
-													strokeWidth={3}
-												/>
-											</Pressable>
-										</View>
-									) : (
-										selectedTags.length < 5 && (
-											<Pressable
-												accessibilityRole="button"
-												accessibilityLabel="Add tag"
-												onPress={() =>
-													setIsAddingTag(true)
-												}
-												className="flex-row items-center gap-1 border border-dashed border-border bg-surface px-2.5 py-1 active:bg-neo-green">
-												<Plus
-													size={12}
-													color={
-														themeColors.foreground
-													}
-													strokeWidth={2.5}
-												/>
-												<Text className="font-bold text-2xs tracking-widest text-foreground uppercase">
-													ADD TAG
-												</Text>
-											</Pressable>
-										)
-									)}
-								</View>
-							</View>
-						</View>
-					</View>
-				</KeyboardAwareScrollView>
-			</ModalSurface>
+			<ModalSurface overlay={discardOverlay}>{composerBody}</ModalSurface>
 		</Modal>
 	);
 }

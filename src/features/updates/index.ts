@@ -15,6 +15,7 @@ export {
 	parseAppBuildInfo,
 } from "./github-release";
 export { OtaUpdateBanner } from "./OtaUpdateBanner";
+export { useUpdatePreferencesStore } from "./preferences-store";
 export {
 	UpdateNoticeBar,
 	type UpdateNoticeBarProps,
