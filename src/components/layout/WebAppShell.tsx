@@ -16,6 +16,7 @@ import { DesktopRightRail } from "./DesktopRightRail";
 
 interface WebAppShellProps {
 	children: React.ReactNode;
+	inlineComposer?: React.ReactNode;
 }
 
 /**
@@ -24,7 +25,7 @@ interface WebAppShellProps {
  * - Tablet (768px - 1023px) & Desktop (>= 1024px) web for authenticated app routes:
  *   mounts the persistent left navigation rail/sidebar and constrains content width sensibly.
  */
-export function WebAppShell({ children }: WebAppShellProps) {
+export function WebAppShell({ children, inlineComposer }: WebAppShellProps) {
 	const pathname = usePathname();
 	const session = useAuthStore((state) => state.session);
 	const isLoading = useAuthStore((state) => state.isLoading);
@@ -70,7 +71,13 @@ export function WebAppShell({ children }: WebAppShellProps) {
 				canToggleCollapse={!isTabletWeb}
 				onToggleCollapse={toggleCollapsed}
 			/>
-			<View className="min-w-0 flex-1 bg-background">{children}</View>
+			<View className="min-w-0 flex-1 bg-background">
+				<View
+					style={inlineComposer ? { display: "none" } : { flex: 1 }}>
+					{children}
+				</View>
+				{inlineComposer ?? null}
+			</View>
 			{showRightRail ? <DesktopRightRail /> : null}
 		</View>
 	);

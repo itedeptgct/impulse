@@ -5,6 +5,7 @@ import { AppState, type AppStateStatus, Platform } from "react-native";
 import { toast } from "@/lib/toast";
 
 import { useUpdateDevStore } from "./dev-store";
+import { useUpdatePreferencesStore } from "./preferences-store";
 
 const CHECK_COOLDOWN_MS = 5 * 60 * 1000;
 
@@ -23,6 +24,12 @@ export function useOtaUpdate(): UseOtaUpdateResult {
 		(state) => state.runSimulatedOtaApply,
 	);
 	const resetSimulation = useUpdateDevStore((state) => state.resetSimulation);
+	const autoUpdatesEnabled = useUpdatePreferencesStore(
+		(state) => state.autoUpdatesEnabled,
+	);
+	const isPrefsHydrated = useUpdatePreferencesStore(
+		(state) => state.isHydrated,
+	);
 
 	const {
 		isUpdateAvailable,
@@ -41,7 +48,11 @@ export function useOtaUpdate(): UseOtaUpdateResult {
 	const isFetchingRef = useRef(false);
 
 	const canUseUpdates =
-		!__DEV__ && Platform.OS !== "web" && Updates.isEnabled;
+		isPrefsHydrated &&
+		autoUpdatesEnabled &&
+		!__DEV__ &&
+		Platform.OS !== "web" &&
+		Updates.isEnabled;
 
 	const fetchPendingUpdate = useCallback(async () => {
 		if (!canUseUpdates || isFetchingRef.current) return;

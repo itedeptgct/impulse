@@ -18,6 +18,7 @@ import {
 	type GitHubReleaseUpdateInfo,
 	parseAppBuildInfo,
 } from "./github-release";
+import { useUpdatePreferencesStore } from "./preferences-store";
 
 const DISMISSED_RELEASE_STORAGE_KEY = "@impulse/dismissed-github-release";
 const AUTO_CHECK_COOLDOWN_MS = 6 * 60 * 60 * 1000;
@@ -34,6 +35,7 @@ export type ReleaseCheckResultStatus =
 	| "update_available"
 	| "up_to_date"
 	| "development"
+	| "unsupported"
 	| "error";
 
 export type ApkDownloadStatus = "idle" | "downloading" | "ready" | "error";
@@ -65,6 +67,12 @@ export function useGitHubReleaseUpdate(
 		(state) => state.runSimulatedDownload,
 	);
 	const resetSimulation = useUpdateDevStore((state) => state.resetSimulation);
+	const autoUpdatesEnabled = useUpdatePreferencesStore(
+		(state) => state.autoUpdatesEnabled,
+	);
+	const isPrefsHydrated = useUpdatePreferencesStore(
+		(state) => state.isHydrated,
+	);
 
 	const expoConfig = Constants.expoConfig;
 	const currentVersion = expoConfig?.version ?? "1.0.1";
@@ -110,6 +118,8 @@ export function useGitHubReleaseUpdate(
 
 	const canAutoCheck =
 		autoCheck &&
+		isPrefsHydrated &&
+		autoUpdatesEnabled &&
 		!__DEV__ &&
 		Platform.OS !== "web" &&
 		buildInfo.channel !== "development";
@@ -212,6 +222,8 @@ export function useGitHubReleaseUpdate(
 	useEffect(() => {
 		if (
 			!autoCheck ||
+			!isPrefsHydrated ||
+			!autoUpdatesEnabled ||
 			!isVisible ||
 			!update ||
 			Platform.OS !== "android" ||
@@ -227,10 +239,22 @@ export function useGitHubReleaseUpdate(
 		autoDownloadedKeysRef.current.add(update.releaseKey);
 
 		void startInAppDownload(update);
-	}, [autoCheck, downloadStatus, isVisible, startInAppDownload, update]);
+	}, [
+		autoCheck,
+		autoUpdatesEnabled,
+		downloadStatus,
+		isPrefsHydrated,
+		isVisible,
+		startInAppDownload,
+		update,
+	]);
 
 	const checkNow = useCallback(
 		async (force = false): Promise<ReleaseCheckResultStatus> => {
+			if (Platform.OS === "web") {
+				return "unsupported";
+			}
+
 			if (buildInfo.channel === "development") {
 				return "development";
 			}

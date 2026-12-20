@@ -66,7 +66,9 @@ import { invalidateFeedCaches } from "@/features/posts/queries";
 import { useComposerStore } from "@/features/posts/store";
 import { useGlobalPresence } from "@/features/presence";
 import { useSocialStore } from "@/features/social";
+import { useUpdatePreferencesStore } from "@/features/updates";
 import { queryClient } from "@/lib/queryClient";
+import { isStandaloneWebRoute, useResponsiveLayout } from "@/lib/responsive";
 
 import "@theme/global.css";
 
@@ -95,6 +97,7 @@ export default function RootLayout() {
 		(state) => state.isPasswordRecovery,
 	);
 	const pathname = usePathname();
+	const { showDesktopNav } = useResponsiveLayout();
 	const userId = user?.id;
 
 	const accessState = resolveVerificationAccess({
@@ -257,6 +260,7 @@ export default function RootLayout() {
 
 	useEffect(() => {
 		void useThemeStore.getState().hydrate();
+		void useUpdatePreferencesStore.getState().hydrate();
 
 		if (!isSupabaseConfigured) {
 			return;
@@ -332,6 +336,40 @@ export default function RootLayout() {
 		!isRouteAllowedWhileUnverified(pathname) &&
 		!isApproved;
 
+	const isDesktopShellActive =
+		showDesktopNav &&
+		isApproved &&
+		!isPasswordRecovery &&
+		!isStandaloneWebRoute(pathname);
+
+	const inlineComposer =
+		isDesktopShellActive && session ? (
+			isComposerOpen ? (
+				<PostComposerModal
+					inline
+					visible={isComposerOpen}
+					initialTray={composerInitialTray}
+					onClose={closeComposer}
+					onCreated={() => {
+						void invalidateFeedCaches();
+						closeComposer();
+						router.replace("/(tabs)");
+					}}
+				/>
+			) : isDispatchComposerOpen ? (
+				<DispatchComposerModal
+					inline
+					visible={isDispatchComposerOpen}
+					onClose={closeDispatchComposer}
+					onCreated={(newDispatch) => {
+						setLastCreatedDispatch(newDispatch);
+						closeDispatchComposer();
+						router.navigate("/(tabs)/dispatch");
+					}}
+				/>
+			) : null
+		) : null;
+
 	return (
 		<GestureHandlerRootView
 			style={{ flex: 1, backgroundColor: themeColors.background }}>
@@ -344,7 +382,7 @@ export default function RootLayout() {
 						/>
 						<WorkspaceTourProvider>
 							<ThemeProvider value={navigationTheme}>
-								<WebAppShell>
+								<WebAppShell inlineComposer={inlineComposer}>
 									<Stack
 										screenOptions={{
 											headerShown: false,
@@ -412,7 +450,7 @@ export default function RootLayout() {
 								)}
 							</View>
 						) : null}
-						{session && isApproved ? (
+						{session && isApproved && !isDesktopShellActive ? (
 							<>
 								<PostComposerModal
 									visible={isComposerOpen}

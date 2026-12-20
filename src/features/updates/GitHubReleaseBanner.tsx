@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+
 import { formatReleaseAssetSize } from "./github-release";
 import { UpdateNoticeBar, type UpdateNoticeVariant } from "./UpdateNoticeBar";
 import {
@@ -29,7 +31,7 @@ export function GitHubReleaseBanner({
 		openDownload,
 	} = releaseState ?? fallbackState;
 
-	if (!isVisible || !update) {
+	if (Platform.OS === "web" || !isVisible || !update) {
 		return null;
 	}
 

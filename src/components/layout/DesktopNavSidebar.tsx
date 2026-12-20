@@ -60,15 +60,25 @@ export function DesktopNavSidebar({
 	const user = useAuthStore((state) => state.user);
 	const profile = useAuthStore((state) => state.profile);
 	const openComposer = useComposerStore((state) => state.openComposer);
+	const closeComposer = useComposerStore((state) => state.closeComposer);
 	const isComposerOpen = useComposerStore((state) => state.isOpen);
 	const openDispatchComposer = useDispatchComposerStore(
 		(state) => state.openComposer,
+	);
+	const closeDispatchComposer = useDispatchComposerStore(
+		(state) => state.closeComposer,
 	);
 	const isDispatchComposerOpen = useDispatchComposerStore(
 		(state) => state.isOpen,
 	);
 
+	const dismissComposers = () => {
+		if (isComposerOpen) closeComposer();
+		if (isDispatchComposerOpen) closeDispatchComposer();
+	};
+
 	const handleOpenSettings = () => {
+		dismissComposers();
 		router.push("/settings");
 	};
 
@@ -190,6 +200,7 @@ export function DesktopNavSidebar({
 	}
 
 	const handleNavPress = (item: NavItem) => {
+		dismissComposers();
 		if (item.active && item.reselectKey) {
 			emitTabReselect(item.reselectKey);
 			return;
@@ -217,7 +228,10 @@ export function DesktopNavSidebar({
 				<Pressable
 					accessibilityRole="link"
 					accessibilityLabel="Impulse home"
-					onPress={() => router.navigate("/(tabs)")}
+					onPress={() => {
+						dismissComposers();
+						router.navigate("/(tabs)");
+					}}
 					className={`cursor-pointer active:opacity-80 ${
 						compact ? "items-center justify-center" : ""
 					}`}>
@@ -384,7 +398,12 @@ export function DesktopNavSidebar({
 						<Pressable
 							accessibilityRole="button"
 							accessibilityLabel="Create new post"
-							onPress={() => openComposer()}
+							onPress={() => {
+								if (isDispatchComposerOpen) {
+									closeDispatchComposer();
+								}
+								openComposer();
+							}}
 							className={`cursor-pointer flex-row items-center justify-center gap-2 border-2 border-border bg-neo-green shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${
 								compact ? "h-11" : "h-10 px-3.5"
 							}`}>
@@ -405,7 +424,12 @@ export function DesktopNavSidebar({
 						<Pressable
 							accessibilityRole="button"
 							accessibilityLabel="Create official dispatch"
-							onPress={() => openDispatchComposer()}
+							onPress={() => {
+								if (isComposerOpen) {
+									closeComposer();
+								}
+								openDispatchComposer();
+							}}
 							className={`cursor-pointer flex-row items-center justify-center gap-2 border-2 border-border bg-neo-yellow shadow-neo-sm hover:opacity-95 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none ${
 								compact ? "h-11" : "h-10 px-3.5"
 							}`}>
@@ -450,9 +474,10 @@ export function DesktopNavSidebar({
 								accessibilityState={{
 									selected: isProfileActive,
 								}}
-								onPress={() =>
-									router.navigate("/(tabs)/profile")
-								}
+								onPress={() => {
+									dismissComposers();
+									router.navigate("/(tabs)/profile");
+								}}
 								className={`size-11 cursor-pointer items-center justify-center overflow-hidden border-2 border-border shadow-neo-xs hover:opacity-90 active:translate-x-px active:translate-y-px active:shadow-none ${
 									isProfileActive
 										? "bg-neo-green"
@@ -509,9 +534,10 @@ export function DesktopNavSidebar({
 								accessibilityState={{
 									selected: isProfileActive,
 								}}
-								onPress={() =>
-									router.navigate("/(tabs)/profile")
-								}
+								onPress={() => {
+									dismissComposers();
+									router.navigate("/(tabs)/profile");
+								}}
 								className={`relative min-w-0 flex-1 cursor-pointer flex-row items-center gap-2.5 p-2 transition-colors ${
 									isProfileActive
 										? "bg-primary"
@@ -600,7 +626,10 @@ export function DesktopNavSidebar({
 						<View className="mt-2 flex-row flex-wrap items-center gap-x-3 gap-y-1 px-0.5">
 							<Pressable
 								accessibilityRole="link"
-								onPress={() => router.push("/developers")}
+								onPress={() => {
+									dismissComposers();
+									router.push("/developers");
+								}}
 								className="cursor-pointer py-0.5 hover:opacity-75">
 								<Text className="font-mono text-2xs text-muted-foreground uppercase">
 									Credits
@@ -608,7 +637,10 @@ export function DesktopNavSidebar({
 							</Pressable>
 							<Pressable
 								accessibilityRole="link"
-								onPress={() => router.push("/legal/terms")}
+								onPress={() => {
+									dismissComposers();
+									router.push("/legal/terms");
+								}}
 								className="cursor-pointer py-0.5 hover:opacity-75">
 								<Text className="font-mono text-2xs text-muted-foreground uppercase">
 									Terms
@@ -616,7 +648,10 @@ export function DesktopNavSidebar({
 							</Pressable>
 							<Pressable
 								accessibilityRole="link"
-								onPress={() => router.push("/legal/privacy")}
+								onPress={() => {
+									dismissComposers();
+									router.push("/legal/privacy");
+								}}
 								className="cursor-pointer py-0.5 hover:opacity-75">
 								<Text className="font-mono text-2xs text-muted-foreground uppercase">
 									Privacy

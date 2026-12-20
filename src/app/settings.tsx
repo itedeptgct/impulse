@@ -55,6 +55,7 @@ import {
 	type SimulatedUpdateNotice,
 	useGitHubReleaseUpdate,
 	useUpdateDevStore,
+	useUpdatePreferencesStore,
 } from "@/features/updates";
 import { toast } from "@/lib/toast";
 import {
@@ -113,6 +114,12 @@ export default function SettingsScreen() {
 	const [isUpdatingPresence, setIsUpdatingPresence] = useState(false);
 	const blockedIds = useSocialStore((state) => state.blockedIds);
 	const releaseUpdate = useGitHubReleaseUpdate(false);
+	const autoUpdatesEnabled = useUpdatePreferencesStore(
+		(state) => state.autoUpdatesEnabled,
+	);
+	const setAutoUpdatesEnabled = useUpdatePreferencesStore(
+		(state) => state.setAutoUpdatesEnabled,
+	);
 	const simulatedNotice = useUpdateDevStore((state) => state.simulatedNotice);
 	const setSimulatedNotice = useUpdateDevStore(
 		(state) => state.setSimulatedNotice,
@@ -247,7 +254,8 @@ export default function SettingsScreen() {
 						ACCOUNT &amp; SETTINGS
 					</Text>
 					<Text className="mt-1.5 font-mono text-xs text-muted-foreground">
-						Manage your account, appearance, privacy, and app info.
+						Manage your account, privacy, accessibility, and app
+						info.
 					</Text>
 				</View>
 
@@ -492,175 +500,294 @@ export default function SettingsScreen() {
 				</View>
 
 				<Text className="mb-2 font-bold text-2xs tracking-wider text-muted-foreground uppercase">
-					APPEARANCE
+					ACCESSIBILITY
 				</Text>
-				<View className="mb-6 border-2 border-border bg-surface p-3.5 shadow-neo-xs">
-					<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-						THEME
-					</Text>
-					<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
-						Switch between light, dark, or match your device
-						appearance.
-					</Text>
+				<View className="mb-6 border-2 border-border bg-surface shadow-neo-xs">
+					<View className="p-3.5">
+						<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+							THEME
+						</Text>
+						<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
+							Switch between light, dark, or match your device
+							appearance.
+						</Text>
 
-					<View className="mt-3 flex-row items-stretch border-2 border-border bg-surface">
-						{(
-							[
-								{ key: "light", label: "LIGHT", Icon: Sun },
-								{ key: "dark", label: "DARK", Icon: Moon },
-								{
-									key: "system",
-									label: "SYSTEM",
-									Icon: Monitor,
-								},
-							] as const satisfies readonly {
-								key: ThemePreference;
-								label: string;
-								Icon: typeof Sun;
-							}[]
-						).map((option, idx, arr) => {
-							const isActive = themePreference === option.key;
-							const Icon = option.Icon;
-							return (
-								<Pressable
-									key={option.key}
-									accessibilityRole="radio"
-									accessibilityState={{ checked: isActive }}
-									accessibilityLabel={`${option.label} theme`}
-									onPress={() => {
-										triggerHaptic();
-										setThemePreference(option.key);
-									}}
-									className={`min-h-12 flex-1 cursor-pointer flex-row items-center justify-center gap-2 px-3 py-2.5 ${
-										idx < arr.length - 1
-											? "border-r-2 border-border"
-											: ""
-									} ${
-										isActive
-											? "bg-primary"
-											: "bg-surface hover:bg-secondary/60 active:bg-secondary"
-									}`}>
-									<Icon
-										size={15}
-										color={
+						<View className="mt-3 flex-row items-stretch border-2 border-border bg-surface">
+							{(
+								[
+									{ key: "light", label: "LIGHT", Icon: Sun },
+									{ key: "dark", label: "DARK", Icon: Moon },
+									{
+										key: "system",
+										label: "SYSTEM",
+										Icon: Monitor,
+									},
+								] as const satisfies readonly {
+									key: ThemePreference;
+									label: string;
+									Icon: typeof Sun;
+								}[]
+							).map((option, idx, arr) => {
+								const isActive = themePreference === option.key;
+								const Icon = option.Icon;
+								return (
+									<Pressable
+										key={option.key}
+										accessibilityRole="radio"
+										accessibilityState={{
+											checked: isActive,
+										}}
+										accessibilityLabel={`${option.label} theme`}
+										onPress={() => {
+											triggerHaptic();
+											setThemePreference(option.key);
+										}}
+										className={`min-h-12 flex-1 cursor-pointer flex-row items-center justify-center gap-2 px-3 py-2.5 ${
+											idx < arr.length - 1
+												? "border-r-2 border-border"
+												: ""
+										} ${
 											isActive
-												? colors.primaryForeground
-												: colors.foreground
-										}
-										strokeWidth={2.4}
-									/>
-									<Text
-										className={`font-bold text-xs tracking-wider uppercase ${
-											isActive
-												? "text-primary-foreground"
-												: "text-foreground"
+												? "bg-primary"
+												: "bg-surface hover:bg-secondary/60 active:bg-secondary"
 										}`}>
-										{option.label}
+										<Icon
+											size={15}
+											color={
+												isActive
+													? colors.primaryForeground
+													: colors.foreground
+											}
+											strokeWidth={2.4}
+										/>
+										<Text
+											className={`font-bold text-xs tracking-wider uppercase ${
+												isActive
+													? "text-primary-foreground"
+													: "text-foreground"
+											}`}>
+											{option.label}
+										</Text>
+									</Pressable>
+								);
+							})}
+						</View>
+
+						{colors.isDark ? (
+							<View className="mt-4 border-t-2 border-border pt-3.5">
+								<View className="flex-row items-center justify-between gap-2">
+									<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+										DARK VARIANT
 									</Text>
-								</Pressable>
-							);
-						})}
+								</View>
+
+								<View className="mt-2.5 gap-2.5">
+									{DARK_THEME_VARIANTS.map((variant) => {
+										const isSelected =
+											darkVariant === variant.id;
+										return (
+											<Pressable
+												key={variant.id}
+												accessibilityRole="radio"
+												accessibilityState={{
+													checked: isSelected,
+												}}
+												accessibilityLabel={`${variant.name} dark theme variant`}
+												onPress={() => {
+													triggerHaptic();
+													setDarkVariant(variant.id);
+												}}
+												className={`cursor-pointer overflow-hidden border-2 ${
+													isSelected
+														? "border-foreground bg-secondary"
+														: "border-border bg-card hover:bg-secondary/60 active:bg-secondary"
+												}`}>
+												<View className="flex-row items-center justify-between gap-3 px-3 py-2.5">
+													<View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+														<View className="size-9 shrink-0 items-center justify-center border border-border bg-inset">
+															{variant.hasRainbowPrism ? (
+																<StellaOctangulaIcon
+																	size={26}
+																	color={
+																		colors.foreground
+																	}
+																	strokeWidth={
+																		3.0
+																	}
+																/>
+															) : (
+																<Moon
+																	size={15}
+																	color="#ffffff"
+																	strokeWidth={
+																		2.4
+																	}
+																/>
+															)}
+														</View>
+														<View className="min-w-0 flex-1">
+															<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+																{variant.name}
+															</Text>
+															<Text
+																numberOfLines={
+																	1
+																}
+																className="mt-0.5 font-mono text-3xs text-muted-foreground">
+																{
+																	variant.tagline
+																}
+															</Text>
+														</View>
+													</View>
+
+													<View
+														className={`size-5 shrink-0 items-center justify-center border border-border ${
+															isSelected
+																? "bg-primary"
+																: "bg-surface"
+														}`}>
+														{isSelected ? (
+															<Check
+																size={12}
+																color={
+																	colors.primaryForeground
+																}
+																strokeWidth={
+																	2.8
+																}
+															/>
+														) : null}
+													</View>
+												</View>
+
+												{variant.hasRainbowPrism ? (
+													<LinearGradient
+														colors={
+															HAWAII_RAINBOW_COLORS
+														}
+														start={{ x: 0, y: 0.5 }}
+														end={{ x: 1, y: 0.5 }}
+														style={{
+															height: 3,
+															width: "100%",
+														}}
+													/>
+												) : null}
+											</Pressable>
+										);
+									})}
+								</View>
+							</View>
+						) : null}
 					</View>
 
-					{colors.isDark ? (
-						<View className="mt-4 border-t-2 border-border pt-3.5">
-							<View className="flex-row items-center justify-between gap-2">
-								<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
-									DARK VARIANT
-								</Text>
+					{Platform.OS !== "web" ? (
+						<View className="border-t-2 border-border">
+							<GitHubReleaseBanner
+								releaseState={releaseUpdate}
+								variant="inline"
+							/>
+							<View className="flex-row items-center justify-between gap-3 border-b-2 border-border px-4 py-3.5">
+								<View className="flex-1">
+									<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+										AUTOMATIC UPDATES
+									</Text>
+									<Text className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">
+										Automatically check for and download app
+										updates in the background.
+									</Text>
+								</View>
+								<Switch
+									value={autoUpdatesEnabled}
+									trackColor={{
+										false: colors.switchTrackOff,
+										true: colors.green,
+									}}
+									thumbColor={colors.switchThumb}
+									accessibilityLabel="Automatic updates"
+									onValueChange={(nextValue) => {
+										triggerHaptic();
+										setAutoUpdatesEnabled(nextValue);
+									}}
+								/>
 							</View>
-
-							<View className="mt-2.5 gap-2.5">
-								{DARK_THEME_VARIANTS.map((variant) => {
-									const isSelected =
-										darkVariant === variant.id;
-									return (
-										<Pressable
-											key={variant.id}
-											accessibilityRole="radio"
-											accessibilityState={{
-												checked: isSelected,
-											}}
-											accessibilityLabel={`${variant.name} dark theme variant`}
-											onPress={() => {
-												triggerHaptic();
-												setDarkVariant(variant.id);
-											}}
-											className={`cursor-pointer overflow-hidden border-2 ${
-												isSelected
-													? "border-foreground bg-secondary"
-													: "border-border bg-card hover:bg-secondary/60 active:bg-secondary"
-											}`}>
-											<View className="flex-row items-center justify-between gap-3 px-3 py-2.5">
-												<View className="min-w-0 flex-1 flex-row items-center gap-2.5">
-													<View className="size-9 shrink-0 items-center justify-center border border-border bg-inset">
-														{variant.hasRainbowPrism ? (
-															<StellaOctangulaIcon
-																size={26}
-																color={
-																	colors.foreground
-																}
-																strokeWidth={
-																	3.0
-																}
-															/>
-														) : (
-															<Moon
-																size={15}
-																color="#ffffff"
-																strokeWidth={
-																	2.4
-																}
-															/>
-														)}
-													</View>
-													<View className="min-w-0 flex-1">
-														<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-															{variant.name}
-														</Text>
-														<Text
-															numberOfLines={1}
-															className="mt-0.5 font-mono text-3xs text-muted-foreground">
-															{variant.tagline}
-														</Text>
-													</View>
-												</View>
-
-												<View
-													className={`size-5 shrink-0 items-center justify-center border border-border ${
-														isSelected
-															? "bg-primary"
-															: "bg-surface"
-													}`}>
-													{isSelected ? (
-														<Check
-															size={12}
-															color={
-																colors.primaryForeground
-															}
-															strokeWidth={2.8}
-														/>
-													) : null}
-												</View>
-											</View>
-
-											{variant.hasRainbowPrism ? (
-												<LinearGradient
-													colors={
-														HAWAII_RAINBOW_COLORS
-													}
-													start={{ x: 0, y: 0.5 }}
-													end={{ x: 1, y: 0.5 }}
-													style={{
-														height: 3,
-														width: "100%",
-													}}
-												/>
-											) : null}
-										</Pressable>
-									);
-								})}
-							</View>
+							<Pressable
+								accessibilityRole="button"
+								accessibilityLabel="Check for app updates"
+								disabled={releaseUpdate.isChecking}
+								onPress={() => {
+									triggerHaptic();
+									void (async () => {
+										const status =
+											await releaseUpdate.checkNow(true);
+										if (status === "up_to_date") {
+											toast.success(
+												releaseUpdate.buildInfo
+													.channel === "nightly"
+													? "You are on the latest Nightly build."
+													: "You are on the latest Impulse release.",
+												"Up to date",
+											);
+										} else if (status === "development") {
+											toast.info(
+												"Development builds do not track GitHub release updates.",
+												"Development build",
+											);
+										} else if (status === "error") {
+											toast.error(
+												"Could not reach GitHub Releases right now.",
+												"Check failed",
+											);
+										} else if (
+											status === "update_available"
+										) {
+											toast.success(
+												"A newer build is ready to download above.",
+												"Update available",
+											);
+										}
+									})();
+								}}
+								className="min-h-14 cursor-pointer flex-row items-center justify-between gap-3 px-4 py-3 hover:bg-secondary/60 active:bg-secondary">
+								<View className="min-w-0 flex-1 flex-row items-center gap-3">
+									<View className="size-9 shrink-0 items-center justify-center border-2 border-border bg-card">
+										<Download
+											size={16}
+											color={colors.foreground}
+											strokeWidth={2.3}
+										/>
+									</View>
+									<View className="min-w-0 flex-1">
+										<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
+											APP UPDATES
+										</Text>
+										<Text
+											numberOfLines={1}
+											className="mt-0.5 font-mono text-2xs text-muted-foreground">
+											v{releaseUpdate.buildInfo.version}
+											{releaseUpdate.buildInfo.channel ===
+											"nightly"
+												? " · NIGHTLY"
+												: releaseUpdate.buildInfo
+															.channel ===
+													  "development"
+													? " · DEV"
+													: " · STABLE"}
+										</Text>
+									</View>
+								</View>
+								{releaseUpdate.isChecking ? (
+									<ActivityIndicator
+										size="small"
+										color={colors.foreground}
+									/>
+								) : (
+									<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
+										CHECK
+									</Text>
+								)}
+							</Pressable>
 						</View>
 					) : null}
 				</View>
@@ -669,10 +796,6 @@ export default function SettingsScreen() {
 					ABOUT &amp; LEGAL
 				</Text>
 				<View className="mb-6 border-2 border-border bg-surface shadow-neo-xs">
-					<GitHubReleaseBanner
-						releaseState={releaseUpdate}
-						variant="inline"
-					/>
 					<Pressable
 						accessibilityRole="button"
 						accessibilityLabel="Terms of Service"
@@ -721,78 +844,6 @@ export default function SettingsScreen() {
 							color={colors.foreground}
 							strokeWidth={2.4}
 						/>
-					</Pressable>
-
-					<Pressable
-						accessibilityRole="button"
-						accessibilityLabel="Check for app updates"
-						disabled={releaseUpdate.isChecking}
-						onPress={() => {
-							triggerHaptic();
-							void (async () => {
-								const status =
-									await releaseUpdate.checkNow(true);
-								if (status === "up_to_date") {
-									toast.success(
-										releaseUpdate.buildInfo.channel ===
-											"nightly"
-											? "You are on the latest Nightly build."
-											: "You are on the latest Impulse release.",
-										"Up to date",
-									);
-								} else if (status === "development") {
-									toast.info(
-										"Development builds do not track GitHub release updates.",
-										"Development build",
-									);
-								} else if (status === "error") {
-									toast.error(
-										"Could not reach GitHub Releases right now.",
-										"Check failed",
-									);
-								} else if (status === "update_available") {
-									toast.success(
-										"A newer build is ready to download below.",
-										"Update available",
-									);
-								}
-							})();
-						}}
-						className="min-h-13 cursor-pointer flex-row items-center justify-between border-b-2 border-border px-4 py-3 hover:bg-secondary/60 active:bg-secondary">
-						<View className="min-w-0 flex-1 flex-row items-center gap-3">
-							<Download
-								size={16}
-								color={colors.foreground}
-								strokeWidth={2.3}
-							/>
-							<View className="min-w-0 flex-1">
-								<Text className="font-bold text-xs tracking-wider text-foreground uppercase">
-									APP UPDATES
-								</Text>
-								<Text
-									numberOfLines={1}
-									className="mt-0.5 font-mono text-2xs text-muted-foreground">
-									v{releaseUpdate.buildInfo.version}
-									{releaseUpdate.buildInfo.channel ===
-									"nightly"
-										? " · NIGHTLY"
-										: releaseUpdate.buildInfo.channel ===
-											  "development"
-											? " · DEV"
-											: " · STABLE"}
-								</Text>
-							</View>
-						</View>
-						{releaseUpdate.isChecking ? (
-							<ActivityIndicator
-								size="small"
-								color={colors.foreground}
-							/>
-						) : (
-							<Text className="font-bold text-2xs tracking-wider text-muted-foreground uppercase">
-								CHECK
-							</Text>
-						)}
 					</Pressable>
 
 					<Pressable
